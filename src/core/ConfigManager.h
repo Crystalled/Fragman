@@ -1,0 +1,163 @@
+#pragma once
+
+#include "capture/ICaptureBackend.h"
+
+#include <QElapsedTimer>
+#include <QJsonObject>
+#include <QObject>
+#include <QString>
+#include <QTimer>
+#include <QVariant>
+#include <QVariantList>
+
+namespace clipstudio {
+
+class ConfigManager : public QObject {
+    Q_OBJECT
+
+    Q_PROPERTY(QString configFilePath READ configFilePath CONSTANT)
+    Q_PROPERTY(QString language READ language NOTIFY languageChanged)
+    Q_PROPERTY(bool startWithSystem READ startWithSystem NOTIFY generalChanged)
+    Q_PROPERTY(bool startMinimizedToTray READ startMinimizedToTray NOTIFY generalChanged)
+    Q_PROPERTY(bool runAsAdmin READ runAsAdmin NOTIFY generalChanged)
+    Q_PROPERTY(bool confirmBeforeDelete READ confirmBeforeDelete NOTIFY generalChanged)
+    Q_PROPERTY(QString libraryTypeFilter READ libraryTypeFilter NOTIFY generalChanged)
+    Q_PROPERTY(bool exportUseGpuFast READ exportUseGpuFast NOTIFY generalChanged)
+    Q_PROPERTY(QString cornerRadiusPreset READ cornerRadiusPreset NOTIFY appearanceChanged)
+    Q_PROPERTY(QString densityPreset READ densityPreset NOTIFY appearanceChanged)
+    Q_PROPERTY(QString fontFamily READ fontFamily NOTIFY appearanceChanged)
+    Q_PROPERTY(bool osdEnabled READ osdEnabled NOTIFY appearanceChanged)
+    Q_PROPERTY(QString osdPosition READ osdPosition NOTIFY appearanceChanged)
+    Q_PROPERTY(int osdDurationMs READ osdDurationMs NOTIFY appearanceChanged)
+    Q_PROPERTY(QString osdSoundPath READ osdSoundPath NOTIFY appearanceChanged)
+    Q_PROPERTY(int osdOpacityPct READ osdOpacityPct NOTIFY appearanceChanged)
+    Q_PROPERTY(QString osdSize READ osdSize NOTIFY appearanceChanged)
+    Q_PROPERTY(QString osdProgressStyle READ osdProgressStyle NOTIFY appearanceChanged)
+    Q_PROPERTY(bool osdOnScreenshot READ osdOnScreenshot NOTIFY appearanceChanged)
+    Q_PROPERTY(bool osdGlassEffect READ osdGlassEffect NOTIFY appearanceChanged)
+    Q_PROPERTY(QString osdBlur READ osdBlur NOTIFY appearanceChanged)
+    Q_PROPERTY(QString outputDirectory READ outputDirectory NOTIFY storageChanged)
+    Q_PROPERTY(bool subfolderByGame READ subfolderByGame NOTIFY storageChanged)
+    Q_PROPERTY(QString filenameTemplate READ filenameTemplate NOTIFY storageChanged)
+    Q_PROPERTY(bool quotaEnabled READ quotaEnabled NOTIFY storageChanged)
+    Q_PROPERTY(int quotaMaxGb READ quotaMaxGb NOTIFY storageChanged)
+    Q_PROPERTY(int windowWidth READ windowWidth NOTIFY windowGeometryChanged)
+    Q_PROPERTY(int windowHeight READ windowHeight NOTIFY windowGeometryChanged)
+
+    Q_PROPERTY(QString replayMode READ replayMode NOTIFY captureChanged)
+    Q_PROPERTY(QString captureMethod READ captureMethod NOTIFY captureChanged)
+    Q_PROPERTY(int monitorIndex READ monitorIndex NOTIFY captureChanged)
+    Q_PROPERTY(QString pipewireRestoreToken READ pipewireRestoreToken NOTIFY captureChanged)
+    Q_PROPERTY(int captureFps READ captureFps NOTIFY captureChanged)
+    Q_PROPERTY(QString outputResolution READ outputResolution NOTIFY captureChanged)
+    Q_PROPERTY(int targetClipSizeMb READ targetClipSizeMb NOTIFY captureChanged)
+    Q_PROPERTY(int replayDurationSec READ replayDurationSec NOTIFY captureChanged)
+    Q_PROPERTY(int replayMaxRamMb READ replayMaxRamMb NOTIFY captureChanged)
+    Q_PROPERTY(bool lowVramOptimization READ lowVramOptimization NOTIFY captureChanged)
+    Q_PROPERTY(bool hdrEnabled READ hdrEnabled NOTIFY captureChanged)
+    Q_PROPERTY(bool disableHwDecodeDuringGame READ disableHwDecodeDuringGame NOTIFY captureChanged)
+    Q_PROPERTY(QString encoderPreference READ encoderPreference NOTIFY captureChanged)
+    Q_PROPERTY(QString videoCodec READ videoCodec NOTIFY captureChanged)
+    Q_PROPERTY(QVariantList audioTracks READ audioTracks NOTIFY audioChanged)
+    Q_PROPERTY(QString screenshotFormat READ screenshotFormat NOTIFY screenshotChanged)
+    Q_PROPERTY(int screenshotQuality READ screenshotQuality NOTIFY screenshotChanged)
+    Q_PROPERTY(bool screenshotAutoCopy READ screenshotAutoCopy NOTIFY screenshotChanged)
+
+public:
+    explicit ConfigManager(QString configFilePath = {}, QObject* parent = nullptr);
+    ~ConfigManager() override;
+
+    bool load();
+    bool save() const;
+
+    QString configFilePath() const;
+    QString language() const;
+    bool startWithSystem() const;
+    bool startMinimizedToTray() const;
+    bool runAsAdmin() const;
+    bool confirmBeforeDelete() const;
+    QString libraryTypeFilter() const;
+    bool exportUseGpuFast() const;
+    QString cornerRadiusPreset() const;
+    QString densityPreset() const;
+    QString fontFamily() const;
+    bool osdEnabled() const;
+    QString osdPosition() const;
+    int osdDurationMs() const;
+    QString osdSoundPath() const;
+    int osdOpacityPct() const;
+    QString osdSize() const;
+    QString osdProgressStyle() const;
+    bool osdOnScreenshot() const;
+    bool osdGlassEffect() const;
+    QString osdBlur() const;
+
+    static QString normalizeOsdProgressStyle(const QString& style);
+    static QString normalizeOsdBlur(const QString& level);
+    QString outputDirectory() const;
+    bool subfolderByGame() const;
+    QString filenameTemplate() const;
+    bool quotaEnabled() const;
+    int quotaMaxGb() const;
+    int windowWidth() const;
+    int windowHeight() const;
+
+    QString replayMode() const;
+    QString captureMethod() const;
+    int monitorIndex() const;
+    QString pipewireRestoreToken() const;
+    void setPipewireRestoreToken(const QString& token);
+    int captureFps() const;
+    QString outputResolution() const;
+    int targetClipSizeMb() const;
+    int replayDurationSec() const;
+    int replayMaxRamMb() const;
+    bool lowVramOptimization() const;
+    bool hdrEnabled() const;
+    bool disableHwDecodeDuringGame() const;
+    QString encoderPreference() const;
+    QString videoCodec() const;
+    QVariantList audioTracks() const;
+    bool setAudioTrackEnabled(int trackIndex, bool enabled);
+    bool setAudioTrackGainDb(int trackIndex, double gainDb);
+    bool setAudioTrackSourceId(int trackIndex, const QString& sourceId);
+    QString screenshotFormat() const;
+    int screenshotQuality() const;
+    bool screenshotAutoCopy() const;
+
+    CaptureConfig toCaptureConfig() const;
+
+    QVariant value(const QString& section, const QString& key, const QVariant& defaultValue = {}) const;
+    bool setValue(const QString& section, const QString& key, const QVariant& value);
+    Q_INVOKABLE bool setWindowSize(int width, int height);
+
+    const QJsonObject& rootObject() const { return m_root; }
+    static QJsonObject defaultConfigObject();
+
+signals:
+    void languageChanged();
+    void generalChanged();
+    void appearanceChanged();
+    void storageChanged();
+    void windowGeometryChanged();
+    void captureChanged();
+    void audioChanged();
+    void screenshotChanged();
+    void hotkeysChanged();
+    void configChanged(const QString& section, const QString& key);
+
+private:
+    bool requestSave(const QString& changeId);
+    QString m_lastChangeId;
+    static QString resolveDefaultConfigPath();
+    static QString resolveDefaultOutputDirectory();
+    static QJsonObject mergeDefaults(const QJsonObject& existing, const QJsonObject& defaults);
+    void emitSectionSignals(const QString& section, const QString& key);
+
+    QString m_configFilePath;
+    QJsonObject m_root;
+    mutable QTimer m_saveTimer;
+    mutable QElapsedTimer m_lastSave;
+};
+
+}

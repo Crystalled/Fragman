@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=ClipStudio
+GenericName=Game Clip Recorder
+Comment=Low-overhead game clipping, instant replay, screenshot, and editing studio
+Exec=ClipStudio
+Icon=clipstudio
+Terminal=false
+Categories=AudioVideo;Video;Recorder;
+Keywords=clip;replay;record;screenshot;gaming;vaapi;
+StartupWMClass=clipstudio

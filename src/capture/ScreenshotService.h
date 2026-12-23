@@ -1,0 +1,67 @@
+#pragma once
+
+#include <QImage>
+#include <QObject>
+#include <QPair>
+#include <QPoint>
+#include <QRect>
+#include <QString>
+
+#include <functional>
+
+namespace clipstudio {
+
+class ConfigManager;
+class ICaptureBackend;
+struct ActiveWindowInfo;
+
+class ScreenshotService : public QObject {
+    Q_OBJECT
+
+public:
+    struct CaptureResult {
+        bool ok = false;
+        bool cancelled = false;
+        QString filePath;
+        QString format;
+        int width = 0;
+        int height = 0;
+        qint64 fileSizeBytes = 0;
+        QString gameName;
+        QString windowTitle;
+        QString errorMessage;
+    };
+
+    using FrameProvider = std::function<QImage()>;
+
+    explicit ScreenshotService(
+        ConfigManager* config,
+        ICaptureBackend* backend = nullptr,
+        QObject* parent = nullptr);
+
+    void setFrameProvider(FrameProvider provider);
+
+    CaptureResult captureFullscreen();
+    CaptureResult captureRegion();
+    CaptureResult captureRegion(const QRect& regionOverride);
+
+    static QRect normalizeSelectionRect(const QPoint& start, const QPoint& end, const QRect& bounds);
+    static QPair<QString, QString> resolveFormatAndExtension(const QString& configuredFormat);
+
+signals:
+    void screenshotCaptured(const clipstudio::ScreenshotService::CaptureResult& result);
+
+private:
+    QImage grabVirtualDesktop(QRect* virtualBoundsOut = nullptr) const;
+    QRect runNativeRegionSelector(const QImage& desktopImage, const QRect& virtualBounds) const;
+    CaptureResult runCapture(const std::function<CaptureResult(const ActiveWindowInfo&)>& capture);
+    CaptureResult saveImage(const QImage& image, const ActiveWindowInfo& winInfo);
+    QString buildScreenshotPath(const QString& gameName, const QString& extension) const;
+
+    ConfigManager* m_config = nullptr;
+    ICaptureBackend* m_backend = nullptr;
+    FrameProvider m_frameProvider;
+    bool m_captureInProgress = false;
+};
+
+}

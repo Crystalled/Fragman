@@ -1,0 +1,2554 @@
+#include "capture/LinuxObsBackend.h"
+#include "core/KWinWindowTracker.h"
+
+#include <cstring>
+#include <QCoreApplication>
+#include <QGuiApplication>
+#include <QRect>
+#include <QScreen>
+#include <QString>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <condition_variable>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <unordered_set>
+#include <vector>
+
+#include <spdlog/spdlog.h>
+
+#if defined(__linux__)
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_WAYLAND)
+#include <QtGui/qguiapplication_platform.h>
+#endif
+
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBPULSE)
+#include <pulse/pulseaudio.h>
+#endif
+
+#if defined(__linux__) && __has_include(<va/va.h>) && __has_include(<va/va_drm.h>)
+#include <va/va.h>
+#include <va/va_drm.h>
+#define CLIPSTUDIO_HAS_VA_HEADERS 1
+#endif
+
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#include <obs.h>
+#include <util/platform.h>
+#if __has_include(<obs-nix-platform.h>)
+#include <obs-nix-platform.h>
+#define CLIPSTUDIO_HAS_OBS_NIX_PLATFORM 1
+#elif __has_include(<obs/obs-nix-platform.h>)
+#include <obs/obs-nix-platform.h>
+#define CLIPSTUDIO_HAS_OBS_NIX_PLATFORM 1
+#endif
+#endif
+
+namespace clipstudio {
+
+namespace {
+
+constexpr const char* kDefaultVaapiDevice = "/dev/dri/renderD128";
+constexpr std::int64_t kReplaySaveTimeoutMs = 30000;
+
+enum class NixPlatformKind {
+    Offscreen = 0,
+    Wayland = 1,
+    X11 = 2,
+};
+
+std::int64_t steadyNowMs()
+{
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+NixPlatformKind detectPlatformKind()
+{
+    auto* guiApp = qobject_cast<QGuiApplication*>(QGuiApplication::instance());
+    if (!guiApp) {
+        return NixPlatformKind::Offscreen;
+    }
+    const QString platform = guiApp->platformName().toLower();
+    if (platform.startsWith(QStringLiteral("wayland"))) {
+        return NixPlatformKind::Wayland;
+    }
+    if (platform == QStringLiteral("xcb")) {
+        return NixPlatformKind::X11;
+    }
+    return NixPlatformKind::Offscreen;
+}
+
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+std::filesystem::path resolveExecutableDir()
+{
+    std::error_code ec;
+    const std::filesystem::path selfExe = std::filesystem::read_symlink("/proc/self/exe", ec);
+    if (!ec && !selfExe.empty()) {
+        return selfExe.parent_path();
+    }
+    if (QCoreApplication::instance()) {
+        return std::filesystem::path(QCoreApplication::applicationDirPath().toStdString());
+    }
+    return {};
+}
+
+std::filesystem::path resolveObsConfigDir()
+{
+    std::error_code ec;
+    std::filesystem::path base;
+    if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && xdg[0] != '\0') {
+        base = std::filesystem::path(xdg);
+    } else if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
+        base = std::filesystem::path(home) / ".config";
+    } else {
+        base = std::filesystem::temp_directory_path(ec);
+    }
+    const std::filesystem::path configDir = base / "ClipStudio" / "obs-config";
+    std::filesystem::create_directories(configDir, ec);
+    return configDir;
+}
+#endif
+
+struct VaapiEncodeCaps {
+    bool h264 = false;
+    bool hevc = false;
+    bool av1 = false;
+};
+
+VaapiEncodeCaps probeVaapiEncodeEntrypoints(const char* devicePath)
+{
+    VaapiEncodeCaps result;
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_VA_HEADERS)
+    const int fd = ::open(devicePath, O_RDWR | O_CLOEXEC);
+    if (fd < 0) {
+        return result;
+    }
+
+    void* vaLib = ::dlopen("libva.so.2", RTLD_LAZY | RTLD_LOCAL);
+    void* vaDrmLib = ::dlopen("libva-drm.so.2", RTLD_LAZY | RTLD_LOCAL);
+    if (!vaLib || !vaDrmLib) {
+        if (vaDrmLib) {
+            ::dlclose(vaDrmLib);
+        }
+        if (vaLib) {
+            ::dlclose(vaLib);
+        }
+        ::close(fd);
+        return result;
+    }
+
+    using VaGetDisplayDrmFn = VADisplay (*)(int);
+    using VaInitializeFn = VAStatus (*)(VADisplay, int*, int*);
+    using VaTerminateFn = VAStatus (*)(VADisplay);
+    using VaMaxNumEntrypointsFn = int (*)(VADisplay);
+    using VaQueryConfigEntrypointsFn = VAStatus (*)(VADisplay, VAProfile, VAEntrypoint*, int*);
+
+    const auto fnGetDisplay = reinterpret_cast<VaGetDisplayDrmFn>(::dlsym(vaDrmLib, "vaGetDisplayDRM"));
+    const auto fnInit = reinterpret_cast<VaInitializeFn>(::dlsym(vaLib, "vaInitialize"));
+    const auto fnTerm = reinterpret_cast<VaTerminateFn>(::dlsym(vaLib, "vaTerminate"));
+    const auto fnMaxEp = reinterpret_cast<VaMaxNumEntrypointsFn>(::dlsym(vaLib, "vaMaxNumEntrypoints"));
+    const auto fnQueryEp = reinterpret_cast<VaQueryConfigEntrypointsFn>(::dlsym(vaLib, "vaQueryConfigEntrypoints"));
+
+    if (fnGetDisplay && fnInit && fnTerm && fnMaxEp && fnQueryEp) {
+        VADisplay dpy = fnGetDisplay(fd);
+        int major = 0;
+        int minor = 0;
+        if (dpy && fnInit(dpy, &major, &minor) == VA_STATUS_SUCCESS) {
+            const int maxEp = std::max(1, fnMaxEp(dpy));
+            std::vector<VAEntrypoint> entrypoints(static_cast<std::size_t>(maxEp));
+
+            auto hasEncodeEntrypoint = [&](VAProfile profile) -> bool {
+                int numEp = 0;
+                if (fnQueryEp(dpy, profile, entrypoints.data(), &numEp) != VA_STATUS_SUCCESS || numEp <= 0) {
+                    return false;
+                }
+                const int count = std::min(numEp, maxEp);
+                for (int i = 0; i < count; ++i) {
+                    if (entrypoints[static_cast<std::size_t>(i)] == VAEntrypointEncSlice ||
+                        entrypoints[static_cast<std::size_t>(i)] == VAEntrypointEncSliceLP) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+
+            result.h264 = hasEncodeEntrypoint(VAProfileH264High) ||
+                hasEncodeEntrypoint(VAProfileH264Main) ||
+                hasEncodeEntrypoint(VAProfileH264ConstrainedBaseline);
+            result.hevc = hasEncodeEntrypoint(VAProfileHEVCMain) ||
+                hasEncodeEntrypoint(VAProfileHEVCMain10);
+            result.av1 = hasEncodeEntrypoint(VAProfileAV1Profile0) ||
+                hasEncodeEntrypoint(VAProfileAV1Profile1);
+
+            fnTerm(dpy);
+        }
+    }
+
+    ::dlclose(vaDrmLib);
+    ::dlclose(vaLib);
+    ::close(fd);
+#else
+    (void)devicePath;
+#endif
+    return result;
+}
+
+struct VaapiDevice {
+    std::string path = kDefaultVaapiDevice;
+    VaapiEncodeCaps caps;
+};
+
+const VaapiDevice& vaapiDevice()
+{
+    static const VaapiDevice s_device = [] {
+        VaapiDevice dev;
+        std::error_code ec;
+        for (int minor = 128; minor < 144; ++minor) {
+            const std::string path = "/dev/dri/renderD" + std::to_string(minor);
+            if (!std::filesystem::exists(path, ec)) {
+                continue;
+            }
+            const VaapiEncodeCaps caps = probeVaapiEncodeEntrypoints(path.c_str());
+            if (caps.h264 || caps.hevc || caps.av1) {
+                dev.path = path;
+                dev.caps = caps;
+                break;
+            }
+        }
+        return dev;
+    }();
+    return s_device;
+}
+
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBPULSE)
+struct PulseAudioSnapshot {
+    std::string defaultSink;
+    std::string defaultSource;
+    std::vector<AudioSourceInfo> devices;
+    std::vector<AudioSourceInfo> appStreams;
+    std::unordered_set<std::string> sinkNames;
+    std::unordered_set<std::string> sourceNames;
+};
+
+struct PulseQueryState {
+    pa_threaded_mainloop* mainloop = nullptr;
+    pa_context* context = nullptr;
+    bool ready = false;
+    bool failed = false;
+    bool done = false;
+    std::string selfPidStr;
+    std::unordered_set<std::string> seenAppKeys;
+    PulseAudioSnapshot snapshot;
+};
+
+void pulseQueryStateCb(pa_context* ctx, void* userdata)
+{
+    auto* st = static_cast<PulseQueryState*>(userdata);
+    if (!st || !ctx) {
+        return;
+    }
+    switch (pa_context_get_state(ctx)) {
+    case PA_CONTEXT_READY:
+        st->ready = true;
+        pa_threaded_mainloop_signal(st->mainloop, 0);
+        break;
+    case PA_CONTEXT_FAILED:
+    case PA_CONTEXT_TERMINATED:
+        st->failed = true;
+        pa_threaded_mainloop_signal(st->mainloop, 0);
+        break;
+    default:
+        break;
+    }
+}
+
+void pulseServerInfoCb(pa_context*, const pa_server_info* info, void* userdata)
+{
+    auto* st = static_cast<PulseQueryState*>(userdata);
+    if (!st) {
+        return;
+    }
+    if (info) {
+        if (info->default_sink_name) {
+            st->snapshot.defaultSink = info->default_sink_name;
+        }
+        if (info->default_source_name) {
+            st->snapshot.defaultSource = info->default_source_name;
+        }
+    }
+    st->done = true;
+    pa_threaded_mainloop_signal(st->mainloop, 0);
+}
+
+void pulseSinkInfoCb(pa_context*, const pa_sink_info* info, int eol, void* userdata)
+{
+    auto* st = static_cast<PulseQueryState*>(userdata);
+    if (!st) {
+        return;
+    }
+    if (eol > 0 || !info) {
+        st->done = true;
+        pa_threaded_mainloop_signal(st->mainloop, 0);
+        return;
+    }
+    if (info->name && info->name[0] != '\0') {
+        const std::string name(info->name);
+        const std::string desc = (info->description && info->description[0] != '\0')
+            ? std::string(info->description)
+            : name;
+        const bool isDefault = !st->snapshot.defaultSink.empty() && name == st->snapshot.defaultSink;
+        st->snapshot.sinkNames.insert(name);
+        st->snapshot.devices.push_back(AudioSourceInfo{name, desc, false, false, isDefault, true});
+    }
+}
+
+void pulseSourceInfoCb(pa_context*, const pa_source_info* info, int eol, void* userdata)
+{
+    auto* st = static_cast<PulseQueryState*>(userdata);
+    if (!st) {
+        return;
+    }
+    if (eol > 0 || !info) {
+        st->done = true;
+        pa_threaded_mainloop_signal(st->mainloop, 0);
+        return;
+    }
+    if (info->monitor_of_sink != PA_INVALID_INDEX) {
+        return;
+    }
+    if (info->name && info->name[0] != '\0') {
+        const std::string name(info->name);
+        const std::string desc = (info->description && info->description[0] != '\0')
+            ? std::string(info->description)
+            : name;
+        const bool isDefault = !st->snapshot.defaultSource.empty() && name == st->snapshot.defaultSource;
+        st->snapshot.sourceNames.insert(name);
+        st->snapshot.devices.push_back(AudioSourceInfo{name, desc, true, false, isDefault, true});
+    }
+}
+
+void pulseSinkInputInfoCb(pa_context*, const pa_sink_input_info* info, int eol, void* userdata)
+{
+    auto* st = static_cast<PulseQueryState*>(userdata);
+    if (!st) {
+        return;
+    }
+    if (eol > 0 || !info) {
+        st->done = true;
+        pa_threaded_mainloop_signal(st->mainloop, 0);
+        return;
+    }
+    if (st->snapshot.appStreams.size() >= 40 || !info->proplist) {
+        return;
+    }
+
+    const char* pidProp = pa_proplist_gets(info->proplist, PA_PROP_APPLICATION_PROCESS_ID);
+    if (pidProp && st->selfPidStr == pidProp) {
+        return;
+    }
+
+    const char* binaryProp = pa_proplist_gets(info->proplist, PA_PROP_APPLICATION_PROCESS_BINARY);
+    const char* appNameProp = pa_proplist_gets(info->proplist, PA_PROP_APPLICATION_NAME);
+    const char* mediaNameProp = pa_proplist_gets(info->proplist, PA_PROP_MEDIA_NAME);
+
+    std::string targetId;
+    if (binaryProp && binaryProp[0] != '\0') {
+        targetId = binaryProp;
+    } else if (appNameProp && appNameProp[0] != '\0') {
+        targetId = appNameProp;
+    } else if (mediaNameProp && mediaNameProp[0] != '\0') {
+        targetId = mediaNameProp;
+    }
+    if (targetId.empty() || !st->seenAppKeys.insert(targetId).second) {
+        return;
+    }
+
+    std::string displayName = targetId;
+    if (appNameProp && appNameProp[0] != '\0' && targetId != appNameProp) {
+        displayName += " — ";
+        displayName += appNameProp;
+    } else if (mediaNameProp && mediaNameProp[0] != '\0' && targetId != mediaNameProp) {
+        displayName += " — ";
+        displayName += mediaNameProp;
+    }
+
+    st->snapshot.appStreams.push_back(AudioSourceInfo{
+        std::move(targetId),
+        std::move(displayName),
+        false,
+        true,
+        false,
+        true,
+    });
+}
+
+void pulseDeadlineCb(pa_mainloop_api*, pa_time_event*, const struct timeval*, void* userdata)
+{
+    auto* st = static_cast<PulseQueryState*>(userdata);
+    st->failed = true;
+    pa_threaded_mainloop_signal(st->mainloop, 0);
+}
+
+bool waitForPulseOperation(PulseQueryState& st, pa_operation* op)
+{
+    if (!op) {
+        return false;
+    }
+    while (!st.done && !st.failed) {
+        pa_threaded_mainloop_wait(st.mainloop);
+    }
+    const bool ok = st.done && !st.failed;
+    pa_operation_cancel(op);
+    pa_operation_unref(op);
+    return ok;
+}
+
+PulseAudioSnapshot queryPulseAudio(bool includeAppStreams)
+{
+    PulseQueryState st;
+    st.selfPidStr = std::to_string(static_cast<unsigned long>(::getpid()));
+    st.mainloop = pa_threaded_mainloop_new();
+    if (!st.mainloop) {
+        return st.snapshot;
+    }
+    pa_mainloop_api* api = pa_threaded_mainloop_get_api(st.mainloop);
+    st.context = pa_context_new(api, "ClipStudio Enumerator");
+    if (!st.context) {
+        pa_threaded_mainloop_free(st.mainloop);
+        return st.snapshot;
+    }
+
+    pa_context_set_state_callback(st.context, &pulseQueryStateCb, &st);
+    pa_threaded_mainloop_lock(st.mainloop);
+    if (pa_context_connect(st.context, nullptr, PA_CONTEXT_NOFLAGS, nullptr) < 0 ||
+        pa_threaded_mainloop_start(st.mainloop) < 0) {
+        pa_threaded_mainloop_unlock(st.mainloop);
+        pa_context_set_state_callback(st.context, nullptr, nullptr);
+        pa_context_unref(st.context);
+        pa_threaded_mainloop_free(st.mainloop);
+        return st.snapshot;
+    }
+
+    pa_time_event* deadline = pa_context_rttime_new(
+        st.context, pa_rtclock_now() + 2 * PA_USEC_PER_SEC, &pulseDeadlineCb, &st);
+    while (!st.ready && !st.failed) {
+        pa_threaded_mainloop_wait(st.mainloop);
+    }
+
+    if (st.ready && !st.failed) {
+        st.done = false;
+        waitForPulseOperation(st, pa_context_get_server_info(st.context, &pulseServerInfoCb, &st));
+
+        st.done = false;
+        waitForPulseOperation(st, pa_context_get_sink_info_list(st.context, &pulseSinkInfoCb, &st));
+
+        st.done = false;
+        waitForPulseOperation(st, pa_context_get_source_info_list(st.context, &pulseSourceInfoCb, &st));
+
+        if (includeAppStreams) {
+            st.done = false;
+            waitForPulseOperation(st, pa_context_get_sink_input_info_list(st.context, &pulseSinkInputInfoCb, &st));
+        }
+    }
+
+    if (deadline) {
+        api->time_free(deadline);
+    }
+    pa_context_set_state_callback(st.context, nullptr, nullptr);
+    pa_context_disconnect(st.context);
+    pa_context_unref(st.context);
+    st.context = nullptr;
+    pa_threaded_mainloop_unlock(st.mainloop);
+    pa_threaded_mainloop_stop(st.mainloop);
+    pa_threaded_mainloop_free(st.mainloop);
+    return st.snapshot;
+}
+#endif
+
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+std::atomic<bool> g_obsEncoderFaultDetected{false};
+std::atomic<bool> g_obsDriverWedged{false};
+std::atomic<std::uint64_t> g_replaySavesCompleted{0};
+std::atomic<std::uint64_t> g_replaySavesFailed{0};
+
+void onReplaySaved(void* output, calldata_t*)
+{
+    std::string path;
+    calldata_t cd{};
+    if (proc_handler_t* ph = obs_output_get_proc_handler(static_cast<obs_output_t*>(output));
+        ph && proc_handler_call(ph, "get_last_replay", &cd)) {
+        const char* value = calldata_string(&cd, "path");
+        path = value ? value : "";
+    }
+    calldata_free(&cd);
+
+    std::error_code ec;
+    const std::uintmax_t size = path.empty() ? 0 : std::filesystem::file_size(path, ec);
+    if (!path.empty() && (ec || size == 0)) {
+        if (!ec) {
+            std::filesystem::remove(path, ec);
+        }
+        g_replaySavesFailed.fetch_add(1, std::memory_order_acq_rel);
+        return;
+    }
+    g_replaySavesCompleted.fetch_add(1, std::memory_order_acq_rel);
+}
+
+void shutdownObsAtProcessExit()
+{
+    LinuxObsBackend::shutdownProcessGlobal();
+}
+
+void obsDiagnosticLogHandler(int lvl, const char* msg, va_list args, void*)
+{
+    if (!msg) {
+        return;
+    }
+    if (std::strstr(msg, "buffer contains corrupted data")) {
+        return;
+    }
+    char buf[1024];
+    const int n = std::vsnprintf(buf, sizeof(buf), msg, args);
+    if (n <= 0) {
+        return;
+    }
+    const std::string_view text(buf, static_cast<std::size_t>(std::min<int>(n, static_cast<int>(sizeof(buf) - 1))));
+    if (text.find("Error encoding with encoder") != std::string_view::npos ||
+        text.find("QueryOutput failed") != std::string_view::npos ||
+        text.find("SubmitInput failed") != std::string_view::npos ||
+        text.find("NVENC Error:") != std::string_view::npos ||
+        text.find("Encode failed") != std::string_view::npos ||
+        text.find("encode failed") != std::string_view::npos ||
+        text.find("MFX_ERR_DEVICE_LOST") != std::string_view::npos ||
+        text.find("MFX_ERR_DEVICE_FAILED") != std::string_view::npos ||
+        (text.find("vaapi") != std::string_view::npos && text.find("failed") != std::string_view::npos) ||
+        (text.find("VAAPI") != std::string_view::npos && text.find("failed") != std::string_view::npos)) {
+        g_obsEncoderFaultDetected.store(true, std::memory_order_release);
+    }
+    if (lvl <= LOG_WARNING && text.find("clipstudio_replay") != std::string_view::npos &&
+        (text.find("Failed to create process pipe") != std::string_view::npos ||
+         text.find("Failed to create muxer thread") != std::string_view::npos ||
+         text.find("Could not write") != std::string_view::npos)) {
+        g_replaySavesFailed.fetch_add(1, std::memory_order_acq_rel);
+    }
+    if (text.find("Attempted to add Scene without specifying a canvas") != std::string_view::npos) {
+        return;
+    }
+    if (lvl <= LOG_ERROR) {
+        spdlog::error("[libobs] {}", text);
+    } else if (lvl <= LOG_WARNING) {
+        spdlog::warn("[libobs] {}", text);
+    } else if (text.find("pipewire") != std::string_view::npos ||
+        text.find("pulse") != std::string_view::npos ||
+        text.find("vaapi") != std::string_view::npos ||
+        text.find("VAAPI encoder") != std::string_view::npos) {
+        spdlog::info("[libobs] {}", text);
+    }
+}
+
+bool isObsEncoderRegistered(std::string_view targetId)
+{
+    std::size_t idx = 0;
+    const char* id = nullptr;
+    while (obs_enum_encoder_types(idx++, &id)) {
+        if (id && targetId == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool isObsSourceRegistered(std::string_view targetId)
+{
+    std::size_t idx = 0;
+    const char* id = nullptr;
+    while (obs_enum_input_types(idx++, &id)) {
+        if (id && targetId == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void stopAndReleaseObsOutput(obs_output_t*& output, bool allowFastForceStop = false)
+{
+    if (!output) {
+        return;
+    }
+    if (obs_output_active(output)) {
+        obs_output_stop(output);
+        const int gracefulPolls = allowFastForceStop ? 8 : 150;
+        for (int i = 0; i < gracefulPolls && obs_output_active(output); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        }
+        if (obs_output_active(output)) {
+            obs_output_force_stop(output);
+            const int forcePolls = allowFastForceStop ? 60 : 100;
+            for (int i = 0; i < forcePolls && obs_output_active(output); ++i) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(15));
+            }
+        }
+    }
+    obs_output_release(output);
+    output = nullptr;
+}
+
+void addTrailingSlash(std::string& path)
+{
+    if (!path.empty() && path.back() != '/') {
+        path.push_back('/');
+    }
+}
+
+std::string outputError(const char* prefix, obs_output_t* output)
+{
+    const char* detail = output ? obs_output_get_last_error(output) : nullptr;
+    return (detail && detail[0] != '\0') ? std::string(prefix) + ": " + detail : std::string(prefix);
+}
+
+struct ObsRuntimePaths {
+    std::filesystem::path plugins;
+    std::filesystem::path data;
+};
+
+ObsRuntimePaths resolveObsRuntimePaths(const std::filesystem::path& exeDir)
+{
+    std::vector<ObsRuntimePaths> roots{{exeDir / "obs-plugins", exeDir / "data"}};
+#ifdef CLIPSTUDIO_LIBOBS_DIR
+    const std::filesystem::path devDir(CLIPSTUDIO_LIBOBS_DIR);
+    roots.push_back({devDir / "obs-plugins", devDir / "data"});
+#endif
+    roots.push_back({"/usr/lib/obs-plugins", "/usr/share/obs"});
+    roots.push_back({"/usr/lib64/obs-plugins", "/usr/share/obs"});
+    roots.push_back({"/usr/local/lib/obs-plugins", "/usr/local/share/obs"});
+    std::error_code ec;
+    for (const ObsRuntimePaths& root : roots) {
+        if (std::filesystem::is_directory(root.plugins, ec)) {
+            return root;
+        }
+    }
+    return roots.front();
+}
+
+bool loadSingleAllowlistedPlugin(
+    std::string_view plugin,
+    const std::filesystem::path& exeDir,
+    std::unordered_set<std::string>& loadedPlugins)
+{
+    if (!LinuxObsBackend::isPluginAllowed(plugin)) {
+        return false;
+    }
+    const std::string pluginStr(plugin);
+    if (loadedPlugins.find(pluginStr) != loadedPlugins.end()) {
+        return true;
+    }
+
+    std::error_code ec;
+    const ObsRuntimePaths runtime = resolveObsRuntimePaths(exeDir);
+    const std::filesystem::path foundBin = runtime.plugins / (pluginStr + ".so");
+    if (!std::filesystem::exists(foundBin, ec)) {
+        return false;
+    }
+
+    std::string pluginDataPath;
+    const std::filesystem::path pluginData = runtime.data / "obs-plugins" / pluginStr;
+    if (std::filesystem::is_directory(pluginData, ec)) {
+        pluginDataPath = pluginData.generic_string();
+        addTrailingSlash(pluginDataPath);
+    }
+
+    const std::string binPath = foundBin.generic_string();
+    obs_module_t* mod = nullptr;
+    const int loadRes = obs_open_module(
+        &mod,
+        binPath.c_str(),
+        pluginDataPath.empty() ? nullptr : pluginDataPath.c_str());
+    if (loadRes == MODULE_SUCCESS && mod) {
+        if (obs_init_module(mod)) {
+            loadedPlugins.insert(pluginStr);
+            spdlog::info("LinuxObsBackend: loaded plugin '{}' from '{}'.", pluginStr, binPath);
+            return true;
+        }
+        spdlog::warn("LinuxObsBackend: obs_init_module failed for '{}'.", pluginStr);
+        return false;
+    }
+    spdlog::warn("LinuxObsBackend: failed to open plugin '{}' (code={}).", binPath, loadRes);
+    return false;
+}
+
+std::unordered_set<std::string>& processLoadedPlugins()
+{
+    static std::unordered_set<std::string> s_loaded;
+    return s_loaded;
+}
+
+void loadAllowlistedPlugins(const std::filesystem::path& exeDir)
+{
+    std::error_code ec;
+    const std::filesystem::path libobsData = resolveObsRuntimePaths(exeDir).data / "libobs";
+    if (std::filesystem::is_directory(libobsData, ec)) {
+        std::string dataPath = libobsData.generic_string();
+        addTrailingSlash(dataPath);
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+        obs_add_data_path(dataPath.c_str());
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
+        spdlog::info("LinuxObsBackend: using libobs data path '{}'.", dataPath);
+    } else {
+        spdlog::error("LinuxObsBackend: libobs data directory '{}' is missing.", libobsData.generic_string());
+    }
+
+    auto& loadedPlugins = processLoadedPlugins();
+    for (const std::string_view plugin : LinuxObsBackend::kAllowedPlugins) {
+        if (plugin == "linux-pipewire" || plugin == "linux-capture") {
+            continue;
+        }
+        loadSingleAllowlistedPlugin(plugin, exeDir, loadedPlugins);
+    }
+    obs_post_load_modules();
+}
+
+void resolveMonitorSize(int requestedIndex, std::uint32_t& widthOut, std::uint32_t& heightOut)
+{
+    widthOut = 1920;
+    heightOut = 1080;
+    auto* guiApp = qobject_cast<QGuiApplication*>(QGuiApplication::instance());
+    if (!guiApp) {
+        return;
+    }
+    const QList<QScreen*> screens = guiApp->screens();
+    if (screens.isEmpty()) {
+        return;
+    }
+    const int idx = std::clamp(requestedIndex, 0, static_cast<int>(screens.size()) - 1);
+    QScreen* scr = screens.at(idx);
+    if (!scr) {
+        return;
+    }
+    const qreal dpr = scr->devicePixelRatio() > 0.0 ? scr->devicePixelRatio() : 1.0;
+    const QRect geom = scr->geometry();
+    widthOut = static_cast<std::uint32_t>(std::max(320, static_cast<int>(std::llround(geom.width() * dpr))));
+    heightOut = static_cast<std::uint32_t>(std::max(240, static_cast<int>(std::llround(geom.height() * dpr))));
+}
+#endif
+
+}
+
+LinuxObsBackend::LinuxObsBackend()
+    : m_windowTracker(std::make_unique<KWinWindowTracker>())
+{
+}
+
+LinuxObsBackend::~LinuxObsBackend()
+{
+    shutdown();
+}
+
+bool LinuxObsBackend::initialize(const CaptureConfig& cfg)
+{
+    std::unique_lock<std::timed_mutex> lock(m_mutex, std::chrono::milliseconds(1500));
+    if (!lock.owns_lock()) {
+        spdlog::warn("LinuxObsBackend::initialize timed out waiting for capture mutex.");
+        return false;
+    }
+    if (m_initialized) {
+        if (cfg.monitorIndex != m_config.monitorIndex || cfg.method != m_config.method) {
+            m_forceScreenCaptureFallback = false;
+        }
+        m_config = cfg;
+        if (!cfg.pipewireRestoreToken.empty()) {
+            std::lock_guard<std::mutex> tokenLock(m_tokenMutex);
+            m_restoreToken = cfg.pipewireRestoreToken;
+        }
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+        for (std::size_t i = 0; i < m_audioSources.size(); ++i) {
+            if (m_audioSources[i]) {
+                obs_source_set_volume(m_audioSources[i], obs_common::gainDbToMultiplier(cfg.audioTracks[i].gainDb));
+            }
+        }
+#endif
+        return true;
+    }
+
+    m_config = cfg;
+    {
+        std::lock_guard<std::mutex> tokenLock(m_tokenMutex);
+        m_restoreToken = cfg.pipewireRestoreToken;
+    }
+    m_activeMethod = cfg.method;
+    m_health = CaptureHealth::Idle;
+    m_lastError.clear();
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    m_replaySavesSeen = g_replaySavesCompleted.load(std::memory_order_acquire);
+    m_replaySaveFailuresSeen = g_replaySavesFailed.load(std::memory_order_acquire);
+#endif
+
+    const NixPlatformKind plat = detectPlatformKind();
+    m_isWayland = (plat == NixPlatformKind::Wayland);
+    m_isX11 = (plat == NixPlatformKind::X11);
+
+    if (plat != NixPlatformKind::Offscreen && m_windowTracker) {
+        m_windowTracker->initialize();
+    }
+
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    if (plat == NixPlatformKind::Offscreen) {
+        m_libobsLoaded = false;
+        m_cachedCaps = detectHardwareEncoders();
+        m_initialized = true;
+        return true;
+    }
+
+    if (!obs_initialized()) {
+#ifdef CLIPSTUDIO_HAS_OBS_NIX_PLATFORM
+        if (m_isWayland) {
+            obs_set_nix_platform(OBS_NIX_PLATFORM_WAYLAND);
+#ifdef CLIPSTUDIO_HAS_QT_WAYLAND
+            if (auto* guiApp = qobject_cast<QGuiApplication*>(QGuiApplication::instance())) {
+                if (auto* wlApp = guiApp->nativeInterface<QNativeInterface::QWaylandApplication>()) {
+                    if (void* wlDisplay = wlApp->display()) {
+                        obs_set_nix_platform_display(wlDisplay);
+                    }
+                }
+            }
+#endif
+        } else if (m_isX11) {
+            obs_set_nix_platform(OBS_NIX_PLATFORM_X11_EGL);
+        }
+#endif
+
+        const std::string configUtf8 = resolveObsConfigDir().generic_string();
+        base_set_log_handler(&obsDiagnosticLogHandler, nullptr);
+        if (!obs_startup("en-US", configUtf8.c_str(), nullptr)) {
+            m_lastError = "obs_startup failed";
+            m_health = CaptureHealth::EncoderError;
+            return false;
+        }
+
+        loadAllowlistedPlugins(resolveExecutableDir());
+        std::atexit(&shutdownObsAtProcessExit);
+    }
+    m_libobsLoaded = obs_initialized();
+#else
+    m_libobsLoaded = false;
+#endif
+
+    m_cachedCaps = detectHardwareEncoders();
+    m_initialized = true;
+    return true;
+}
+
+void LinuxObsBackend::shutdown()
+{
+    std::unique_lock<std::timed_mutex> lock(m_mutex, std::chrono::milliseconds(1500));
+    if (!lock.owns_lock()) {
+        spdlog::warn("LinuxObsBackend::shutdown timed out waiting for capture mutex; skipping teardown.");
+        m_replayArmed = false;
+        m_recordingActive = false;
+        m_initialized = false;
+        return;
+    }
+    m_replayArmed = false;
+    m_recordingActive = false;
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    if (!g_obsDriverWedged.load(std::memory_order_acquire)) {
+        finishPendingReplaySaveLocked();
+        destroyActiveObsObjectsBounded(2000);
+    }
+#else
+    destroyActiveObsObjects();
+#endif
+
+    if (m_windowTracker) {
+        m_windowTracker->shutdown();
+    }
+
+    m_libobsLoaded = false;
+    m_initialized = false;
+    m_health = CaptureHealth::Idle;
+}
+
+void LinuxObsBackend::shutdownProcessGlobal()
+{
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    if (g_obsDriverWedged.load(std::memory_order_acquire)) {
+        return;
+    }
+    if (obs_initialized()) {
+        obs_shutdown();
+    }
+#endif
+}
+
+void LinuxObsBackend::capturePipewireRestoreTokenLocked() const
+{
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    if (!m_videoSource) {
+        return;
+    }
+    if (m_activeVideoSourceId != "pipewire-screen-capture-source" &&
+        m_activeVideoSourceId != "pipewire-window-capture-source") {
+        return;
+    }
+    obs_data_t* settings = obs_source_get_settings(m_videoSource);
+    if (!settings) {
+        return;
+    }
+    const char* token = obs_data_get_string(settings, "RestoreToken");
+    if (token && token[0] != '\0') {
+        std::lock_guard<std::mutex> tokenLock(m_tokenMutex);
+        m_restoreToken = token;
+    }
+    obs_data_release(settings);
+#endif
+}
+
+bool LinuxObsBackend::ensureVideoCapturePluginLoadedLocked()
+{
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    const std::filesystem::path exeDir = resolveExecutableDir();
+    auto& loadedPlugins = processLoadedPlugins();
+    if (m_isWayland) {
+        return loadSingleAllowlistedPlugin("linux-pipewire", exeDir, loadedPlugins);
+    }
+    if (m_isX11) {
+        return loadSingleAllowlistedPlugin("linux-capture", exeDir, loadedPlugins);
+    }
+    return false;
+#else
+    return false;
+#endif
+}
+
+bool LinuxObsBackend::ensureActivePipeline()
+{
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    if (!m_libobsLoaded || g_obsDriverWedged.load(std::memory_order_acquire)) {
+        if (g_obsDriverWedged.load(std::memory_order_acquire)) {
+            m_lastError = "GPU encoder driver wedged; restart ClipStudio to reinitialize capture.";
+            m_health = CaptureHealth::EncoderError;
+        }
+        return false;
+    }
+    if (m_videoSource && m_videoEncoder) {
+        return true;
+    }
+
+    std::uint32_t monW = 1920;
+    std::uint32_t monH = 1080;
+    resolveMonitorSize(m_config.monitorIndex, monW, monH);
+    const VideoPipelineSpec vSpec = obs_common::buildVideoSpec(m_config, monW, monH);
+
+    const bool videoSpecChanged =
+        !m_videoInitialized ||
+        !obs_get_video() ||
+        m_activeVideoSpec.baseWidth != vSpec.baseWidth ||
+        m_activeVideoSpec.baseHeight != vSpec.baseHeight ||
+        m_activeVideoSpec.outputWidth != vSpec.outputWidth ||
+        m_activeVideoSpec.outputHeight != vSpec.outputHeight ||
+        m_activeVideoSpec.fpsNum != vSpec.fpsNum ||
+        m_activeVideoSpec.fpsDen != vSpec.fpsDen ||
+        m_activeVideoSpec.pixelFormat != vSpec.pixelFormat ||
+        m_activeVideoSpec.colorSpace != vSpec.colorSpace ||
+        m_activeVideoSpec.oneToOneCanvas != vSpec.oneToOneCanvas;
+
+    if (videoSpecChanged) {
+        obs_video_info ovi{};
+        ovi.graphics_module = "libobs-opengl";
+        ovi.fps_num = vSpec.fpsNum;
+        ovi.fps_den = vSpec.fpsDen;
+        ovi.base_width = vSpec.baseWidth;
+        ovi.base_height = vSpec.baseHeight;
+        ovi.output_width = vSpec.outputWidth;
+        ovi.output_height = vSpec.outputHeight;
+        ovi.output_format = m_config.hdrEnabled ? VIDEO_FORMAT_P010 : VIDEO_FORMAT_NV12;
+        ovi.colorspace = m_config.hdrEnabled ? VIDEO_CS_2100_PQ : VIDEO_CS_709;
+        ovi.range = VIDEO_RANGE_PARTIAL;
+        ovi.gpu_conversion = true;
+        ovi.scale_type = vSpec.oneToOneCanvas ? OBS_SCALE_DISABLE : OBS_SCALE_BICUBIC;
+        if (obs_reset_video(&ovi) != OBS_VIDEO_SUCCESS) {
+            m_lastError = "obs_reset_video failed";
+            m_health = CaptureHealth::EncoderError;
+            return false;
+        }
+        m_activeVideoSpec = vSpec;
+        m_videoInitialized = true;
+    }
+
+    ensureVideoCapturePluginLoadedLocked();
+
+    if (!m_audioInitialized || !obs_get_audio()) {
+        obs_audio_info oai{};
+        oai.samples_per_sec = 48000;
+        oai.speakers = SPEAKERS_STEREO;
+        if (!obs_reset_audio(&oai)) {
+            m_lastError = "obs_reset_audio failed";
+            m_health = CaptureHealth::EncoderError;
+            return false;
+        }
+        obs_set_audio_monitoring_device("Disabled", "none");
+        m_audioInitialized = true;
+    }
+
+    m_activeMethod = m_config.method;
+    if (m_forceScreenCaptureFallback && m_activeMethod == CaptureMethod::GameCaptureSignedHook) {
+        m_activeMethod = CaptureMethod::DxgiOrWgcMonitor;
+    }
+
+    const bool hasVkCapture = isObsSourceRegistered("vkcapture-source");
+    const char* videoSourceId = nullptr;
+    if (m_isWayland) {
+        if (m_activeMethod == CaptureMethod::GameCaptureSignedHook && hasVkCapture) {
+            videoSourceId = "vkcapture-source";
+        } else if (m_activeMethod == CaptureMethod::WindowWgc) {
+            videoSourceId = "pipewire-window-capture-source";
+        } else {
+            if (m_activeMethod == CaptureMethod::GameCaptureSignedHook && !hasVkCapture) {
+                m_activeMethod = CaptureMethod::DxgiOrWgcMonitor;
+            }
+            videoSourceId = "pipewire-screen-capture-source";
+        }
+    } else {
+        if (m_activeMethod == CaptureMethod::GameCaptureSignedHook && hasVkCapture) {
+            videoSourceId = "vkcapture-source";
+        } else if (m_activeMethod == CaptureMethod::WindowWgc) {
+            videoSourceId = "xcomposite_input";
+        } else {
+            if (m_activeMethod == CaptureMethod::GameCaptureSignedHook && !hasVkCapture) {
+                m_activeMethod = CaptureMethod::DxgiOrWgcMonitor;
+            }
+            videoSourceId = "xshm_input";
+        }
+    }
+
+    obs_data_t* vSettings = obs_data_create();
+    const std::string_view srcIdView(videoSourceId);
+    const std::string savedToken = pipewireRestoreToken();
+    if (srcIdView == "pipewire-screen-capture-source" || srcIdView == "pipewire-window-capture-source") {
+        obs_data_set_bool(vSettings, "ShowCursor", true);
+        if (!savedToken.empty()) {
+            obs_data_set_string(vSettings, "RestoreToken", savedToken.c_str());
+        }
+        m_waitingForPortalFrames = true;
+    } else if (srcIdView == "vkcapture-source") {
+        obs_data_set_bool(vSettings, "capture_cursor", true);
+        obs_data_set_bool(vSettings, "allow_transparency", false);
+        m_waitingForPortalFrames = false;
+    } else if (srcIdView == "xshm_input") {
+        obs_data_set_int(vSettings, "screen", std::max(0, m_config.monitorIndex));
+        obs_data_set_bool(vSettings, "show_cursor", true);
+        m_waitingForPortalFrames = false;
+    } else if (srcIdView == "xcomposite_input") {
+        obs_data_set_bool(vSettings, "show_cursor", true);
+        m_waitingForPortalFrames = false;
+    }
+
+    m_videoSource = obs_source_create(videoSourceId, "clipstudio_video", vSettings, nullptr);
+    obs_data_release(vSettings);
+    if (!m_videoSource) {
+        m_waitingForPortalFrames = false;
+        m_lastError = std::string("Failed to create libobs capture source: ") + videoSourceId;
+        m_health = CaptureHealth::DeviceLost;
+        return false;
+    }
+    const char* actualSrcId = obs_source_get_id(m_videoSource);
+    m_activeVideoSourceId = actualSrcId ? actualSrcId : videoSourceId;
+
+    m_videoScene = obs_scene_create_private("clipstudio_scene");
+    obs_sceneitem_t* item = m_videoScene ? obs_scene_add(m_videoScene, m_videoSource) : nullptr;
+    if (item) {
+        vec2 bounds;
+        vec2_set(&bounds, static_cast<float>(vSpec.baseWidth), static_cast<float>(vSpec.baseHeight));
+        obs_sceneitem_set_bounds_type(item, OBS_BOUNDS_SCALE_INNER);
+        obs_sceneitem_set_bounds_alignment(item, OBS_ALIGN_CENTER);
+        obs_sceneitem_set_bounds(item, &bounds);
+        obs_set_output_source(0, obs_scene_get_source(m_videoScene));
+    } else {
+        obs_set_output_source(0, m_videoSource);
+    }
+
+#if defined(CLIPSTUDIO_HAS_LIBPULSE)
+    const PulseAudioSnapshot paInfo = queryPulseAudio(false);
+#endif
+    const bool hasPipewireAppAudio = isObsSourceRegistered("pipewire_audio_application_capture");
+
+    struct CreatedAudioTrack {
+        std::size_t slot = 0;
+        obs_source_t* source = nullptr;
+        const char* label = "System Audio";
+    };
+    std::vector<CreatedAudioTrack> createdTracks;
+    std::unordered_set<std::string> createdAudioKeys;
+
+    for (std::size_t i = 0; i < m_config.audioTracks.size(); ++i) {
+        const auto& trackCfg = m_config.audioTracks[i];
+        if (!trackCfg.enabled) {
+            continue;
+        }
+
+        const char* srcId = "pulse_output_capture";
+        bool isAppCapture = false;
+        bool isInput = false;
+        if (trackCfg.role == AudioTrackRole::Microphone) {
+            srcId = "pulse_input_capture";
+            isInput = true;
+        } else if (trackCfg.role == AudioTrackRole::Game || trackCfg.role == AudioTrackRole::Chat) {
+            if (!trackCfg.deviceOrProcessId.empty()) {
+                bool isKnownSink = false;
+#if defined(CLIPSTUDIO_HAS_LIBPULSE)
+                isKnownSink = paInfo.sinkNames.find(trackCfg.deviceOrProcessId) != paInfo.sinkNames.end();
+#endif
+                if (!isKnownSink && trackCfg.deviceOrProcessId != "default" && hasPipewireAppAudio) {
+                    srcId = "pipewire_audio_application_capture";
+                    isAppCapture = true;
+                }
+            }
+        }
+
+        std::string resolvedDeviceId = trackCfg.deviceOrProcessId;
+        std::string effectiveKeyId = resolvedDeviceId;
+
+        if (!isAppCapture) {
+#if defined(CLIPSTUDIO_HAS_LIBPULSE)
+            const auto& activeSet = isInput ? paInfo.sourceNames : paInfo.sinkNames;
+            const std::string& defId = isInput ? paInfo.defaultSource : paInfo.defaultSink;
+            const bool savedDeviceMissing = !resolvedDeviceId.empty() &&
+                resolvedDeviceId != "default" &&
+                !activeSet.empty() &&
+                activeSet.find(resolvedDeviceId) == activeSet.end();
+            if (resolvedDeviceId.empty() || savedDeviceMissing) {
+                resolvedDeviceId = "default";
+                effectiveKeyId = defId.empty() ? std::string("default") : defId;
+            }
+#else
+            if (resolvedDeviceId.empty()) {
+                resolvedDeviceId = "default";
+                effectiveKeyId = "default";
+            }
+#endif
+        } else if (effectiveKeyId.empty()) {
+            effectiveKeyId = "default";
+        }
+
+        const std::string targetKey = std::string(srcId) + "|" + effectiveKeyId;
+        if (!createdAudioKeys.insert(targetKey).second) {
+            continue;
+        }
+
+        obs_data_t* aSettings = obs_data_create();
+        if (isAppCapture) {
+            obs_data_set_string(aSettings, "TargetName", resolvedDeviceId.c_str());
+        } else {
+            obs_data_set_string(aSettings, "device_id", resolvedDeviceId.c_str());
+        }
+        obs_source_t* aSrc = obs_source_create(
+            srcId,
+            ("clipstudio_audio_" + std::to_string(i)).c_str(),
+            aSettings,
+            nullptr);
+        obs_data_release(aSettings);
+        if (aSrc) {
+            obs_source_set_volume(aSrc, obs_common::gainDbToMultiplier(trackCfg.gainDb));
+            obs_set_output_source(static_cast<uint32_t>(i + 1), aSrc);
+            m_audioSources[i] = aSrc;
+
+            const char* trackLabel = "System Audio";
+            switch (trackCfg.role) {
+            case AudioTrackRole::Game:
+                trackLabel = "Game Audio";
+                break;
+            case AudioTrackRole::Chat:
+                trackLabel = "Chat Audio";
+                break;
+            case AudioTrackRole::Microphone:
+                trackLabel = "Microphone";
+                break;
+            case AudioTrackRole::System:
+            default:
+                trackLabel = "System Audio";
+                break;
+            }
+            createdTracks.push_back(CreatedAudioTrack{i, aSrc, trackLabel});
+        }
+    }
+
+    const bool createMasterMix = createdTracks.size() >= 2;
+    const int audioBitrateKbps = (m_config.targetClipSizeMb > 0)
+        ? (m_config.targetClipSizeMb <= 10 ? 96 : 128)
+        : 192;
+    auto createAacEncoder = [audioBitrateKbps](const char* name, std::size_t mixerIdx) -> obs_encoder_t* {
+        obs_data_t* encSettings = obs_data_create();
+        obs_data_set_int(encSettings, "bitrate", audioBitrateKbps);
+        obs_encoder_t* enc = obs_audio_encoder_create("ffmpeg_aac", name, encSettings, mixerIdx, nullptr);
+        obs_data_release(encSettings);
+        if (enc) {
+            obs_encoder_set_audio(enc, obs_get_audio());
+        }
+        return enc;
+    };
+
+    if (createMasterMix) {
+        m_masterAudioEncoder = createAacEncoder("All Audio", 0);
+        for (const CreatedAudioTrack& ct : createdTracks) {
+            const std::size_t isoMixerIdx = ct.slot + 1;
+            const std::uint32_t mixerMask = (1U << 0U) | (1U << static_cast<unsigned>(isoMixerIdx));
+            obs_source_set_audio_mixers(ct.source, mixerMask);
+            m_audioEncoders[ct.slot] = createAacEncoder(ct.label, isoMixerIdx);
+        }
+    } else if (createdTracks.size() == 1) {
+        const CreatedAudioTrack& ct = createdTracks.front();
+        obs_source_set_audio_mixers(ct.source, 1U << 0U);
+        m_audioEncoders[ct.slot] = createAacEncoder(ct.label, 0);
+    }
+
+    m_lastAudioBitrateKbps = audioBitrateKbps;
+    const SelectedEncoderSpec encSpec = selectEncoder(m_config, m_cachedCaps);
+    m_activeEncoderSpec = encSpec;
+    m_activeEncoderCandidates = buildEncoderCandidateListLocked(encSpec);
+    m_activeEncoderCandidateIdx = 0;
+
+    const int activeAudioEncCount =
+        (m_masterAudioEncoder ? 1 : 0) +
+        static_cast<int>(std::count_if(
+            m_audioEncoders.begin(),
+            m_audioEncoders.end(),
+            [](const obs_encoder* e) { return e != nullptr; }));
+    const int targetVideoKbps = obs_common::computeTargetVideoBitrateKbps(
+        m_config.targetClipSizeMb,
+        m_config.replayDurationSec,
+        activeAudioEncCount,
+        audioBitrateKbps);
+    const int targetMaxKbps = targetVideoKbps > 0
+        ? std::max(targetVideoKbps, static_cast<int>(std::llround(static_cast<double>(targetVideoKbps) * 1.10)))
+        : 0;
+
+    while (m_activeEncoderCandidateIdx < m_activeEncoderCandidates.size()) {
+        if (createVideoEncoderForIdLocked(
+                m_activeEncoderCandidates[m_activeEncoderCandidateIdx],
+                encSpec,
+                targetVideoKbps,
+                targetMaxKbps)) {
+            break;
+        }
+        ++m_activeEncoderCandidateIdx;
+    }
+    if (!m_videoEncoder) {
+        m_lastError = "Failed to create video encoder";
+        m_health = CaptureHealth::EncoderError;
+        destroyActiveObsObjects();
+        return false;
+    }
+    g_obsEncoderFaultDetected.store(false, std::memory_order_release);
+    m_hookStartEpochMs = steadyNowMs();
+    m_lastFrameEpochMs = m_hookStartEpochMs;
+    m_health = m_waitingForPortalFrames ? CaptureHealth::PortalPending : CaptureHealth::Healthy;
+    return true;
+#else
+    return false;
+#endif
+}
+
+std::vector<std::string> LinuxObsBackend::buildEncoderCandidateListLocked(const SelectedEncoderSpec& encSpec) const
+{
+    std::vector<std::string> out;
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    auto addIfRegistered = [&](std::string_view id) {
+        if (id.empty() || !isObsEncoderRegistered(id)) {
+            return;
+        }
+        for (const std::string& existing : out) {
+            if (existing == id) {
+                return;
+            }
+        }
+        out.emplace_back(id);
+    };
+
+    const bool hdr = m_config.hdrEnabled;
+
+    if (encSpec.isHardware) {
+        if (encSpec.obsEncoderId == "av1_ffmpeg_vaapi_tex") {
+            addIfRegistered("av1_ffmpeg_vaapi_tex");
+            addIfRegistered("av1_ffmpeg_vaapi");
+        } else if (encSpec.obsEncoderId == "hevc_ffmpeg_vaapi_tex") {
+            addIfRegistered("hevc_ffmpeg_vaapi_tex");
+            addIfRegistered("hevc_ffmpeg_vaapi");
+        } else if (encSpec.obsEncoderId == "ffmpeg_vaapi_tex") {
+            addIfRegistered("ffmpeg_vaapi_tex");
+            addIfRegistered("ffmpeg_vaapi");
+        } else if (encSpec.obsEncoderId == "obs_nvenc_av1_tex") {
+            addIfRegistered("obs_nvenc_av1_tex");
+            addIfRegistered("obs_nvenc_av1_soft");
+            addIfRegistered("jim_av1_nvenc");
+        } else if (encSpec.obsEncoderId == "obs_nvenc_hevc_tex") {
+            addIfRegistered("obs_nvenc_hevc_tex");
+            addIfRegistered("obs_nvenc_hevc_soft");
+            addIfRegistered("jim_hevc_nvenc");
+            addIfRegistered("ffmpeg_hevc_nvenc");
+        } else if (encSpec.obsEncoderId == "obs_nvenc_h264_tex") {
+            addIfRegistered("obs_nvenc_h264_tex");
+            addIfRegistered("obs_nvenc_h264_soft");
+            addIfRegistered("jim_nvenc");
+            addIfRegistered("ffmpeg_nvenc");
+        } else if (encSpec.obsEncoderId == "obs_qsv11_av1") {
+            addIfRegistered("obs_qsv11_av1");
+            addIfRegistered("obs_qsv11_av1_soft");
+        } else if (encSpec.obsEncoderId == "obs_qsv11_hevc") {
+            addIfRegistered("obs_qsv11_hevc");
+            addIfRegistered("obs_qsv11_hevc_soft");
+        } else if (encSpec.obsEncoderId == "obs_qsv11_v2") {
+            addIfRegistered("obs_qsv11_v2");
+            addIfRegistered("obs_qsv11_soft_v2");
+        } else {
+            addIfRegistered(encSpec.obsEncoderId);
+        }
+
+        if (encSpec.familyLabel == "VAAPI") {
+            if (m_cachedCaps.vaapiHevc) {
+                addIfRegistered("hevc_ffmpeg_vaapi_tex");
+                addIfRegistered("hevc_ffmpeg_vaapi");
+            }
+            if (!hdr && m_cachedCaps.vaapiH264) {
+                addIfRegistered("ffmpeg_vaapi_tex");
+                addIfRegistered("ffmpeg_vaapi");
+            }
+        } else if (encSpec.familyLabel == "NVENC") {
+            addIfRegistered("obs_nvenc_hevc_tex");
+            addIfRegistered("obs_nvenc_hevc_soft");
+            addIfRegistered("jim_hevc_nvenc");
+            if (!hdr) {
+                addIfRegistered("obs_nvenc_h264_tex");
+                addIfRegistered("obs_nvenc_h264_soft");
+                addIfRegistered("jim_nvenc");
+                addIfRegistered("ffmpeg_nvenc");
+            }
+        } else if (encSpec.familyLabel == "QSV") {
+            addIfRegistered("obs_qsv11_hevc");
+            addIfRegistered("obs_qsv11_hevc_soft");
+            if (!hdr) {
+                addIfRegistered("obs_qsv11_v2");
+                addIfRegistered("obs_qsv11_soft_v2");
+            }
+        }
+
+        if (m_cachedCaps.vaapiHevc) {
+            addIfRegistered("hevc_ffmpeg_vaapi_tex");
+            addIfRegistered("hevc_ffmpeg_vaapi");
+        }
+        addIfRegistered("obs_nvenc_hevc_tex");
+        addIfRegistered("jim_hevc_nvenc");
+        addIfRegistered("obs_qsv11_hevc");
+        if (!hdr) {
+            if (m_cachedCaps.vaapiH264) {
+                addIfRegistered("ffmpeg_vaapi_tex");
+                addIfRegistered("ffmpeg_vaapi");
+            }
+            addIfRegistered("obs_nvenc_h264_tex");
+            addIfRegistered("jim_nvenc");
+            addIfRegistered("obs_qsv11_v2");
+            addIfRegistered("obs_x264");
+            addIfRegistered("ffmpeg_openh264");
+        }
+        addIfRegistered("ffmpeg_svt_av1");
+        return out;
+    }
+
+    if (!hdr) {
+        addIfRegistered(encSpec.obsEncoderId);
+        addIfRegistered("ffmpeg_openh264");
+    }
+    if (m_cachedCaps.vaapiHevc) {
+        addIfRegistered("hevc_ffmpeg_vaapi_tex");
+        addIfRegistered("hevc_ffmpeg_vaapi");
+    }
+    if (!hdr && m_cachedCaps.vaapiH264) {
+        addIfRegistered("ffmpeg_vaapi_tex");
+        addIfRegistered("ffmpeg_vaapi");
+    }
+    addIfRegistered("obs_nvenc_hevc_tex");
+    addIfRegistered("jim_hevc_nvenc");
+    addIfRegistered("obs_qsv11_hevc");
+    if (!hdr) {
+        addIfRegistered("obs_nvenc_h264_tex");
+        addIfRegistered("jim_nvenc");
+        addIfRegistered("obs_qsv11_v2");
+    }
+    addIfRegistered("ffmpeg_svt_av1");
+#else
+    (void)encSpec;
+#endif
+    return out;
+}
+
+bool LinuxObsBackend::createVideoEncoderForIdLocked(
+    const std::string& encoderId,
+    const SelectedEncoderSpec& encSpec,
+    int targetVideoKbps,
+    int targetMaxKbps)
+{
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    if (encoderId.empty()) {
+        return false;
+    }
+
+    obs_data_t* eSettings = obs_data_create();
+    obs_data_set_int(eSettings, "keyint_sec", 2);
+
+    if (encoderId.find("vaapi") != std::string::npos) {
+        obs_data_set_string(eSettings, "vaapi_device", vaapiDevice().path.c_str());
+        if (targetVideoKbps > 0) {
+            obs_data_set_string(eSettings, "rate_control", "VBR");
+            obs_data_set_int(eSettings, "bitrate", targetVideoKbps);
+            obs_data_set_int(eSettings, "maxrate", targetMaxKbps);
+        } else {
+            obs_data_set_string(eSettings, "rate_control", "CQP");
+            const int cqp = (encoderId.find("av1") != std::string::npos) ? 30 : 26;
+            obs_data_set_int(eSettings, "qp", cqp);
+        }
+        obs_data_set_int(eSettings, "bf", encSpec.bFrames);
+    } else if (encoderId.find("nvenc") != std::string::npos) {
+        if (targetVideoKbps > 0) {
+            obs_data_set_string(eSettings, "rate_control", "VBR");
+            obs_data_set_int(eSettings, "bitrate", targetVideoKbps);
+            obs_data_set_int(eSettings, "max_bitrate", targetMaxKbps);
+        } else {
+            obs_data_set_string(eSettings, "rate_control", "CQP");
+            obs_data_set_int(eSettings, "cqp", encoderId.find("av1") != std::string::npos ? 30 : 26);
+        }
+        const char* nvPreset = (encSpec.obsEncoderId == encoderId && !encSpec.preset.empty())
+            ? encSpec.preset.c_str()
+            : "p4";
+        obs_data_set_string(eSettings, "preset", nvPreset);
+        obs_data_set_string(eSettings, "preset2", nvPreset);
+        obs_data_set_string(eSettings, "tune", "hq");
+        obs_data_set_int(eSettings, "bf", encSpec.bFrames);
+        obs_data_set_int(eSettings, "bframes", encSpec.bFrames);
+        obs_data_set_bool(eSettings, "lookahead", encSpec.lookahead);
+        obs_data_set_bool(eSettings, "psycho_aq", encSpec.adaptiveQuantization);
+        obs_data_set_bool(eSettings, "adaptive_quantization", encSpec.adaptiveQuantization);
+        obs_data_set_string(eSettings, "multipass", m_config.lowVramOptimization ? "disabled" : "qres");
+    } else if (encoderId.find("qsv11") != std::string::npos) {
+        if (targetVideoKbps > 0) {
+            obs_data_set_string(eSettings, "rate_control", "VBR");
+            obs_data_set_int(eSettings, "bitrate", targetVideoKbps);
+            obs_data_set_int(eSettings, "max_bitrate", targetMaxKbps);
+        } else {
+            obs_data_set_string(eSettings, "rate_control", "ICQ");
+            obs_data_set_int(eSettings, "icq_quality", 26);
+            obs_data_set_int(eSettings, "cqp", 26);
+            obs_data_set_int(eSettings, "qpi", 26);
+            obs_data_set_int(eSettings, "qpp", 26);
+            obs_data_set_int(eSettings, "qpb", 26);
+        }
+        const char* qsvUsage = (encSpec.obsEncoderId == encoderId && !encSpec.preset.empty())
+            ? encSpec.preset.c_str()
+            : "TU4";
+        obs_data_set_string(eSettings, "target_usage", qsvUsage);
+        obs_data_set_int(eSettings, "bframes", encSpec.bFrames);
+        obs_data_set_int(eSettings, "la_depth", encSpec.qsvLookaheadDepth);
+        obs_data_set_string(eSettings, "latency", "normal");
+    } else if (encoderId == "obs_x264") {
+        if (targetVideoKbps > 0) {
+            obs_data_set_string(eSettings, "rate_control", "VBR");
+            obs_data_set_int(eSettings, "bitrate", targetVideoKbps);
+            obs_data_set_bool(eSettings, "use_bufsize", true);
+            obs_data_set_int(eSettings, "buffer_size", targetVideoKbps);
+        } else {
+            obs_data_set_string(eSettings, "rate_control", "CRF");
+            obs_data_set_int(eSettings, "crf", 25);
+        }
+        obs_data_set_string(eSettings, "preset", encSpec.preset.empty() ? "veryfast" : encSpec.preset.c_str());
+        obs_data_set_int(eSettings, "bf", encSpec.bFrames);
+    } else if (encoderId == "ffmpeg_svt_av1") {
+        if (targetVideoKbps > 0) {
+            obs_data_set_string(eSettings, "rate_control", "VBR");
+            obs_data_set_int(eSettings, "bitrate", targetVideoKbps);
+            obs_data_set_int(eSettings, "max_bitrate", targetMaxKbps);
+        } else {
+            obs_data_set_string(eSettings, "rate_control", "CQP");
+            obs_data_set_int(eSettings, "cqp", m_config.fps >= 60 ? 35 : 32);
+        }
+        obs_data_set_int(eSettings, "preset", m_config.fps >= 60 ? 12 : 11);
+        const unsigned hwThreads = std::max(2u, std::thread::hardware_concurrency());
+        const int svtLp = (hwThreads <= 4u) ? 2 : (hwThreads <= 16u ? 4 : 6);
+        const std::string svtOpts =
+            "svtav1-params=lookahead=0:pred-struct=1:enable-overlays=0:fast-decode=1:lp=" + std::to_string(svtLp);
+        obs_data_set_string(eSettings, "ffmpeg_opts", svtOpts.c_str());
+    } else {
+        obs_data_set_string(eSettings, "rate_control", "VBR");
+        obs_data_set_int(eSettings, "bitrate", targetVideoKbps > 0 ? targetVideoKbps : 12000);
+        obs_data_set_int(eSettings, "max_bitrate", targetMaxKbps > 0 ? targetMaxKbps : 20000);
+    }
+
+    m_videoEncoder = obs_video_encoder_create(encoderId.c_str(), "clipstudio_venc", eSettings, nullptr);
+    obs_data_release(eSettings);
+    if (!m_videoEncoder) {
+        return false;
+    }
+    const char* actualEncId = obs_encoder_get_id(m_videoEncoder);
+    m_activeEncoderId = actualEncId ? actualEncId : encoderId;
+    obs_encoder_set_video(m_videoEncoder, obs_get_video());
+    return true;
+#else
+    (void)encoderId;
+    (void)encSpec;
+    (void)targetVideoKbps;
+    (void)targetMaxKbps;
+    return false;
+#endif
+}
+
+bool LinuxObsBackend::tryAdvanceFallbackVideoEncoderLocked()
+{
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    if (m_replayArmed || m_recordingActive) {
+        return false;
+    }
+
+    const std::string failedEncId = m_activeEncoderId;
+    if (m_videoEncoder) {
+        obs_encoder_release(m_videoEncoder);
+        m_videoEncoder = nullptr;
+    }
+    m_activeEncoderId.clear();
+
+    const int activeAudioEncCount =
+        (m_masterAudioEncoder ? 1 : 0) +
+        static_cast<int>(std::count_if(
+            m_audioEncoders.begin(),
+            m_audioEncoders.end(),
+            [](const obs_encoder* e) { return e != nullptr; }));
+    const int targetVideoKbps = obs_common::computeTargetVideoBitrateKbps(
+        m_config.targetClipSizeMb,
+        m_config.replayDurationSec,
+        activeAudioEncCount,
+        m_lastAudioBitrateKbps);
+    const int targetMaxKbps = targetVideoKbps > 0
+        ? std::max(targetVideoKbps, static_cast<int>(std::llround(static_cast<double>(targetVideoKbps) * 1.10)))
+        : 0;
+
+    while (m_activeEncoderCandidateIdx + 1 < m_activeEncoderCandidates.size()) {
+        ++m_activeEncoderCandidateIdx;
+        const std::string& nextId = m_activeEncoderCandidates[m_activeEncoderCandidateIdx];
+        if (createVideoEncoderForIdLocked(nextId, m_activeEncoderSpec, targetVideoKbps, targetMaxKbps)) {
+            g_obsEncoderFaultDetected.store(false, std::memory_order_release);
+            spdlog::info(
+                "LinuxObsBackend: encoder '{}' failed to start; falling back to '{}'.",
+                failedEncId.empty() ? "unknown" : failedEncId,
+                m_activeEncoderId);
+            return true;
+        }
+    }
+    return false;
+#else
+    return false;
+#endif
+}
+
+void LinuxObsBackend::destroyActiveObsObjects()
+{
+    destroyActiveObsObjectsBounded(4000);
+}
+
+bool LinuxObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
+{
+    capturePipewireRestoreTokenLocked();
+
+    m_waitingForPortalFrames = false;
+    m_activeEncoderId.clear();
+    m_activeVideoSourceId.clear();
+    m_activeEncoderCandidates.clear();
+    m_activeEncoderCandidateIdx = 0;
+
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    struct DetachableObsObjects {
+        obs_output_t* replayOut = nullptr;
+        obs_output_t* recordOut = nullptr;
+        obs_encoder_t* videoEnc = nullptr;
+        obs_encoder_t* masterAudioEnc = nullptr;
+        std::array<obs_encoder_t*, 4> audioEncs{{nullptr, nullptr, nullptr, nullptr}};
+        obs_source_t* videoSrc = nullptr;
+        obs_scene_t* videoScene = nullptr;
+        std::array<obs_source_t*, 4> audioSrcs{{nullptr, nullptr, nullptr, nullptr}};
+    };
+
+    auto objs = std::make_shared<DetachableObsObjects>();
+    objs->replayOut = m_replayOutput;
+    m_replayOutput = nullptr;
+    objs->recordOut = m_recordOutput;
+    m_recordOutput = nullptr;
+    objs->videoEnc = m_videoEncoder;
+    m_videoEncoder = nullptr;
+    objs->masterAudioEnc = m_masterAudioEncoder;
+    m_masterAudioEncoder = nullptr;
+    for (std::size_t i = 0; i < m_audioEncoders.size(); ++i) {
+        objs->audioEncs[i] = m_audioEncoders[i];
+        m_audioEncoders[i] = nullptr;
+    }
+    objs->videoSrc = m_videoSource;
+    m_videoSource = nullptr;
+    objs->videoScene = m_videoScene;
+    m_videoScene = nullptr;
+    for (std::size_t i = 0; i < m_audioSources.size(); ++i) {
+        objs->audioSrcs[i] = m_audioSources[i];
+        m_audioSources[i] = nullptr;
+    }
+
+    const bool hasAny = objs->replayOut || objs->recordOut || objs->videoEnc || objs->masterAudioEnc ||
+        objs->videoSrc ||
+        std::any_of(objs->audioEncs.begin(), objs->audioEncs.end(), [](obs_encoder_t* e) { return e != nullptr; }) ||
+        std::any_of(objs->audioSrcs.begin(), objs->audioSrcs.end(), [](obs_source_t* s) { return s != nullptr; });
+    if (!hasAny) {
+        return true;
+    }
+
+    struct SyncState {
+        std::mutex mu;
+        std::condition_variable cv;
+        bool finished = false;
+    };
+    auto sync = std::make_shared<SyncState>();
+
+    std::thread cleaner([objs, sync]() {
+        stopAndReleaseObsOutput(objs->replayOut, true);
+        stopAndReleaseObsOutput(objs->recordOut, false);
+        if (objs->videoEnc) {
+            obs_encoder_release(objs->videoEnc);
+            objs->videoEnc = nullptr;
+        }
+        if (objs->masterAudioEnc) {
+            obs_encoder_release(objs->masterAudioEnc);
+            objs->masterAudioEnc = nullptr;
+        }
+        for (auto& aEnc : objs->audioEncs) {
+            if (aEnc) {
+                obs_encoder_release(aEnc);
+                aEnc = nullptr;
+            }
+        }
+        if (objs->videoSrc) {
+            obs_set_output_source(0, nullptr);
+            obs_scene_release(objs->videoScene);
+            objs->videoScene = nullptr;
+            obs_source_release(objs->videoSrc);
+            objs->videoSrc = nullptr;
+        }
+        for (std::size_t i = 0; i < objs->audioSrcs.size(); ++i) {
+            if (objs->audioSrcs[i]) {
+                obs_set_output_source(static_cast<uint32_t>(i + 1), nullptr);
+                obs_source_release(objs->audioSrcs[i]);
+                objs->audioSrcs[i] = nullptr;
+            }
+        }
+        {
+            std::lock_guard<std::mutex> lk(sync->mu);
+            sync->finished = true;
+        }
+        sync->cv.notify_all();
+    });
+
+    bool doneInTime = false;
+    {
+        std::unique_lock<std::mutex> ul(sync->mu);
+        doneInTime = sync->cv.wait_for(
+            ul,
+            std::chrono::milliseconds(std::max(500, timeoutMs)),
+            [&]() { return sync->finished; });
+    }
+
+    if (doneInTime) {
+        cleaner.join();
+        return true;
+    }
+
+    g_obsDriverWedged.store(true, std::memory_order_release);
+    m_health = CaptureHealth::EncoderError;
+    m_lastError = "GPU encoder teardown timed out (driver wedged)";
+    spdlog::warn(
+        "LinuxObsBackend: teardown timed out after {} ms; detaching stuck teardown.",
+        timeoutMs);
+    cleaner.detach();
+    return false;
+#else
+    (void)timeoutMs;
+    return true;
+#endif
+}
+
+void LinuxObsBackend::releasePipelineIfIdle()
+{
+    if (!m_replayArmed && !m_recordingActive) {
+        if (destroyActiveObsObjectsBounded(4000)) {
+            parkIdleVideoLocked();
+        }
+        m_health = CaptureHealth::Idle;
+    }
+}
+
+void LinuxObsBackend::parkIdleVideoLocked()
+{
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    if (!m_videoInitialized || g_obsDriverWedged.load(std::memory_order_acquire)) {
+        return;
+    }
+    obs_video_info ovi{};
+    ovi.graphics_module = "libobs-opengl";
+    ovi.fps_num = 5;
+    ovi.fps_den = 1;
+    ovi.base_width = 64;
+    ovi.base_height = 64;
+    ovi.output_width = 64;
+    ovi.output_height = 64;
+    ovi.output_format = VIDEO_FORMAT_NV12;
+    ovi.colorspace = VIDEO_CS_709;
+    ovi.range = VIDEO_RANGE_PARTIAL;
+    ovi.gpu_conversion = true;
+    ovi.scale_type = OBS_SCALE_DISABLE;
+    const int res = obs_reset_video(&ovi);
+    if (res == OBS_VIDEO_CURRENTLY_ACTIVE) {
+        return;
+    }
+    if (res != OBS_VIDEO_SUCCESS) {
+        spdlog::warn("LinuxObsBackend: could not shrink the idle video pipeline (code={}).", res);
+    }
+    m_videoInitialized = false;
+#endif
+}
+
+void LinuxObsBackend::applyDeferredStopsLocked()
+{
+    const bool disarm = m_disarmDeferred.exchange(false);
+    const bool stopRec = m_stopRecordingDeferred.exchange(false);
+    if (!disarm && !stopRec) {
+        return;
+    }
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    if (disarm) {
+        m_replayArmed = false;
+        finishPendingReplaySaveLocked();
+        stopAndReleaseObsOutput(m_replayOutput, true);
+    }
+    if (stopRec) {
+        m_recordingActive = false;
+        stopAndReleaseObsOutput(m_recordOutput);
+    }
+#endif
+    releasePipelineIfIdle();
+}
+
+bool LinuxObsBackend::prepareOutputDirectoryLocked(const std::string& directory)
+{
+    std::error_code ec;
+    std::filesystem::create_directories(directory, ec);
+#if defined(__linux__)
+    if (::access(directory.c_str(), W_OK | X_OK) != 0) {
+        m_lastError = "Output directory is not writable: " + directory;
+        spdlog::error("LinuxObsBackend: {}", m_lastError);
+        return false;
+    }
+#endif
+    return true;
+}
+
+bool LinuxObsBackend::hasFreeSpaceLocked(const std::string& directory)
+{
+    constexpr std::uintmax_t kMinFreeBytes = 64ull * 1024 * 1024;
+    std::error_code ec;
+    const std::filesystem::space_info info = std::filesystem::space(directory, ec);
+    if (ec || info.available >= kMinFreeBytes) {
+        return true;
+    }
+    m_lastError = "Not enough free disk space in " + directory;
+    spdlog::error("LinuxObsBackend: {}", m_lastError);
+    return false;
+}
+
+void LinuxObsBackend::finishPendingReplaySaveLocked()
+{
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    constexpr std::int64_t kMaxWaitMs = 3000;
+    const std::int64_t start = steadyNowMs();
+    updateReplaySaveStateLocked();
+    while (m_replayOutput && m_replaySavePendingSinceMs > 0 && steadyNowMs() - start < kMaxWaitMs) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        updateReplaySaveStateLocked();
+    }
+    if (m_replaySavePendingSinceMs > 0) {
+        g_replaySavesFailed.fetch_add(1, std::memory_order_acq_rel);
+        updateReplaySaveStateLocked();
+    }
+#endif
+}
+
+bool LinuxObsBackend::armReplay(int seconds, int maxRamMb)
+{
+    std::unique_lock<std::timed_mutex> lock(m_mutex, std::chrono::milliseconds(1500));
+    if (!lock.owns_lock()) {
+        spdlog::warn("LinuxObsBackend::armReplay timed out waiting for capture mutex.");
+        return false;
+    }
+    applyDeferredStopsLocked();
+    const bool ok = armReplayLocked(seconds, maxRamMb);
+    applyDeferredStopsLocked();
+    return ok && m_replayArmed;
+}
+
+bool LinuxObsBackend::armReplayLocked(int seconds, int maxRamMb)
+{
+    if (!m_initialized || !m_libobsLoaded) {
+        return false;
+    }
+    if (m_replayArmed && m_replayOutput) {
+        return true;
+    }
+    if (!prepareOutputDirectoryLocked(m_config.outputDirectory)) {
+        return false;
+    }
+    if (!ensureActivePipeline()) {
+        releasePipelineIfIdle();
+        return false;
+    }
+
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    const ReplayOutputSpec rSpec = obs_common::buildReplaySpec(m_config, seconds, maxRamMb);
+
+    const bool sharedEncoderInUse = m_recordingActive;
+    while (true) {
+        obs_data_t* settings = obs_data_create();
+        obs_data_set_string(settings, "directory", m_config.outputDirectory.c_str());
+        obs_data_set_string(settings, "format", "ClipStudio_%CCYY-%MM-%DD_%hh-%mm-%ss");
+        obs_data_set_string(settings, "extension", m_config.useHybridMp4 ? "mp4" : "mkv");
+        obs_data_set_bool(settings, "allow_spaces", false);
+        if (m_config.useHybridMp4) {
+            obs_data_set_string(settings, "muxer_settings", "movflags=frag_keyframe+empty_moov+delay_moov");
+        }
+        obs_data_set_int(settings, "max_time_sec", rSpec.maxTimeSec);
+        obs_data_set_int(settings, "max_size_mb", rSpec.maxRamMb);
+
+        m_replayOutput = obs_output_create(rSpec.obsOutputId.c_str(), "clipstudio_replay", settings, nullptr);
+        obs_data_release(settings);
+        if (!m_replayOutput) {
+            m_lastError = "Failed to create replay_buffer output";
+            releasePipelineIfIdle();
+            return false;
+        }
+
+        obs_output_set_video_encoder(m_replayOutput, m_videoEncoder);
+        std::size_t replayAudioOutIdx = 0;
+        if (m_masterAudioEncoder) {
+            obs_output_set_audio_encoder(m_replayOutput, m_masterAudioEncoder, replayAudioOutIdx++);
+        }
+        for (std::size_t i = 0; i < m_audioEncoders.size(); ++i) {
+            if (m_audioEncoders[i]) {
+                obs_output_set_audio_encoder(m_replayOutput, m_audioEncoders[i], replayAudioOutIdx++);
+            }
+        }
+        if (obs_output_start(m_replayOutput)) {
+            signal_handler_connect(
+                obs_output_get_signal_handler(m_replayOutput), "saved", &onReplaySaved, m_replayOutput);
+            break;
+        }
+
+        const std::string startError = outputError("Failed to start replay buffer", m_replayOutput);
+        obs_output_release(m_replayOutput);
+        m_replayOutput = nullptr;
+        if (!sharedEncoderInUse && tryAdvanceFallbackVideoEncoderLocked()) {
+            continue;
+        }
+        m_lastError = startError;
+        spdlog::error("LinuxObsBackend: {}", m_lastError);
+        m_health = CaptureHealth::EncoderError;
+        releasePipelineIfIdle();
+        return false;
+    }
+
+    m_replayArmed = true;
+    m_replaySavePendingSinceMs = 0;
+    m_lastError.clear();
+    m_health = m_waitingForPortalFrames ? CaptureHealth::PortalPending : CaptureHealth::Healthy;
+    return true;
+#else
+    (void)seconds;
+    (void)maxRamMb;
+    return false;
+#endif
+}
+
+void LinuxObsBackend::disarmReplay()
+{
+    std::unique_lock<std::timed_mutex> lock(m_mutex, std::chrono::milliseconds(1500));
+    if (!lock.owns_lock()) {
+        spdlog::warn("LinuxObsBackend::disarmReplay deferred; capture mutex is busy.");
+        m_replayArmed = false;
+        m_disarmDeferred = true;
+        if (lock.try_lock()) {
+            applyDeferredStopsLocked();
+        }
+        return;
+    }
+    m_replayArmed = false;
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    finishPendingReplaySaveLocked();
+    stopAndReleaseObsOutput(m_replayOutput, true);
+#endif
+    releasePipelineIfIdle();
+}
+
+bool LinuxObsBackend::saveReplay()
+{
+    std::unique_lock<std::timed_mutex> lock(m_mutex, std::chrono::milliseconds(1000));
+    if (!lock.owns_lock()) {
+        spdlog::warn("LinuxObsBackend::saveReplay timed out waiting for capture mutex.");
+        return false;
+    }
+    if (!m_replayArmed || !m_replayOutput) {
+        return false;
+    }
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    updateReplaySaveStateLocked();
+    if (!obs_output_active(m_replayOutput)) {
+        m_lastError = outputError("Replay buffer has stopped", m_replayOutput);
+        return false;
+    }
+    if (m_waitingForPortalFrames &&
+        (obs_source_get_width(m_videoSource) == 0 || obs_source_get_height(m_videoSource) == 0)) {
+        m_lastError = "Screen sharing permission is still pending; nothing has been captured yet";
+        return false;
+    }
+    if (obs_output_get_total_frames(m_replayOutput) == 0) {
+        m_lastError = "Replay buffer has no frames yet";
+        return false;
+    }
+    if (!prepareOutputDirectoryLocked(m_config.outputDirectory) ||
+        !hasFreeSpaceLocked(m_config.outputDirectory)) {
+        return false;
+    }
+    proc_handler_t* ph = obs_output_get_proc_handler(m_replayOutput);
+    if (!ph) {
+        return false;
+    }
+    calldata_t cd{};
+    const bool ok = proc_handler_call(ph, "save", &cd);
+    calldata_free(&cd);
+    if (ok) {
+        m_replaySavePendingSinceMs = steadyNowMs();
+    }
+    return ok;
+#else
+    return false;
+#endif
+}
+
+bool LinuxObsBackend::startRecording()
+{
+    std::unique_lock<std::timed_mutex> lock(m_mutex, std::chrono::milliseconds(1500));
+    if (!lock.owns_lock()) {
+        spdlog::warn("LinuxObsBackend::startRecording timed out waiting for capture mutex.");
+        return false;
+    }
+    applyDeferredStopsLocked();
+    const bool ok = startRecordingLocked();
+    applyDeferredStopsLocked();
+    return ok && m_recordingActive;
+}
+
+bool LinuxObsBackend::startRecordingLocked()
+{
+    if (!m_initialized || !m_libobsLoaded) {
+        return false;
+    }
+    if (m_recordingActive && m_recordOutput) {
+        return true;
+    }
+
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    const ActiveWindowInfo activeWin = getActiveWindow();
+    const std::string outPath = obs_common::buildOutputFilePath(m_config, activeWin);
+    const std::string outDir = std::filesystem::path(outPath).parent_path().string();
+    if (!prepareOutputDirectoryLocked(outDir) || !hasFreeSpaceLocked(outDir)) {
+        releasePipelineIfIdle();
+        return false;
+    }
+    if (!ensureActivePipeline()) {
+        releasePipelineIfIdle();
+        return false;
+    }
+
+    const RecordingOutputSpec rSpec = obs_common::buildRecordingSpec(m_config);
+    const bool sharedEncoderInUse = m_replayArmed;
+    while (true) {
+        obs_data_t* settings = obs_data_create();
+        obs_data_set_string(settings, "path", outPath.c_str());
+        if (m_config.useHybridMp4) {
+            obs_data_set_string(settings, "muxer_settings", "movflags=frag_keyframe+empty_moov+delay_moov");
+        }
+
+        m_recordOutput = obs_output_create(rSpec.obsOutputId.c_str(), "clipstudio_record", settings, nullptr);
+        obs_data_release(settings);
+        if (!m_recordOutput) {
+            m_lastError = "Failed to create recording output";
+            releasePipelineIfIdle();
+            return false;
+        }
+
+        obs_output_set_video_encoder(m_recordOutput, m_videoEncoder);
+        std::size_t recordAudioOutIdx = 0;
+        if (m_masterAudioEncoder) {
+            obs_output_set_audio_encoder(m_recordOutput, m_masterAudioEncoder, recordAudioOutIdx++);
+        }
+        for (std::size_t i = 0; i < m_audioEncoders.size(); ++i) {
+            if (m_audioEncoders[i]) {
+                obs_output_set_audio_encoder(m_recordOutput, m_audioEncoders[i], recordAudioOutIdx++);
+            }
+        }
+        if (obs_output_start(m_recordOutput)) {
+            break;
+        }
+
+        const std::string startError = outputError("Failed to start recording", m_recordOutput);
+        obs_output_release(m_recordOutput);
+        m_recordOutput = nullptr;
+        if (!sharedEncoderInUse && tryAdvanceFallbackVideoEncoderLocked()) {
+            continue;
+        }
+        m_lastError = startError;
+        spdlog::error("LinuxObsBackend: {}", m_lastError);
+        m_health = CaptureHealth::EncoderError;
+        releasePipelineIfIdle();
+        return false;
+    }
+
+    m_recordingActive = true;
+    m_lastError.clear();
+    m_health = m_waitingForPortalFrames ? CaptureHealth::PortalPending : CaptureHealth::Healthy;
+    return true;
+#else
+    return false;
+#endif
+}
+
+void LinuxObsBackend::stopRecording()
+{
+    std::unique_lock<std::timed_mutex> lock(m_mutex, std::chrono::milliseconds(1500));
+    if (!lock.owns_lock()) {
+        spdlog::warn("LinuxObsBackend::stopRecording deferred; capture mutex is busy.");
+        m_recordingActive = false;
+        m_stopRecordingDeferred = true;
+        if (lock.try_lock()) {
+            applyDeferredStopsLocked();
+        }
+        return;
+    }
+    m_recordingActive = false;
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    stopAndReleaseObsOutput(m_recordOutput);
+#endif
+    releasePipelineIfIdle();
+}
+
+std::vector<AudioSourceInfo> LinuxObsBackend::enumerateAudioDevicesOnly()
+{
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBPULSE)
+    return queryPulseAudio(false).devices;
+#else
+    return {};
+#endif
+}
+
+std::vector<AudioSourceInfo> LinuxObsBackend::enumerateAudioSources()
+{
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBPULSE)
+    PulseAudioSnapshot snap = queryPulseAudio(true);
+    std::vector<AudioSourceInfo> sources = std::move(snap.devices);
+    sources.reserve(sources.size() + snap.appStreams.size());
+    for (auto& app : snap.appStreams) {
+        sources.push_back(std::move(app));
+    }
+    return sources;
+#else
+    return {};
+#endif
+}
+
+std::vector<MonitorInfo> LinuxObsBackend::enumerateMonitors()
+{
+    std::vector<MonitorInfo> out;
+    auto* guiApp = qobject_cast<QGuiApplication*>(QGuiApplication::instance());
+    if (!guiApp) {
+        return out;
+    }
+    const QList<QScreen*> screens = guiApp->screens();
+    QScreen* primary = guiApp->primaryScreen();
+    out.reserve(static_cast<std::size_t>(screens.size()));
+    for (int i = 0; i < screens.size(); ++i) {
+        QScreen* scr = screens.at(i);
+        if (!scr) {
+            continue;
+        }
+        const qreal dpr = scr->devicePixelRatio() > 0.0 ? scr->devicePixelRatio() : 1.0;
+        const QRect geom = scr->geometry();
+        MonitorInfo mi;
+        mi.index = i;
+        mi.id = scr->name().toStdString();
+        const QString model = scr->model().trimmed();
+        const QString mfg = scr->manufacturer().trimmed();
+        if (!mfg.isEmpty() && !model.isEmpty()) {
+            mi.name = (mfg + QLatin1Char(' ') + model).toStdString();
+        } else if (!model.isEmpty()) {
+            mi.name = model.toStdString();
+        } else if (!mi.id.empty()) {
+            mi.name = mi.id;
+        } else {
+            mi.name = "Monitor " + std::to_string(i + 1);
+        }
+        mi.width = std::max(0, static_cast<int>(std::llround(geom.width() * dpr)));
+        mi.height = std::max(0, static_cast<int>(std::llround(geom.height() * dpr)));
+        mi.primary = (scr == primary);
+        out.push_back(std::move(mi));
+    }
+    return out;
+}
+
+ActiveWindowInfo LinuxObsBackend::getActiveWindow()
+{
+    if (m_windowTracker && m_windowTracker->isAvailable()) {
+        return m_windowTracker->activeWindow();
+    }
+    return {};
+}
+
+EncoderCapabilities LinuxObsBackend::detectHardwareEncoders()
+{
+    EncoderCapabilities caps;
+    caps.x264 = true;
+
+    const VaapiEncodeCaps& vaCaps = vaapiDevice().caps;
+    caps.vaapiH264 = vaCaps.h264;
+    caps.vaapiHevc = vaCaps.hevc;
+    caps.vaapiAv1 = vaCaps.av1;
+
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    if (m_libobsLoaded) {
+        bool obsVaapiH264 = false;
+        bool obsVaapiHevc = false;
+        bool obsVaapiAv1 = false;
+        std::size_t idx = 0;
+        const char* encoderId = nullptr;
+        while (obs_enum_encoder_types(idx++, &encoderId)) {
+            if (!encoderId) {
+                continue;
+            }
+            const std::string_view id(encoderId);
+            if (id == "ffmpeg_vaapi_tex" || id == "ffmpeg_vaapi") {
+                obsVaapiH264 = true;
+            } else if (id == "hevc_ffmpeg_vaapi_tex" || id == "hevc_ffmpeg_vaapi") {
+                obsVaapiHevc = true;
+            } else if (id == "av1_ffmpeg_vaapi_tex" || id == "av1_ffmpeg_vaapi") {
+                obsVaapiAv1 = true;
+            } else if (id == "jim_nvenc" || id == "obs_nvenc_h264_tex" || id == "obs_nvenc_h264_soft" || id == "ffmpeg_nvenc") {
+                caps.nvencH264 = true;
+            } else if (id == "jim_hevc_nvenc" || id == "obs_nvenc_hevc_tex" || id == "obs_nvenc_hevc_soft" || id == "ffmpeg_hevc_nvenc") {
+                caps.nvencHevc = true;
+            } else if (id == "jim_av1_nvenc" || id == "obs_nvenc_av1_tex" || id == "obs_nvenc_av1_soft") {
+                caps.nvencAv1 = true;
+            } else if (id == "obs_qsv11" || id == "obs_qsv11_v2" || id == "obs_qsv11_soft_v2") {
+                caps.qsvH264 = true;
+            } else if (id == "obs_qsv11_hevc" || id == "obs_qsv11_hevc_soft") {
+                caps.qsvHevc = true;
+            } else if (id == "obs_qsv11_av1" || id == "obs_qsv11_av1_soft") {
+                caps.qsvAv1 = true;
+            }
+        }
+        caps.vaapiH264 = caps.vaapiH264 && obsVaapiH264;
+        caps.vaapiHevc = caps.vaapiHevc && obsVaapiHevc;
+        caps.vaapiAv1 = caps.vaapiAv1 && obsVaapiAv1;
+    }
+#endif
+
+    return caps;
+}
+
+bool LinuxObsBackend::isAvailable() const
+{
+    return m_initialized.load() && m_libobsLoaded.load();
+}
+
+bool LinuxObsBackend::isReplayArmed() const
+{
+    return m_replayArmed.load();
+}
+
+bool LinuxObsBackend::isRecording() const
+{
+    return m_recordingActive.load();
+}
+
+std::uint64_t LinuxObsBackend::currentLiveFrameCountLocked() const
+{
+    std::uint64_t liveFrames = m_frameCounter;
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    if (m_libobsLoaded && (m_replayArmed || m_recordingActive)) {
+        obs_output_t* activeOut = m_recordOutput ? m_recordOutput : m_replayOutput;
+        if (activeOut) {
+            liveFrames = static_cast<std::uint64_t>(std::max(0, obs_output_get_total_frames(activeOut)));
+        }
+        if (liveFrames == 0) {
+            liveFrames = static_cast<std::uint64_t>(obs_get_total_frames());
+        }
+    }
+#endif
+    m_lastKnownFrameCounter.store(liveFrames, std::memory_order_relaxed);
+    return liveFrames;
+}
+
+void LinuxObsBackend::updateReplaySaveStateLocked() const
+{
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    const std::uint64_t completed = g_replaySavesCompleted.load(std::memory_order_acquire);
+    if (completed != m_replaySavesSeen) {
+        m_replaySavesSeen = completed;
+        m_replaySavePendingSinceMs = 0;
+    }
+    if (m_replaySavePendingSinceMs > 0 &&
+        steadyNowMs() - m_replaySavePendingSinceMs > kReplaySaveTimeoutMs) {
+        g_replaySavesFailed.fetch_add(1, std::memory_order_acq_rel);
+    }
+    const std::uint64_t failed = g_replaySavesFailed.load(std::memory_order_acquire);
+    if (failed != m_replaySaveFailuresSeen) {
+        m_replaySaveFailuresSeen = failed;
+        m_replaySavePendingSinceMs = 0;
+        m_lastError = "Replay clip could not be written to " + m_config.outputDirectory;
+        spdlog::error("LinuxObsBackend: {}", m_lastError);
+    }
+#endif
+}
+
+void LinuxObsBackend::reportDeadOutputsLocked(CaptureHealthSnapshot& snap) const
+{
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    const bool replayDead = m_replayArmed && m_replayOutput && !obs_output_active(m_replayOutput);
+    const bool recordDead = m_recordingActive && m_recordOutput && !obs_output_active(m_recordOutput);
+    if (!replayDead && !recordDead) {
+        return;
+    }
+    m_lastError = recordDead ? outputError("Recording stopped unexpectedly", m_recordOutput)
+                             : outputError("Replay buffer stopped unexpectedly", m_replayOutput);
+    snap.state = CaptureHealth::EncoderError;
+#else
+    (void)snap;
+#endif
+}
+
+CaptureHealthSnapshot LinuxObsBackend::healthSnapshot() const
+{
+    std::unique_lock<std::timed_mutex> lock(m_mutex, std::try_to_lock);
+    if (!lock.owns_lock()) {
+        CaptureHealthSnapshot busySnap;
+        busySnap.state = m_waitingForPortalFrames ? CaptureHealth::PortalPending : CaptureHealth::Healthy;
+        busySnap.replayActive = m_replayArmed.load();
+        busySnap.recordingActive = m_recordingActive.load();
+        busySnap.frameCounter = m_lastKnownFrameCounter.load(std::memory_order_relaxed);
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+        busySnap.replaySavesCompleted = g_replaySavesCompleted.load(std::memory_order_acquire);
+        busySnap.replaySavesFailed = g_replaySavesFailed.load(std::memory_order_acquire);
+#endif
+        return busySnap;
+    }
+
+    CaptureHealthSnapshot snap;
+    snap.state = m_health;
+    snap.replayActive = m_replayArmed;
+    snap.recordingActive = m_recordingActive;
+    snap.frameCounter = m_frameCounter;
+    snap.droppedFrames = m_droppedFrames;
+    snap.lastFrameAgeMs = (m_lastFrameEpochMs > 0) ? (steadyNowMs() - m_lastFrameEpochMs) : 0;
+    snap.activeCaptureMethod = m_activeMethod;
+    snap.lastError = m_lastError;
+    snap.activeEncoderId = m_activeEncoderId;
+    snap.activeVideoSourceId = m_activeVideoSourceId;
+
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    if (g_obsDriverWedged.load(std::memory_order_acquire) ||
+        g_obsEncoderFaultDetected.load(std::memory_order_acquire)) {
+        snap.state = CaptureHealth::EncoderError;
+    }
+    std::uint64_t liveDropped = m_droppedFrames;
+    int audioEncCount = m_masterAudioEncoder ? 1 : 0;
+    for (const obs_encoder* enc : m_audioEncoders) {
+        if (enc) {
+            ++audioEncCount;
+        }
+    }
+    snap.activeAudioEncoders = audioEncCount;
+
+    if (m_libobsLoaded && (m_replayArmed || m_recordingActive)) {
+        obs_output_t* activeOut = m_recordOutput ? m_recordOutput : m_replayOutput;
+        if (activeOut) {
+            liveDropped = static_cast<std::uint64_t>(std::max(0, obs_output_get_frames_dropped(activeOut)));
+        }
+        snap.averageFrameTimeNs = obs_get_average_frame_time_ns();
+        snap.laggedFrames = obs_get_lagged_frames();
+        snap.totalVideoFrames = obs_get_total_frames();
+    }
+    const std::uint64_t liveFrames = currentLiveFrameCountLocked();
+    snap.frameCounter = liveFrames;
+    snap.droppedFrames = liveDropped;
+
+    const bool sourceHasFrame = m_videoSource &&
+        obs_source_get_width(m_videoSource) > 0 &&
+        obs_source_get_height(m_videoSource) > 0;
+
+    if (m_waitingForPortalFrames && (m_replayArmed || m_recordingActive)) {
+        if (!sourceHasFrame) {
+            if (snap.state != CaptureHealth::EncoderError) {
+                snap.state = CaptureHealth::PortalPending;
+                m_health = CaptureHealth::PortalPending;
+            }
+        } else {
+            m_waitingForPortalFrames = false;
+            m_health = CaptureHealth::Healthy;
+            if (snap.state == CaptureHealth::PortalPending) {
+                snap.state = CaptureHealth::Healthy;
+            }
+            capturePipewireRestoreTokenLocked();
+        }
+    } else if (m_activeMethod == CaptureMethod::GameCaptureSignedHook &&
+               m_activeVideoSourceId == "vkcapture-source" &&
+               (m_replayArmed || m_recordingActive)) {
+        const std::int64_t elapsed = steadyNowMs() - m_hookStartEpochMs;
+        if (obs_common::evaluateGameCaptureFallback(elapsed, sourceHasFrame)) {
+            snap.state = CaptureHealth::HookBlockedFallback;
+        }
+    }
+
+    updateReplaySaveStateLocked();
+    reportDeadOutputsLocked(snap);
+    snap.lastError = m_lastError;
+    snap.replaySavesCompleted = m_replaySavesSeen;
+    snap.replaySavesFailed = m_replaySaveFailuresSeen;
+#endif
+    return snap;
+}
+
+bool LinuxObsBackend::recoverPipeline()
+{
+    std::unique_lock<std::timed_mutex> lock(m_mutex, std::chrono::milliseconds(2000));
+    if (!lock.owns_lock()) {
+        spdlog::warn("LinuxObsBackend::recoverPipeline timed out waiting for capture mutex.");
+        return false;
+    }
+    if (!m_initialized || !m_libobsLoaded) {
+        return false;
+    }
+    applyDeferredStopsLocked();
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    if (g_obsDriverWedged.load(std::memory_order_acquire)) {
+        m_replayArmed = false;
+        m_recordingActive = false;
+        m_health = CaptureHealth::EncoderError;
+        return false;
+    }
+    g_obsEncoderFaultDetected.store(false, std::memory_order_release);
+#endif
+
+    const bool wasReplay = m_replayArmed;
+    const bool wasRecording = m_recordingActive;
+    if (!wasReplay && !wasRecording) {
+        return true;
+    }
+
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+    const bool sourceHasFrame = m_videoSource &&
+        obs_source_get_width(m_videoSource) > 0 &&
+        obs_source_get_height(m_videoSource) > 0;
+    if (m_activeMethod == CaptureMethod::GameCaptureSignedHook &&
+        m_activeVideoSourceId == "vkcapture-source" &&
+        obs_common::evaluateGameCaptureFallback(steadyNowMs() - m_hookStartEpochMs, sourceHasFrame)) {
+        m_forceScreenCaptureFallback = true;
+        m_config.method = CaptureMethod::DxgiOrWgcMonitor;
+    }
+#endif
+
+    m_replayArmed = false;
+    m_recordingActive = false;
+    finishPendingReplaySaveLocked();
+    if (!destroyActiveObsObjectsBounded(4000)) {
+        return false;
+    }
+    m_videoInitialized = false;
+
+    if (!ensureActivePipeline()) {
+        releasePipelineIfIdle();
+        return false;
+    }
+
+    bool ok = true;
+    if (wasReplay) {
+        ok = armReplayLocked(m_config.replayDurationSec, m_config.replayMaxRamMb) && ok;
+    }
+    if (wasRecording) {
+        ok = startRecordingLocked() && ok;
+    }
+    applyDeferredStopsLocked();
+    return ok;
+}
+
+std::string LinuxObsBackend::pipewireRestoreToken() const
+{
+    std::lock_guard<std::mutex> tokenLock(m_tokenMutex);
+    return m_restoreToken;
+}
+
+bool LinuxObsBackend::isPluginAllowed(std::string_view pluginName)
+{
+    std::string normalized(pluginName);
+    if (normalized.size() > 3 && normalized.substr(normalized.size() - 3) == ".so") {
+        normalized.resize(normalized.size() - 3);
+    }
+    for (const std::string_view allowed : kAllowedPlugins) {
+        if (normalized == allowed) {
+            return true;
+        }
+    }
+    return false;
+}
+
+ObsSelectedEncoderSpec LinuxObsBackend::selectEncoder(
+    const CaptureConfig& cfg,
+    const EncoderCapabilities& caps)
+{
+    ObsSelectedEncoderSpec spec;
+    const bool lowVram = cfg.lowVramOptimization;
+
+    auto resolveCodecForFamily = [&](bool hasH264, bool hasHevc, bool hasAv1) -> VideoCodec {
+        if (cfg.codec == VideoCodec::Av1 && hasAv1) {
+            return VideoCodec::Av1;
+        }
+        if ((cfg.codec == VideoCodec::Av1 || cfg.codec == VideoCodec::Hevc || cfg.hdrEnabled) && hasHevc) {
+            return VideoCodec::Hevc;
+        }
+        if (cfg.hdrEnabled && hasAv1) {
+            return VideoCodec::Av1;
+        }
+        if (hasH264) {
+            return VideoCodec::H264;
+        }
+        if (hasHevc) {
+            return VideoCodec::Hevc;
+        }
+        if (hasAv1) {
+            return VideoCodec::Av1;
+        }
+        return VideoCodec::H264;
+    };
+
+    if (cfg.encoderPreference == EncoderPreference::AutoGpu) {
+        if (caps.hasVaapi()) {
+            spec.familyLabel = "VAAPI";
+            spec.isHardware = true;
+            spec.codec = resolveCodecForFamily(caps.vaapiH264, caps.vaapiHevc, caps.vaapiAv1);
+            switch (spec.codec) {
+            case VideoCodec::Av1:
+                spec.obsEncoderId = "av1_ffmpeg_vaapi_tex";
+                break;
+            case VideoCodec::Hevc:
+                spec.obsEncoderId = "hevc_ffmpeg_vaapi_tex";
+                break;
+            case VideoCodec::H264:
+            default:
+                spec.obsEncoderId = "ffmpeg_vaapi_tex";
+                break;
+            }
+            spec.preset = lowVram ? "speed" : "balanced";
+            spec.bFrames = 0;
+            spec.lookahead = false;
+            spec.rateControl = "CQP";
+            spec.qualityParam = (spec.codec == VideoCodec::Av1 ? 30 : 26);
+            return spec;
+        }
+
+        if (caps.hasNvenc()) {
+            spec.familyLabel = "NVENC";
+            spec.isHardware = true;
+            spec.codec = resolveCodecForFamily(caps.nvencH264, caps.nvencHevc, caps.nvencAv1);
+            switch (spec.codec) {
+            case VideoCodec::Av1:
+                spec.obsEncoderId = "obs_nvenc_av1_tex";
+                break;
+            case VideoCodec::Hevc:
+                spec.obsEncoderId = "obs_nvenc_hevc_tex";
+                break;
+            case VideoCodec::H264:
+            default:
+                spec.obsEncoderId = "obs_nvenc_h264_tex";
+                break;
+            }
+            spec.preset = lowVram ? "p4" : "p5";
+            spec.bFrames = lowVram ? 0 : 2;
+            spec.lookahead = false;
+            spec.adaptiveQuantization = !lowVram;
+            spec.rateControl = "CQP";
+            spec.qualityParam = (spec.codec == VideoCodec::Av1 ? 30 : 26);
+            return spec;
+        }
+
+        if (caps.hasQsv()) {
+            spec.familyLabel = "QSV";
+            spec.isHardware = true;
+            spec.codec = resolveCodecForFamily(caps.qsvH264, caps.qsvHevc, caps.qsvAv1);
+            switch (spec.codec) {
+            case VideoCodec::Av1:
+                spec.obsEncoderId = "obs_qsv11_av1";
+                break;
+            case VideoCodec::Hevc:
+                spec.obsEncoderId = "obs_qsv11_hevc";
+                break;
+            case VideoCodec::H264:
+            default:
+                spec.obsEncoderId = "obs_qsv11_v2";
+                break;
+            }
+            spec.preset = "TU4";
+            spec.bFrames = lowVram ? 0 : 2;
+            spec.lookahead = false;
+            spec.qsvLookaheadDepth = lowVram ? 0 : 15;
+            spec.rateControl = "ICQ";
+            spec.qualityParam = 26;
+            return spec;
+        }
+    }
+
+    spec.obsEncoderId = "obs_x264";
+    spec.familyLabel = "x264";
+    spec.codec = VideoCodec::H264;
+    spec.isHardware = false;
+    spec.preset = lowVram ? "veryfast" : "faster";
+    spec.bFrames = lowVram ? 0 : 2;
+    spec.lookahead = false;
+    spec.x264Lookahead = lowVram ? 0 : 20;
+    spec.rateControl = "CRF";
+    spec.qualityParam = 25;
+    return spec;
+}
+
+}

@@ -1,0 +1,13 @@
+FROM debian:trixie
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential cmake ninja-build pkg-config git curl ca-certificates python3 squashfs-tools file fuse3 desktop-file-utils \
+    qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-private-dev qt6-multimedia-dev qt6-svg-dev qt6-wayland qt6-wayland-dev qt6-wayland-private-dev \
+    qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools qt6-translations-l10n qt6-image-formats-plugins qt6-xdgdesktopportal-platformtheme \
+    'qml6-module-qtquick*' qml6-module-qtqml qml6-module-qtqml-models qml6-module-qtqml-workerscript \
+    layer-shell-qt liblayershellqtinterface-dev libkf6windowsystem-dev libspdlog-dev libsqlite3-dev libmpv-dev ffmpeg \
+    libsimde-dev libjansson-dev libx264-dev libavcodec-dev libavformat-dev libavutil-dev libavfilter-dev libavdevice-dev libswscale-dev libswresample-dev \
+    libpipewire-0.3-dev libpulse-dev libva-dev libdrm-dev libwayland-dev wayland-protocols extra-cmake-modules libegl-dev libgl-dev libgles-dev \
+    libxcb1-dev libxcb-shm0-dev libxcb-xfixes0-dev libxcb-composite0-dev libxcb-randr0-dev libxcb-xinerama0-dev libxcb-keysyms1-dev libx11-dev libx11-xcb-dev \
+    libpci-dev uuid-dev zlib1g-dev libglib2.0-dev libxkbcommon-dev uthash-dev libcurl4-openssl-dev \
+ && rm -rf /var/lib/apt/lists/*
+ENV LANG=C.UTF-8

@@ -1,0 +1,40 @@
+#!/bin/sh
+here=$(dirname "$(readlink -f "$0")")
+
+need_glibc="@NEED_GLIBC@"
+need_avx2="@NEED_AVX2@"
+
+fail() {
+    msg="ClipStudio bu sistemde çalışamıyor: $1
+ClipStudio cannot run on this system: $2"
+    printf '%s\n' "$msg" >&2
+    if [ -n "$DISPLAY$WAYLAND_DISPLAY" ]; then
+        kdialog --title ClipStudio --error "$msg" 2>/dev/null \
+            || zenity --error --title=ClipStudio --text="$msg" 2>/dev/null \
+            || notify-send ClipStudio "$msg" 2>/dev/null
+    fi
+    exit 1
+}
+
+have_glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null)
+have_glibc=${have_glibc#glibc }
+if [ -n "$have_glibc" ] &&
+    [ "$(printf '%s\n%s\n' "$need_glibc" "$have_glibc" | sort -V | head -n1)" != "$need_glibc" ]; then
+    fail "glibc $need_glibc veya üstü gerekli (bulunan: $have_glibc)." \
+        "glibc $need_glibc or newer is required (found: $have_glibc)."
+fi
+if [ "$need_avx2" = 1 ] && ! grep -qm1 -w avx2 /proc/cpuinfo; then
+    fail "AVX2 destekli bir işlemci gerekli." "a CPU with AVX2 is required."
+fi
+
+for lib in libva.so.2 libva-drm.so.2 libpipewire-0.3.so.0 libEGL.so.1 libwayland-client.so.0; do
+    for dir in /usr/lib64 /usr/lib/x86_64-linux-gnu /usr/lib /lib64 /lib; do
+        [ -e "$dir/$lib" ] && continue 2
+    done
+    ldd "$here/usr/bin/ClipStudio" 2>/dev/null | grep -q "$lib => /" && continue
+    fail "sistem kütüphanesi eksik: $lib" "missing system library: $lib"
+done
+
+unset QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH QML_IMPORT_PATH QML2_IMPORT_PATH
+
+exec "$here/usr/bin/ClipStudio" "$@"

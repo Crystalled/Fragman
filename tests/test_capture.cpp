@@ -1,0 +1,952 @@
+#include "capture/ICaptureBackend.h"
+#include "capture/LinuxObsBackend.h"
+#include "capture/ObsCommon.h"
+#include "capture/ScreenshotService.h"
+#include "capture/WindowsObsBackend.h"
+#include "core/AppCore.h"
+#include "core/ConfigManager.h"
+#include "core/HotkeyManager.h"
+#include "core/Watchdog.h"
+
+#include <QApplication>
+#include <QClipboard>
+#include <QDir>
+#include <QImage>
+#include <QMimeData>
+#include <QPointer>
+#include <QQmlApplicationEngine>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QUuid>
+#include <QtTest>
+
+#include <cmath>
+#include <memory>
+#include <vector>
+
+using namespace clipstudio;
+
+namespace {
+
+class MockCaptureBackend final : public ICaptureBackend {
+public:
+    bool initialize(const CaptureConfig& cfg) override
+    {
+        lastConfig = cfg;
+        initialized = true;
+        return true;
+    }
+
+    void shutdown() override
+    {
+        replayArmedState = false;
+        recordingState = false;
+        initialized = false;
+        healthState = CaptureHealth::Idle;
+    }
+
+    bool armReplay(int seconds, int maxRamMb) override
+    {
+        lastReplaySeconds = seconds;
+        lastReplayMaxRamMb = maxRamMb;
+        replayArmedState = true;
+        healthState = CaptureHealth::Healthy;
+        return true;
+    }
+
+    void disarmReplay() override
+    {
+        replayArmedState = false;
+        if (!recordingState) {
+            healthState = CaptureHealth::Idle;
+        }
+    }
+
+    bool saveReplay() override
+    {
+        if (!replayArmedState) {
+            return false;
+        }
+        ++saveReplayCalls;
+        return true;
+    }
+
+    bool startRecording() override
+    {
+        recordingState = true;
+        healthState = CaptureHealth::Healthy;
+        return true;
+    }
+
+    void stopRecording() override
+    {
+        recordingState = false;
+        if (!replayArmedState) {
+            healthState = CaptureHealth::Idle;
+        }
+    }
+
+    std::vector<AudioSourceInfo> enumerateAudioSources() override
+    {
+        return audioSources;
+    }
+
+    std::vector<AudioSourceInfo> enumerateAudioDevicesOnly() override
+    {
+        ++audioEnumCalls;
+        return audioSources;
+    }
+
+    std::vector<MonitorInfo> enumerateMonitors() override
+    {
+        return monitors;
+    }
+
+    ActiveWindowInfo getActiveWindow() override
+    {
+        return ActiveWindowInfo{"Mock Game", "game.exe", "C:/Games/game.exe", 2560, 1440, activeWindowIsGame, activeWindowIsGame};
+    }
+
+    EncoderCapabilities detectHardwareEncoders() override
+    {
+        EncoderCapabilities caps;
+        caps.nvencH264 = true;
+        caps.nvencHevc = true;
+        caps.x264 = true;
+        return caps;
+    }
+
+    bool isAvailable() const override { return initialized; }
+    bool isReplayArmed() const override { return replayArmedState; }
+    bool isRecording() const override { return recordingState; }
+
+    CaptureHealthSnapshot healthSnapshot() const override
+    {
+        CaptureHealthSnapshot snap;
+        snap.state = (replayArmedState || recordingState) ? healthState : CaptureHealth::Idle;
+        snap.replayActive = replayArmedState;
+        snap.recordingActive = recordingState;
+        snap.frameCounter = frameCounter;
+        snap.activeCaptureMethod = lastConfig.method;
+        return snap;
+    }
+
+    bool recoverPipeline() override
+    {
+        ++recoverCalls;
+        if (failRecovery) {
+            return false;
+        }
+        healthState = (replayArmedState || recordingState) ? CaptureHealth::Healthy : CaptureHealth::Idle;
+        ++frameCounter;
+        return true;
+    }
+
+    CaptureConfig lastConfig;
+    bool initialized = false;
+    bool activeWindowIsGame = true;
+    bool replayArmedState = false;
+    bool recordingState = false;
+    bool failRecovery = false;
+    CaptureHealth healthState = CaptureHealth::Idle;
+    std::uint64_t frameCounter = 10;
+    int lastReplaySeconds = 0;
+    int lastReplayMaxRamMb = 0;
+    int saveReplayCalls = 0;
+    int recoverCalls = 0;
+    int audioEnumCalls = 0;
+    std::vector<AudioSourceInfo> audioSources{
+        {"out_main", "Headphones", false, false, true, true},
+        {"Discord:Chrome_WidgetWin_1:Discord.exe", "Discord.exe — Discord", false, true, false, true},
+        {"in_mic", "USB Mic", true, false, true, true},
+    };
+    std::vector<MonitorInfo> monitors{
+        {0, "DISPLAY1", "Primary Display", 2560, 1440, true},
+        {1, "DISPLAY2", "Secondary Display", 1920, 1080, false},
+    };
+};
+
+}
+
+class TestCapture : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase();
+    void testObsPluginAllowlistAndForbiddenList();
+    void testEncoderSelectionAndLowVramSettings();
+    void testDynamicResolutionsAndHybridMp4Specs();
+    void testGameCaptureTwoSecondFallback();
+    void testHotkeyManagerParsingConflictsAndPersistence();
+    void testWatchdogSelfHealingAndIdleZeroVram();
+    void testAppCoreCaptureLifecycleAndUiTeardown();
+    void testAudioRoutingHelpersAndTrackConfig();
+    void testCaptureMethodAndMonitorSelection();
+    void testReplayModeAlwaysAndAutoGame();
+    void testRecordingPathNeverOverwrites();
+    void testScreenshotClipboardAndReentrancy();
+#ifdef __linux__
+    void testLinuxPluginAllowlistAndForbiddenList();
+    void testLinuxEncoderSelection();
+    void testLinuxNonGameProcesses();
+    void testWatchdogPortalPendingGrace();
+#endif
+};
+
+void TestCapture::initTestCase()
+{
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
+    qApp->setQuitOnLastWindowClosed(false);
+}
+
+void TestCapture::testObsPluginAllowlistAndForbiddenList()
+{
+    QVERIFY(WindowsObsBackend::isPluginAllowed("win-capture"));
+    QVERIFY(WindowsObsBackend::isPluginAllowed("win-wasapi"));
+    QVERIFY(WindowsObsBackend::isPluginAllowed("obs-nvenc"));
+    QVERIFY(WindowsObsBackend::isPluginAllowed("enc-amf"));
+    QVERIFY(WindowsObsBackend::isPluginAllowed("obs-qsv11"));
+    QVERIFY(WindowsObsBackend::isPluginAllowed("obs-ffmpeg"));
+    QVERIFY(WindowsObsBackend::isPluginAllowed("win-capture.dll"));
+
+    QVERIFY(!WindowsObsBackend::isPluginAllowed("obs-browser"));
+    QVERIFY(!WindowsObsBackend::isPluginAllowed("obs-vst"));
+    QVERIFY(!WindowsObsBackend::isPluginAllowed("obs-transitions"));
+    QVERIFY(!WindowsObsBackend::isPluginAllowed("decklink"));
+    QVERIFY(!WindowsObsBackend::isPluginAllowed("obs-websocket"));
+    QVERIFY(!WindowsObsBackend::isPluginAllowed("vlc-video"));
+}
+
+void TestCapture::testEncoderSelectionAndLowVramSettings()
+{
+    CaptureConfig cfg;
+    cfg.encoderPreference = EncoderPreference::AutoGpu;
+    cfg.codec = VideoCodec::Av1;
+    cfg.lowVramOptimization = true;
+
+    EncoderCapabilities nvCaps;
+    nvCaps.nvencH264 = true;
+    nvCaps.nvencHevc = true;
+    nvCaps.amfAv1 = true;
+    const auto nvSpec = WindowsObsBackend::selectEncoder(cfg, nvCaps);
+    QCOMPARE(QString::fromStdString(nvSpec.familyLabel), QStringLiteral("NVENC"));
+    QCOMPARE(QString::fromStdString(nvSpec.obsEncoderId), QStringLiteral("jim_hevc_nvenc"));
+    QCOMPARE(nvSpec.bFrames, 0);
+    QCOMPARE(nvSpec.lookahead, false);
+    QCOMPARE(nvSpec.adaptiveQuantization, false);
+
+    EncoderCapabilities amfCaps;
+    amfCaps.amfH264 = true;
+    amfCaps.amfAv1 = true;
+    const auto amfSpec = WindowsObsBackend::selectEncoder(cfg, amfCaps);
+    QCOMPARE(QString::fromStdString(amfSpec.familyLabel), QStringLiteral("AMF"));
+    QCOMPARE(QString::fromStdString(amfSpec.obsEncoderId), QStringLiteral("av1_texture_amf"));
+    QCOMPARE(amfSpec.bFrames, 0);
+    QCOMPARE(amfSpec.vbaq, false);
+
+    EncoderCapabilities qsvCaps;
+    qsvCaps.qsvH264 = true;
+    qsvCaps.qsvHevc = true;
+    const auto qsvSpec = WindowsObsBackend::selectEncoder(cfg, qsvCaps);
+    QCOMPARE(QString::fromStdString(qsvSpec.familyLabel), QStringLiteral("QSV"));
+    QCOMPARE(QString::fromStdString(qsvSpec.obsEncoderId), QStringLiteral("obs_qsv11_hevc"));
+    QCOMPARE(qsvSpec.qsvLookaheadDepth, 0);
+
+    cfg.encoderPreference = EncoderPreference::CpuX264;
+    const auto cpuSpec = WindowsObsBackend::selectEncoder(cfg, nvCaps);
+    QCOMPARE(QString::fromStdString(cpuSpec.obsEncoderId), QStringLiteral("obs_x264"));
+    QCOMPARE(cpuSpec.isHardware, false);
+    QCOMPARE(cpuSpec.bFrames, 0);
+    QCOMPARE(cpuSpec.x264Lookahead, 0);
+}
+
+void TestCapture::testDynamicResolutionsAndHybridMp4Specs()
+{
+    CaptureConfig cfg;
+    cfg.outputDirectory = "/tmp/ClipStudioOut";
+    cfg.subfolderByGame = true;
+    cfg.useHybridMp4 = true;
+    cfg.lowVramOptimization = true;
+    cfg.hdrEnabled = false;
+
+    const auto ultrawide = WindowsObsBackend::buildVideoSpec(cfg, 3440, 1440);
+    QCOMPARE(ultrawide.baseWidth, 3440U);
+    QCOMPARE(ultrawide.baseHeight, 1440U);
+    QCOMPARE(ultrawide.outputWidth, 3440U);
+    QCOMPARE(ultrawide.outputHeight, 1440U);
+    QCOMPARE(ultrawide.oneToOneCanvas, true);
+    QCOMPARE(QString::fromStdString(ultrawide.pixelFormat), QStringLiteral("NV12"));
+
+    const auto superWide = WindowsObsBackend::buildVideoSpec(cfg, 5120, 1440);
+    QCOMPARE(superWide.baseWidth, 5120U);
+    QCOMPARE(superWide.baseHeight, 1440U);
+
+    const auto portrait = WindowsObsBackend::buildVideoSpec(cfg, 1080, 1920);
+    QCOMPARE(portrait.baseWidth, 1080U);
+    QCOMPARE(portrait.baseHeight, 1920U);
+
+    const auto oddAligned = WindowsObsBackend::buildVideoSpec(cfg, 1365, 767);
+    QCOMPARE(oddAligned.baseWidth, 1364U);
+    QCOMPARE(oddAligned.baseHeight, 766U);
+
+    cfg.hdrEnabled = true;
+    const auto hdrSpec = WindowsObsBackend::buildVideoSpec(cfg, 3840, 2160);
+    QCOMPARE(QString::fromStdString(hdrSpec.pixelFormat), QStringLiteral("P010"));
+    QCOMPARE(QString::fromStdString(hdrSpec.colorSpace), QStringLiteral("2100_PQ"));
+
+    cfg.hdrEnabled = false;
+    cfg.outputResolution = OutputResolution::P720;
+    const auto scaled720 = WindowsObsBackend::buildVideoSpec(cfg, 1920, 1080);
+    QCOMPARE(scaled720.baseWidth, 1920U);
+    QCOMPARE(scaled720.baseHeight, 1080U);
+    QCOMPARE(scaled720.outputWidth, 1280U);
+    QCOMPARE(scaled720.outputHeight, 720U);
+    QCOMPARE(scaled720.oneToOneCanvas, false);
+
+    cfg.outputResolution = OutputResolution::P1080;
+    const auto scaled1080From1440 = WindowsObsBackend::buildVideoSpec(cfg, 2560, 1440);
+    QCOMPARE(scaled1080From1440.outputWidth, 1920U);
+    QCOMPARE(scaled1080From1440.outputHeight, 1080U);
+    QCOMPARE(scaled1080From1440.oneToOneCanvas, false);
+
+    const auto stay1080 = WindowsObsBackend::buildVideoSpec(cfg, 1920, 1080);
+    QCOMPARE(stay1080.outputWidth, 1920U);
+    QCOMPARE(stay1080.outputHeight, 1080U);
+    QCOMPARE(stay1080.oneToOneCanvas, true);
+    cfg.outputResolution = OutputResolution::Native;
+
+    QCOMPARE(WindowsObsBackend::computeTargetVideoBitrateKbps(0, 45, 3, 192), 0);
+    const int kbps10 = WindowsObsBackend::computeTargetVideoBitrateKbps(10, 45, 3, 96);
+    const int kbps20 = WindowsObsBackend::computeTargetVideoBitrateKbps(20, 45, 3, 128);
+    const int kbps50 = WindowsObsBackend::computeTargetVideoBitrateKbps(50, 45, 3, 128);
+    QVERIFY(kbps10 >= 1000 && kbps10 <= 1500);
+    QVERIFY(kbps20 > kbps10 && kbps20 <= 3000);
+    QVERIFY(kbps50 > kbps20 && kbps50 <= 8000);
+
+    QCOMPARE(WindowsObsBackend::computeAudioTrackMask(cfg), 0x07U);
+    cfg.audioTracks[3].enabled = true;
+    QCOMPARE(WindowsObsBackend::computeAudioTrackMask(cfg), 0x0FU);
+
+    const auto replaySpec = WindowsObsBackend::buildReplaySpec(cfg, 45, 768);
+    QCOMPARE(QString::fromStdString(replaySpec.obsOutputId), QStringLiteral("replay_buffer"));
+    QCOMPARE(QString::fromStdString(replaySpec.containerFormat), QStringLiteral("hybrid_mp4"));
+    QCOMPARE(replaySpec.maxTimeSec, 45);
+    QCOMPARE(replaySpec.maxRamMb, 768);
+    QCOMPARE(replaySpec.audioTrackMask, 0x0FU);
+
+    ActiveWindowInfo win;
+    win.processName = "Valorant:Win64?.exe";
+    const QString outPath = QDir::fromNativeSeparators(QString::fromStdString(
+        WindowsObsBackend::buildOutputFilePath(cfg, win, "2026-12-10_23-00-00")));
+    QVERIFY(outPath.endsWith(QStringLiteral("/Valorant_Win64_/Valorant_Win64__2026-12-10_23-00-00.mp4")));
+}
+
+void TestCapture::testGameCaptureTwoSecondFallback()
+{
+    QCOMPARE(WindowsObsBackend::evaluateGameCaptureFallback(0, false), false);
+    QCOMPARE(WindowsObsBackend::evaluateGameCaptureFallback(1999, false), false);
+    QCOMPARE(WindowsObsBackend::evaluateGameCaptureFallback(2000, false), true);
+    QCOMPARE(WindowsObsBackend::evaluateGameCaptureFallback(2500, true), false);
+
+    QVERIFY(WindowsObsBackend::isNonGameProcess("explorer.exe"));
+    QVERIFY(WindowsObsBackend::isNonGameProcess("C:\\Windows\\explorer.exe"));
+    QVERIFY(WindowsObsBackend::isNonGameProcess("chrome.exe"));
+    QVERIFY(WindowsObsBackend::isNonGameProcess("ClipStudio.exe"));
+    QVERIFY(!WindowsObsBackend::isNonGameProcess("RustClient.exe"));
+    QVERIFY(!WindowsObsBackend::isNonGameProcess("VALORANT-Win64-Shipping.exe"));
+}
+
+void TestCapture::testHotkeyManagerParsingConflictsAndPersistence()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString cfgPath = tempDir.filePath(QStringLiteral("config.json"));
+
+    {
+        ConfigManager cfg(cfgPath);
+        QVERIFY(cfg.load());
+
+        HotkeyManager hm(&cfg);
+        QVERIFY(hm.initialize(false));
+        QCOMPARE(hm.conflictCount(), 0);
+        QCOMPARE(hm.bindingSequence(HotkeyManager::HotkeyAction::CaptureRegion), QStringLiteral("Ctrl+Shift+S"));
+
+        QVERIFY(hm.setBinding(HotkeyManager::HotkeyAction::SaveReplay, QStringLiteral("ctrl+XButton1")));
+        QCOMPARE(hm.bindingSequence(HotkeyManager::HotkeyAction::SaveReplay), QStringLiteral("Ctrl+Mouse4"));
+        QVERIFY(hm.binding(HotkeyManager::HotkeyAction::SaveReplay).isMouseButton);
+
+        const auto prt = HotkeyManager::parseSequence(
+            HotkeyManager::HotkeyAction::CaptureFullscreen, QStringLiteral("captureFullscreen"), QStringLiteral("PrtSc"));
+        QVERIFY(prt.valid);
+        QCOMPARE(prt.sequence, QStringLiteral("Print"));
+        QCOMPARE(prt.virtualKey, 0x2CU);
+
+        QVERIFY(HotkeyManager::parseSequence(
+            HotkeyManager::HotkeyAction::CaptureFullscreen, QStringLiteral("captureFullscreen"), QStringLiteral("PrintScreen")).sequence == QStringLiteral("Print"));
+        QVERIFY(HotkeyManager::parseSequence(
+            HotkeyManager::HotkeyAction::CaptureFullscreen, QStringLiteral("captureFullscreen"), QStringLiteral("SysReq")).sequence == QStringLiteral("Print"));
+        QCOMPARE(HotkeyManager::parseSequence(
+            HotkeyManager::HotkeyAction::CaptureFullscreen, QStringLiteral("captureFullscreen"), QStringLiteral("ctrl+shift+prtsc")).sequence,
+            QStringLiteral("Ctrl+Shift+Print"));
+
+        const auto m3 = HotkeyManager::parseSequence(
+            HotkeyManager::HotkeyAction::ToggleReplay, QStringLiteral("toggleReplay"), QStringLiteral("MiddleButton"));
+        QVERIFY(m3.valid);
+        QVERIFY(m3.isMouseButton);
+        QCOMPARE(m3.sequence, QStringLiteral("Mouse3"));
+
+        const auto numAdd = HotkeyManager::parseSequence(
+            HotkeyManager::HotkeyAction::ToggleReplay, QStringLiteral("toggleReplay"), QStringLiteral("Ctrl+NumpadAdd"));
+        QVERIFY(numAdd.valid);
+        QCOMPARE(numAdd.sequence, QStringLiteral("Ctrl+NumAdd"));
+        QCOMPARE(HotkeyManager::formatDisplaySequence(numAdd), QStringLiteral("Ctrl+Num+"));
+
+        for (int d = 0; d <= 9; ++d) {
+            const auto numDigit = HotkeyManager::parseSequence(
+                HotkeyManager::HotkeyAction::ToggleReplay, QStringLiteral("toggleReplay"), QStringLiteral("Num%1").arg(d));
+            QVERIFY(numDigit.valid);
+            QCOMPARE(numDigit.virtualKey, static_cast<quint32>(0x60 + d));
+        }
+
+        for (const QString& extraToken : {
+                 QStringLiteral("NumSub"),
+                 QStringLiteral("NumMul"),
+                 QStringLiteral("NumDiv"),
+                 QStringLiteral("NumDec"),
+                 QStringLiteral("Backspace"),
+                 QStringLiteral("Pause"),
+                 QStringLiteral("CapsLock"),
+                 QStringLiteral("ScrollLock"),
+                 QStringLiteral("NumLock"),
+                 QStringLiteral("Oem102"),
+                 QStringLiteral("BracketLeft"),
+                 QStringLiteral("Minus"),
+                 QStringLiteral("Equals"),
+                 QStringLiteral("+"),
+                 QStringLiteral("VK_B3")}) {
+            const auto parsedExtra = HotkeyManager::parseSequence(
+                HotkeyManager::HotkeyAction::ToggleRecording, QStringLiteral("toggleRecording"), extraToken);
+            QVERIFY2(parsedExtra.valid, qPrintable(extraToken));
+        }
+
+        QCOMPARE(HotkeyManager::sequenceFromWin32Key(HotkeyManager::ModCtrl, 0x2CU, false), QStringLiteral("Ctrl+Print"));
+        QCOMPARE(HotkeyManager::sequenceFromWin32Key(HotkeyManager::ModNone, 0x1000U, true), QStringLiteral("Mouse3"));
+
+        QSignalSpy captureSpy(&hm, &HotkeyManager::captureStateChanged);
+        QVERIFY(!hm.isCapturing());
+        hm.beginCapture(HotkeyManager::HotkeyAction::CaptureFullscreen);
+        QVERIFY(hm.isCapturing());
+        QCOMPARE(hm.captureAction(), HotkeyManager::HotkeyAction::CaptureFullscreen);
+        QCOMPARE(captureSpy.count(), 1);
+        hm.cancelCapture();
+        QVERIFY(!hm.isCapturing());
+        QCOMPARE(captureSpy.count(), 2);
+        hm.beginCapture(HotkeyManager::HotkeyAction::CaptureFullscreen);
+        QVERIFY(hm.isCapturing());
+        QVERIFY(hm.setBinding(HotkeyManager::HotkeyAction::CaptureFullscreen, QStringLiteral("Print")));
+        QVERIFY(!hm.isCapturing());
+        QCOMPARE(hm.bindingSequence(HotkeyManager::HotkeyAction::CaptureFullscreen), QStringLiteral("Print"));
+
+        QVERIFY(hm.setBinding(HotkeyManager::HotkeyAction::AddBookmark, QStringLiteral("shift+ctrl+s")));
+        QVERIFY(hm.hasConflict(HotkeyManager::HotkeyAction::CaptureRegion));
+        QVERIFY(hm.hasConflict(HotkeyManager::HotkeyAction::AddBookmark));
+        QCOMPARE(hm.conflictCount(), 2);
+
+        QVERIFY(hm.setBinding(HotkeyManager::HotkeyAction::AddBookmark, QStringLiteral("Mouse5")));
+        QCOMPARE(hm.conflictCount(), 0);
+
+        QSignalSpy spy(&hm, &HotkeyManager::actionTriggered);
+        hm.triggerAction(HotkeyManager::HotkeyAction::SaveReplay);
+        QCOMPARE(spy.count(), 1);
+    }
+
+    {
+        ConfigManager reloaded(cfgPath);
+        QVERIFY(reloaded.load());
+        HotkeyManager hm2(&reloaded);
+        QVERIFY(hm2.initialize(false));
+        QCOMPARE(hm2.bindingSequence(HotkeyManager::HotkeyAction::SaveReplay), QStringLiteral("Ctrl+Mouse4"));
+        QCOMPARE(hm2.bindingSequence(HotkeyManager::HotkeyAction::AddBookmark), QStringLiteral("Mouse5"));
+    }
+}
+
+void TestCapture::testWatchdogSelfHealingAndIdleZeroVram()
+{
+    MockCaptureBackend backend;
+    CaptureConfig cfg;
+    QVERIFY(backend.initialize(cfg));
+
+    Watchdog watchdog(&backend, 40);
+    watchdog.start();
+
+    backend.audioSources.push_back({"out_hdmi", "HDMI Audio", false, false, false, true});
+    watchdog.notifyDisplayOrPowerChange();
+    watchdog.checkNow();
+    QCOMPARE(backend.recoverCalls, 0);
+    QCOMPARE(backend.audioEnumCalls, 0);
+    QCOMPARE(watchdog.recoveryCount(), 0);
+
+    QVERIFY(backend.armReplay(60, 1024));
+    backend.healthState = CaptureHealth::DeviceLost;
+    watchdog.checkNow();
+    QCOMPARE(backend.recoverCalls, 1);
+    QCOMPARE(watchdog.recoveryCount(), 1);
+    QVERIFY(watchdog.isHealthy());
+
+    QTest::qWait(30);
+    backend.frameCounter = 42;
+    watchdog.checkNow();
+    QTest::qWait(30);
+    watchdog.checkNow();
+    QTest::qWait(30);
+    watchdog.checkNow();
+    QVERIFY(backend.recoverCalls >= 2);
+
+    QTest::qWait(30);
+    backend.audioSources.pop_back();
+    watchdog.checkNow();
+    QVERIFY(backend.recoverCalls >= 3);
+
+    watchdog.stop();
+    const int beforeLoopbackRecovers = backend.recoverCalls;
+    backend.frameCounter += 60;
+    backend.audioSources.push_back(
+        {"Rust:UnityWndClass:RustClient.exe", "RustClient.exe — Rust", false, true, false, true});
+    watchdog.checkNow();
+    QCOMPARE(backend.recoverCalls, beforeLoopbackRecovers);
+
+    backend.frameCounter += 60;
+    backend.audioSources.pop_back();
+    watchdog.checkNow();
+    QCOMPARE(backend.recoverCalls, beforeLoopbackRecovers);
+}
+
+void TestCapture::testAppCoreCaptureLifecycleAndUiTeardown()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    auto mock = std::make_shared<MockCaptureBackend>();
+    AppCore::Options opts;
+    opts.instanceKey = QStringLiteral("ClipStudio_Test_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.enableTray = false;
+    opts.enableNativeHotkeys = false;
+    opts.enableNativeSystemIntegration = false;
+    opts.scanLibraryOnStartup = false;
+    opts.watchdogIntervalMs = 5000;
+    opts.customBackend = mock;
+
+    AppCore core(opts);
+    QVERIFY(core.initialize());
+    QVERIFY(core.backendAvailable());
+    QCOMPARE(core.statusKind(), QStringLiteral("ready"));
+    QCOMPARE(core.statusText(), QStringLiteral("Ready"));
+    QVERIFY(core.detectedEncoders().contains(QStringLiteral("NVENC")));
+    QVERIFY(core.detectedEncoders().contains(QStringLiteral("x264")));
+
+    core.hotkeyManager()->triggerAction(HotkeyManager::HotkeyAction::ToggleReplay);
+    QVERIFY(core.replayArmed());
+    QCOMPARE(core.statusKind(), QStringLiteral("armed"));
+    QCOMPARE(core.statusText(), QStringLiteral("Instant Replay"));
+
+    core.hotkeyManager()->triggerAction(HotkeyManager::HotkeyAction::SaveReplay);
+    QCOMPARE(mock->saveReplayCalls, 1);
+
+    core.openWindow();
+    QVERIFY(core.isWindowOpen());
+    QPointer<QQmlApplicationEngine> enginePtr(core.qmlEngine());
+    QPointer<QQuickWindow> windowPtr(core.mainWindow());
+
+    if (qEnvironmentVariableIsSet("CLIPSTUDIO_CAPTURE_PREVIEW_DIR")) {
+        const QString previewDir = qEnvironmentVariable("CLIPSTUDIO_CAPTURE_PREVIEW_DIR");
+        core.mainWindow()->setProperty("activeTab", 2);
+        QCoreApplication::processEvents();
+        QTest::qWait(100);
+        const QImage captureSnap = core.mainWindow()->grabWindow();
+        QVERIFY(!captureSnap.isNull());
+        QVERIFY(captureSnap.save(previewDir + QStringLiteral("/capture_view.png")));
+
+        core.mainWindow()->setProperty("activeTab", 3);
+        QCoreApplication::processEvents();
+        QTest::qWait(100);
+        const QImage settingsSnap = core.mainWindow()->grabWindow();
+        QVERIFY(!settingsSnap.isNull());
+        QVERIFY(settingsSnap.save(previewDir + QStringLiteral("/settings_view.png")));
+    }
+
+    QVERIFY(core.hasHardwareEncoder());
+    QCOMPARE(core.primaryGpuEncoderLabel(), QStringLiteral("NVENC"));
+    QCOMPARE(core.supportedCodecs(), (QStringList{QStringLiteral("h264"), QStringLiteral("hevc")}));
+
+    core.setReplayDurationSec(45);
+    core.setReplayMaxRamMb(2048);
+    QCOMPARE(core.configManager()->replayDurationSec(), 45);
+    QCOMPARE(core.configManager()->replayMaxRamMb(), 2048);
+    QCOMPARE(mock->lastReplaySeconds, 45);
+    QCOMPARE(mock->lastReplayMaxRamMb, 2048);
+
+    core.setEncoderPreference(QStringLiteral("x264"));
+    QCOMPARE(core.configManager()->encoderPreference(), QStringLiteral("x264"));
+    QCOMPARE(core.supportedCodecs(), (QStringList{QStringLiteral("h264")}));
+
+    core.setEncoderPreference(QStringLiteral("auto_gpu"));
+    core.setVideoCodec(QStringLiteral("hevc"));
+    QCOMPARE(core.configManager()->videoCodec(), QStringLiteral("hevc"));
+
+    core.setAudioTrackEnabled(3, true);
+    QCOMPARE(core.configManager()->audioTracks().at(3).toMap().value(QStringLiteral("enabled")).toBool(), true);
+
+    core.setCornerRadiusPreset(QStringLiteral("soft"));
+    core.setDensityPreset(QStringLiteral("compact"));
+    core.setSubfolderByGame(false);
+    QCOMPARE(core.configManager()->cornerRadiusPreset(), QStringLiteral("soft"));
+    QCOMPARE(core.configManager()->densityPreset(), QStringLiteral("compact"));
+    QCOMPARE(core.configManager()->subfolderByGame(), false);
+
+    QVERIFY(core.updateHotkey(static_cast<int>(HotkeyManager::HotkeyAction::SaveReplay), QStringLiteral("Mouse4")));
+    QCOMPARE(core.saveReplayShortcut(), QStringLiteral("Mouse4"));
+
+    core.hotkeyManager()->triggerAction(HotkeyManager::HotkeyAction::ToggleRecording);
+    QVERIFY(core.recordingActive());
+    QCOMPARE(core.statusKind(), QStringLiteral("recording"));
+    QCOMPARE(core.statusText(), QStringLiteral("Recording"));
+
+    core.requestUiTeardown();
+    QTRY_VERIFY_WITH_TIMEOUT(enginePtr.isNull() && windowPtr.isNull(), 3000);
+    QVERIFY(!core.isWindowOpen());
+    QVERIFY(core.replayArmed());
+    QVERIFY(core.recordingActive());
+
+    QVERIFY(core.toggleRecording());
+    QVERIFY(core.toggleReplayArm());
+    QVERIFY(!core.replayArmed());
+    QVERIFY(!core.recordingActive());
+    QCOMPARE(core.statusKind(), QStringLiteral("ready"));
+    QCOMPARE(core.statusText(), QStringLiteral("Ready"));
+}
+
+void TestCapture::testAudioRoutingHelpersAndTrackConfig()
+{
+    QVERIFY(qAbs(WindowsObsBackend::gainDbToMultiplier(0.0) - 1.0f) < 0.001f);
+    QVERIFY(qAbs(WindowsObsBackend::gainDbToMultiplier(-24.0) - 0.0630957f) < 0.001f);
+    QVERIFY(qAbs(WindowsObsBackend::gainDbToMultiplier(12.0) - 3.98107f) < 0.01f);
+    QVERIFY(qAbs(WindowsObsBackend::gainDbToMultiplier(40.0) - WindowsObsBackend::gainDbToMultiplier(12.0)) < 0.0001f);
+
+    QCOMPARE(
+        QString::fromStdString(WindowsObsBackend::formatWasapiProcessTarget("Chat:Room#1", "Win#Cls:2", "Discord.exe")),
+        QStringLiteral("Chat#3ARoom#221:Win#22Cls#3A2:Discord.exe"));
+
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    auto mock = std::make_shared<MockCaptureBackend>();
+    AppCore::Options opts;
+    opts.instanceKey = QStringLiteral("ClipStudio_Audio_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.enableTray = false;
+    opts.enableNativeHotkeys = false;
+    opts.enableNativeSystemIntegration = false;
+    opts.scanLibraryOnStartup = false;
+    opts.watchdogIntervalMs = 5000;
+    opts.customBackend = mock;
+
+    AppCore core(opts);
+    QVERIFY(core.initialize());
+    QCOMPARE(core.availableAudioSources().size(), 3);
+    QCOMPARE(core.availableAudioSources().at(1).toMap().value(QStringLiteral("isProcessLoopback")).toBool(), true);
+
+    core.setAudioTrackGainDb(1, -6.0);
+    core.setAudioTrackSourceId(1, QStringLiteral("Discord:Chrome_WidgetWin_1:Discord.exe"));
+    core.setStartMinimizedToTray(true);
+
+    QCOMPARE(core.configManager()->audioTracks().at(1).toMap().value(QStringLiteral("gainDb")).toDouble(), -6.0);
+    QCOMPARE(core.configManager()->audioTracks().at(1).toMap().value(QStringLiteral("sourceId")).toString(),
+             QStringLiteral("Discord:Chrome_WidgetWin_1:Discord.exe"));
+    QCOMPARE(core.configManager()->startMinimizedToTray(), true);
+
+    const CaptureConfig liveCfg = core.configManager()->toCaptureConfig();
+    QCOMPARE(liveCfg.audioTracks[1].gainDb, -6.0);
+    QCOMPARE(QString::fromStdString(liveCfg.audioTracks[1].deviceOrProcessId),
+             QStringLiteral("Discord:Chrome_WidgetWin_1:Discord.exe"));
+}
+
+void TestCapture::testCaptureMethodAndMonitorSelection()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    auto mock = std::make_shared<MockCaptureBackend>();
+    AppCore::Options opts;
+    opts.instanceKey = QStringLiteral("ClipStudio_Mon_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.enableTray = false;
+    opts.enableNativeHotkeys = false;
+    opts.enableNativeSystemIntegration = false;
+    opts.scanLibraryOnStartup = false;
+    opts.watchdogIntervalMs = 5000;
+    opts.customBackend = mock;
+
+    AppCore core(opts);
+    QVERIFY(core.initialize());
+    QCOMPARE(core.availableMonitors().size(), 2);
+
+    core.setCaptureMethod(QStringLiteral("game_capture"));
+    core.setMonitorIndex(1);
+
+    QCOMPARE(core.configManager()->captureMethod(), QStringLiteral("game_capture"));
+    QCOMPARE(core.configManager()->monitorIndex(), 1);
+
+    const CaptureConfig liveCfg = core.configManager()->toCaptureConfig();
+    QCOMPARE(liveCfg.method, CaptureMethod::GameCaptureSignedHook);
+    QCOMPARE(liveCfg.monitorIndex, 1);
+}
+
+void TestCapture::testReplayModeAlwaysAndAutoGame()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    auto mock = std::make_shared<MockCaptureBackend>();
+    mock->activeWindowIsGame = false;
+
+    AppCore::Options opts;
+    opts.instanceKey = QStringLiteral("ClipStudio_ReplayMode_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.enableTray = false;
+    opts.enableNativeHotkeys = false;
+    opts.enableNativeSystemIntegration = false;
+    opts.scanLibraryOnStartup = false;
+    opts.watchdogIntervalMs = 5000;
+    opts.replayModePollIntervalMs = 100;
+    opts.autoGameDisarmTicks = 3;
+    opts.customBackend = mock;
+
+    {
+        AppCore core(opts);
+        QVERIFY(core.initialize());
+        QVERIFY(!core.replayArmed());
+
+        core.setReplayMode(QStringLiteral("always"));
+        QVERIFY(core.replayArmed());
+
+        core.toggleReplayArm();
+        QVERIFY(!core.replayArmed());
+        core.setReplayMode(QStringLiteral("auto_game"));
+        QVERIFY(!core.replayArmed());
+
+        mock->activeWindowIsGame = true;
+        QTRY_VERIFY_WITH_TIMEOUT(core.replayArmed(), 1500);
+
+        mock->activeWindowIsGame = false;
+        QTest::qWait(50);
+        QVERIFY(core.replayArmed());
+        QTRY_VERIFY_WITH_TIMEOUT(!core.replayArmed(), 2000);
+
+        core.setReplayMode(QStringLiteral("always"));
+        QVERIFY(core.replayArmed());
+    }
+
+    auto mock2 = std::make_shared<MockCaptureBackend>();
+    opts.instanceKey = QStringLiteral("ClipStudio_ReplayBoot_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.customBackend = mock2;
+    AppCore bootCore(opts);
+    QVERIFY(bootCore.initialize());
+    QVERIFY(bootCore.replayArmed());
+}
+
+void TestCapture::testRecordingPathNeverOverwrites()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    CaptureConfig cfg;
+    cfg.outputDirectory = dir.path().toStdString();
+    cfg.subfolderByGame = false;
+    ActiveWindowInfo win;
+    win.processName = "game";
+
+    const std::string stamp = "2026-01-02_03-04-05";
+    const QString first = QString::fromStdString(obs_common::buildOutputFilePath(cfg, win, stamp));
+    QCOMPARE(QFileInfo(first).fileName(), QStringLiteral("game_2026-01-02_03-04-05.mp4"));
+    QFile existing(first);
+    QVERIFY(existing.open(QIODevice::WriteOnly));
+    existing.close();
+    const QString second = QString::fromStdString(obs_common::buildOutputFilePath(cfg, win, stamp));
+    QCOMPARE(QFileInfo(second).fileName(), QStringLiteral("game_2026-01-02_03-04-05_2.mp4"));
+}
+
+void TestCapture::testScreenshotClipboardAndReentrancy()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    ConfigManager cfg(dir.filePath(QStringLiteral("config.json")));
+    QVERIFY(cfg.load());
+    QVERIFY(cfg.setValue(QStringLiteral("storage"), QStringLiteral("outputDirectory"), dir.path()));
+
+    ScreenshotService service(&cfg);
+    QImage frame(640, 360, QImage::Format_RGB32);
+    frame.fill(QColor(10, 200, 30));
+    ScreenshotService::CaptureResult nested;
+    service.setFrameProvider([&]() {
+        nested = service.captureFullscreen();
+        return frame;
+    });
+    QSignalSpy captured(&service, &ScreenshotService::screenshotCaptured);
+
+    const auto res = service.captureFullscreen();
+    QVERIFY(res.ok);
+    QVERIFY(!nested.ok);
+    QVERIFY(nested.cancelled);
+    QCOMPARE(captured.count(), 1);
+
+    QVERIFY(QFile::remove(res.filePath));
+    const QMimeData* mime = QGuiApplication::clipboard()->mimeData();
+    QVERIFY(mime);
+    QVERIFY(mime->hasImage());
+    QVERIFY(mime->data(QStringLiteral("image/png")).startsWith("\x89PNG"));
+    const QImage pasted = QGuiApplication::clipboard()->image();
+    QCOMPARE(pasted.size(), frame.size());
+    QCOMPARE(pasted.pixelColor(5, 5), QColor(10, 200, 30));
+}
+
+#ifdef __linux__
+void TestCapture::testLinuxPluginAllowlistAndForbiddenList()
+{
+    QVERIFY(LinuxObsBackend::isPluginAllowed("linux-pipewire"));
+    QVERIFY(LinuxObsBackend::isPluginAllowed("linux-pulseaudio"));
+    QVERIFY(LinuxObsBackend::isPluginAllowed("linux-pipewire-audio"));
+    QVERIFY(LinuxObsBackend::isPluginAllowed("linux-capture"));
+    QVERIFY(LinuxObsBackend::isPluginAllowed("linux-vkcapture"));
+    QVERIFY(LinuxObsBackend::isPluginAllowed("obs-ffmpeg"));
+    QVERIFY(LinuxObsBackend::isPluginAllowed("obs-x264"));
+    QVERIFY(LinuxObsBackend::isPluginAllowed("obs-nvenc"));
+    QVERIFY(LinuxObsBackend::isPluginAllowed("obs-qsv11"));
+    QVERIFY(LinuxObsBackend::isPluginAllowed("linux-pipewire.so"));
+    QVERIFY(LinuxObsBackend::isPluginAllowed("obs-ffmpeg.so"));
+
+    QVERIFY(!LinuxObsBackend::isPluginAllowed("obs-browser"));
+    QVERIFY(!LinuxObsBackend::isPluginAllowed("obs-websocket"));
+    QVERIFY(!LinuxObsBackend::isPluginAllowed("obs-vst"));
+    QVERIFY(!LinuxObsBackend::isPluginAllowed("obs-transitions"));
+    QVERIFY(!LinuxObsBackend::isPluginAllowed("decklink"));
+    QVERIFY(!LinuxObsBackend::isPluginAllowed("vlc-video"));
+    QVERIFY(!LinuxObsBackend::isPluginAllowed("win-capture"));
+    QVERIFY(!LinuxObsBackend::isPluginAllowed("enc-amf"));
+}
+
+void TestCapture::testLinuxEncoderSelection()
+{
+    CaptureConfig cfg;
+    cfg.encoderPreference = EncoderPreference::AutoGpu;
+    cfg.lowVramOptimization = true;
+
+    EncoderCapabilities rx6600Caps;
+    rx6600Caps.vaapiH264 = true;
+    rx6600Caps.vaapiHevc = true;
+    rx6600Caps.vaapiAv1 = false;
+
+    cfg.codec = VideoCodec::H264;
+    const auto h264Spec = LinuxObsBackend::selectEncoder(cfg, rx6600Caps);
+    QCOMPARE(QString::fromStdString(h264Spec.familyLabel), QStringLiteral("VAAPI"));
+    QCOMPARE(QString::fromStdString(h264Spec.obsEncoderId), QStringLiteral("ffmpeg_vaapi_tex"));
+    QCOMPARE(h264Spec.isHardware, true);
+    QCOMPARE(h264Spec.bFrames, 0);
+    QCOMPARE(h264Spec.lookahead, false);
+
+    cfg.codec = VideoCodec::Hevc;
+    const auto hevcSpec = LinuxObsBackend::selectEncoder(cfg, rx6600Caps);
+    QCOMPARE(QString::fromStdString(hevcSpec.familyLabel), QStringLiteral("VAAPI"));
+    QCOMPARE(QString::fromStdString(hevcSpec.obsEncoderId), QStringLiteral("hevc_ffmpeg_vaapi_tex"));
+
+    cfg.codec = VideoCodec::Av1;
+    const auto av1FallbackSpec = LinuxObsBackend::selectEncoder(cfg, rx6600Caps);
+    QCOMPARE(QString::fromStdString(av1FallbackSpec.obsEncoderId), QStringLiteral("hevc_ffmpeg_vaapi_tex"));
+
+    EncoderCapabilities vaapiAv1Caps = rx6600Caps;
+    vaapiAv1Caps.vaapiAv1 = true;
+    const auto vaapiAv1Spec = LinuxObsBackend::selectEncoder(cfg, vaapiAv1Caps);
+    QCOMPARE(QString::fromStdString(vaapiAv1Spec.familyLabel), QStringLiteral("VAAPI"));
+    QCOMPARE(QString::fromStdString(vaapiAv1Spec.obsEncoderId), QStringLiteral("av1_ffmpeg_vaapi_tex"));
+
+    EncoderCapabilities nvCaps;
+    nvCaps.nvencH264 = true;
+    nvCaps.nvencHevc = true;
+    nvCaps.nvencAv1 = true;
+    cfg.codec = VideoCodec::Av1;
+    const auto nvSpec = LinuxObsBackend::selectEncoder(cfg, nvCaps);
+    QCOMPARE(QString::fromStdString(nvSpec.familyLabel), QStringLiteral("NVENC"));
+    QCOMPARE(QString::fromStdString(nvSpec.obsEncoderId), QStringLiteral("obs_nvenc_av1_tex"));
+    QCOMPARE(nvSpec.bFrames, 0);
+    QCOMPARE(nvSpec.adaptiveQuantization, false);
+
+    cfg.encoderPreference = EncoderPreference::CpuX264;
+    const auto x264Spec = LinuxObsBackend::selectEncoder(cfg, rx6600Caps);
+    QCOMPARE(QString::fromStdString(x264Spec.familyLabel), QStringLiteral("x264"));
+    QCOMPARE(QString::fromStdString(x264Spec.obsEncoderId), QStringLiteral("obs_x264"));
+    QCOMPARE(x264Spec.isHardware, false);
+    QCOMPARE(x264Spec.bFrames, 0);
+    QCOMPARE(x264Spec.x264Lookahead, 0);
+}
+
+void TestCapture::testLinuxNonGameProcesses()
+{
+    QVERIFY(obs_common::isNonGameProcess("plasmashell"));
+    QVERIFY(obs_common::isNonGameProcess("/usr/bin/kwin_wayland"));
+    QVERIFY(obs_common::isNonGameProcess("dolphin"));
+    QVERIFY(obs_common::isNonGameProcess("org.kde.dolphin"));
+    QVERIFY(obs_common::isNonGameProcess("konsole"));
+    QVERIFY(obs_common::isNonGameProcess("alacritty"));
+    QVERIFY(obs_common::isNonGameProcess("firefox"));
+    QVERIFY(obs_common::isNonGameProcess("vesktop"));
+    QVERIFY(obs_common::isNonGameProcess("code"));
+    QVERIFY(obs_common::isNonGameProcess("clipstudio"));
+    QVERIFY(obs_common::isNonGameProcess("/opt/ClipStudio/ClipStudio"));
+
+    QVERIFY(!obs_common::isNonGameProcess("hl2_linux"));
+    QVERIFY(!obs_common::isNonGameProcess("/games/cs2"));
+    QVERIFY(!obs_common::isNonGameProcess("eldenring.exe"));
+    QVERIFY(!obs_common::isNonGameProcess("VALORANT-Win64-Shipping.exe"));
+}
+
+void TestCapture::testWatchdogPortalPendingGrace()
+{
+    MockCaptureBackend backend;
+    CaptureConfig cfg;
+    QVERIFY(backend.initialize(cfg));
+    QVERIFY(backend.armReplay(60, 1024));
+
+    backend.healthState = CaptureHealth::PortalPending;
+    backend.frameCounter = 0;
+
+    Watchdog watchdog(&backend, 40);
+    watchdog.start();
+
+    for (int i = 0; i < 5; ++i) {
+        watchdog.notifyDisplayOrPowerChange();
+        watchdog.checkNow();
+        QTest::qWait(25);
+    }
+    QCOMPARE(backend.recoverCalls, 0);
+    QCOMPARE(watchdog.recoveryCount(), 0);
+    QVERIFY(watchdog.isHealthy());
+
+    backend.healthState = CaptureHealth::Healthy;
+    backend.frameCounter = 12;
+    watchdog.checkNow();
+    QTest::qWait(25);
+    watchdog.checkNow();
+    QTest::qWait(25);
+    watchdog.checkNow();
+    QVERIFY(backend.recoverCalls >= 1);
+    watchdog.stop();
+}
+#endif
+
+QTEST_MAIN(TestCapture)
+#include "test_capture.moc"

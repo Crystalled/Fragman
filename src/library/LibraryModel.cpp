@@ -1,0 +1,701 @@
+#include "library/LibraryModel.h"
+#include "library/Thumbnailer.h"
+
+#include <QClipboard>
+#include <QDateTime>
+#include <QDesktopServices>
+#include <QFile>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QImage>
+#include <QMimeData>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QUrl>
+
+#include <algorithm>
+#include <utility>
+
+#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#endif
+
+namespace clipstudio {
+
+namespace {
+
+constexpr int kMaxIncrementalChanges = 64;
+
+bool sameContent(const MediaItem& a, const MediaItem& b)
+{
+    return a.filePath == b.filePath && a.fileName == b.fileName && a.mediaType == b.mediaType &&
+        a.gameName == b.gameName && a.windowTitle == b.windowTitle && a.thumbnailPath == b.thumbnailPath &&
+        a.createdAtMs == b.createdAtMs && a.durationMs == b.durationMs && a.fileSizeBytes == b.fileSizeBytes &&
+        a.width == b.width && a.height == b.height && a.favorite == b.favorite && a.tags == b.tags;
+}
+
+}
+
+LibraryModel::LibraryModel(Database* db, Thumbnailer* thumbnailer, QObject* parent)
+    : QAbstractListModel(parent)
+    , m_db(db)
+    , m_thumbnailer(thumbnailer)
+{
+    if (m_thumbnailer) {
+        connect(m_thumbnailer, &Thumbnailer::videoInfoReady, this, &LibraryModel::onVideoInfoReady);
+        connect(m_thumbnailer, &Thumbnailer::thumbnailReady, this, &LibraryModel::onThumbnailReady);
+    }
+}
+
+int LibraryModel::rowCount(const QModelIndex& parent) const
+{
+    return parent.isValid() ? 0 : m_items.size();
+}
+
+QHash<int, QByteArray> LibraryModel::roleNames() const
+{
+    return {
+        {MediaIdRole, "mediaId"},
+        {FilePathRole, "filePath"},
+        {FileNameRole, "fileName"},
+        {MediaTypeRole, "mediaType"},
+        {GameNameRole, "gameName"},
+        {WindowTitleRole, "windowTitle"},
+        {ThumbnailUrlRole, "thumbnailUrl"},
+        {CreatedAtMsRole, "createdAtMs"},
+        {FormattedDateRole, "formattedDate"},
+        {DurationMsRole, "durationMs"},
+        {FormattedDurationRole, "formattedDuration"},
+        {FileSizeBytesRole, "fileSizeBytes"},
+        {FormattedSizeRole, "formattedSize"},
+        {WidthRole, "width"},
+        {HeightRole, "height"},
+        {ResolutionTextRole, "resolutionText"},
+        {FavoriteRole, "favorite"},
+        {SelectedRole, "selected"},
+    };
+}
+
+QVariant LibraryModel::data(const QModelIndex& index, int role) const
+{
+    if (!index.isValid() || index.row() < 0 || index.row() >= m_items.size()) {
+        return {};
+    }
+
+    const MediaItem& item = m_items.at(index.row());
+    switch (role) {
+    case MediaIdRole:
+        return item.id;
+    case FilePathRole:
+        return item.filePath;
+    case FileNameRole:
+        return item.fileName;
+    case MediaTypeRole:
+        return item.mediaType;
+    case GameNameRole:
+        return item.gameName.isEmpty() ? QStringLiteral("Desktop") : item.gameName;
+    case WindowTitleRole:
+        return item.windowTitle;
+    case ThumbnailUrlRole:
+        return item.thumbnailPath.isEmpty()
+            ? QString()
+            : QUrl::fromLocalFile(item.thumbnailPath).toString();
+    case CreatedAtMsRole:
+        return item.createdAtMs;
+    case FormattedDateRole:
+        return formatTimestamp(item.createdAtMs);
+    case DurationMsRole:
+        return item.durationMs;
+    case FormattedDurationRole:
+        return formatDuration(item.durationMs);
+    case FileSizeBytesRole:
+        return item.fileSizeBytes;
+    case FormattedSizeRole:
+        return formatBytes(item.fileSizeBytes);
+    case WidthRole:
+        return item.width;
+    case HeightRole:
+        return item.height;
+    case ResolutionTextRole:
+        if (item.width > 0 && item.height > 0) {
+            return QStringLiteral("%1x%2").arg(item.width).arg(item.height);
+        }
+        return QString();
+    case FavoriteRole:
+        return item.favorite;
+    case SelectedRole:
+        return m_selectedIds.contains(item.id);
+    default:
+        return {};
+    }
+}
+
+int LibraryModel::count() const
+{
+    return m_items.size();
+}
+
+int LibraryModel::totalCount() const
+{
+    return m_totalCount;
+}
+
+qint64 LibraryModel::totalSizeBytes() const
+{
+    return m_totalSizeBytes;
+}
+
+QString LibraryModel::formattedTotalSize() const
+{
+    return formatBytes(m_totalSizeBytes);
+}
+
+QString LibraryModel::typeFilter() const
+{
+    return m_typeFilter;
+}
+
+QString LibraryModel::gameFilter() const
+{
+    return m_gameFilter;
+}
+
+QString LibraryModel::searchQuery() const
+{
+    return m_searchQuery;
+}
+
+QString LibraryModel::sortOrder() const
+{
+    return m_sortOrder;
+}
+
+QStringList LibraryModel::availableGames() const
+{
+    return m_availableGames;
+}
+
+int LibraryModel::selectedCount() const
+{
+    return m_selectedIds.size();
+}
+
+bool LibraryModel::hasSelection() const
+{
+    return !m_selectedIds.isEmpty();
+}
+
+QVariantList LibraryModel::recentItems() const
+{
+    return m_recentItems;
+}
+
+void LibraryModel::setTypeFilter(const QString& filter)
+{
+    const QString next = filter.isEmpty() ? QStringLiteral("all") : filter;
+    if (m_typeFilter == next) {
+        return;
+    }
+    m_typeFilter = next;
+    emit filterChanged();
+    reloadItems(true);
+}
+
+void LibraryModel::setGameFilter(const QString& game)
+{
+    if (m_gameFilter == game) {
+        return;
+    }
+    m_gameFilter = game;
+    emit filterChanged();
+    reloadItems(true);
+}
+
+void LibraryModel::setSearchQuery(const QString& query)
+{
+    if (m_searchQuery == query) {
+        return;
+    }
+    m_searchQuery = query;
+    emit filterChanged();
+    reloadItems(true);
+}
+
+void LibraryModel::setSortOrder(const QString& order)
+{
+    const QString next = order.isEmpty() ? QStringLiteral("date_desc") : order;
+    if (m_sortOrder == next) {
+        return;
+    }
+    m_sortOrder = next;
+    emit filterChanged();
+    reloadItems(true);
+}
+
+void LibraryModel::reload()
+{
+    reloadItems(false);
+}
+
+void LibraryModel::applyItems(QList<MediaItem> next, bool forceReset)
+{
+    const auto reset = [&]() {
+        beginResetModel();
+        m_items = std::move(next);
+        endResetModel();
+    };
+    if (forceReset || m_items.isEmpty() || next.isEmpty()) {
+        if (!m_items.isEmpty() || !next.isEmpty()) {
+            reset();
+        }
+        return;
+    }
+
+    QSet<qint64> oldIds;
+    QSet<qint64> nextIds;
+    for (const MediaItem& item : std::as_const(m_items)) {
+        oldIds.insert(item.id);
+    }
+    for (const MediaItem& item : std::as_const(next)) {
+        nextIds.insert(item.id);
+    }
+    QList<qint64> keptOld;
+    QList<qint64> keptNext;
+    for (const MediaItem& item : std::as_const(m_items)) {
+        if (nextIds.contains(item.id)) {
+            keptOld.append(item.id);
+        }
+    }
+    for (const MediaItem& item : std::as_const(next)) {
+        if (oldIds.contains(item.id)) {
+            keptNext.append(item.id);
+        }
+    }
+    const qsizetype changes = (m_items.size() - keptOld.size()) + (next.size() - keptNext.size());
+    if (keptOld != keptNext || keptOld.isEmpty() || changes > kMaxIncrementalChanges) {
+        reset();
+        return;
+    }
+
+    for (int row = m_items.size() - 1; row >= 0; --row) {
+        if (!nextIds.contains(m_items.at(row).id)) {
+            beginRemoveRows({}, row, row);
+            m_items.removeAt(row);
+            endRemoveRows();
+        }
+    }
+    for (int row = 0; row < next.size(); ++row) {
+        if (row >= m_items.size() || m_items.at(row).id != next.at(row).id) {
+            beginInsertRows({}, row, row);
+            m_items.insert(row, next.at(row));
+            endInsertRows();
+        } else if (!sameContent(m_items.at(row), next.at(row))) {
+            m_items[row] = next.at(row);
+            emit dataChanged(index(row), index(row));
+        }
+    }
+}
+
+void LibraryModel::reloadItems(bool forceReset)
+{
+    if (!m_db || !m_db->isOpen()) {
+        return;
+    }
+
+    MediaQuery query;
+    query.typeFilter = m_typeFilter;
+    query.gameFilter = m_gameFilter;
+    query.searchText = m_searchQuery;
+    query.sortOrder = m_sortOrder;
+
+    QList<MediaItem> nextItems = m_db->queryMedia(query);
+    QSet<qint64> visibleIds;
+    visibleIds.reserve(nextItems.size());
+    for (MediaItem& item : nextItems) {
+        visibleIds.insert(item.id);
+        if (!item.thumbnailPath.isEmpty() && !QFileInfo::exists(item.thumbnailPath)) {
+            item.thumbnailPath.clear();
+        }
+    }
+
+    const int prevSel = m_selectedIds.size();
+    m_selectedIds.intersect(visibleIds);
+
+    applyItems(std::move(nextItems), forceReset);
+
+    const QStringList games = m_db->distinctGames();
+    const Database::LibraryStats stats = m_db->libraryStats();
+    QVariantList recent;
+    const QList<MediaItem> latest = m_db->recentMedia(4);
+    for (const MediaItem& it : latest) {
+        QVariantMap row;
+        row.insert(QStringLiteral("mediaId"), it.id);
+        row.insert(QStringLiteral("filePath"), it.filePath);
+        row.insert(QStringLiteral("fileName"), it.fileName);
+        row.insert(QStringLiteral("mediaType"), it.mediaType);
+        row.insert(QStringLiteral("gameName"), it.gameName.isEmpty() ? QStringLiteral("Desktop") : it.gameName);
+        row.insert(QStringLiteral("thumbnailUrl"),
+                   (!it.thumbnailPath.isEmpty() && QFileInfo::exists(it.thumbnailPath))
+                       ? QUrl::fromLocalFile(it.thumbnailPath).toString()
+                       : QString());
+        row.insert(QStringLiteral("formattedDate"), formatTimestamp(it.createdAtMs));
+        row.insert(QStringLiteral("formattedDuration"), formatDuration(it.durationMs));
+        row.insert(QStringLiteral("formattedSize"), formatBytes(it.fileSizeBytes));
+        row.insert(QStringLiteral("resolutionText"),
+                   (it.width > 0 && it.height > 0) ? QStringLiteral("%1x%2").arg(it.width).arg(it.height) : QString());
+        row.insert(QStringLiteral("favorite"), it.favorite);
+        recent.append(row);
+    }
+
+    const bool statsDiffer = m_availableGames != games || m_totalCount != stats.count ||
+        m_totalSizeBytes != stats.totalSizeBytes || m_recentItems != recent;
+    m_availableGames = games;
+    m_totalCount = stats.count;
+    m_totalSizeBytes = stats.totalSizeBytes;
+    m_recentItems = std::move(recent);
+
+    emit countChanged();
+    if (statsDiffer) {
+        emit statsChanged();
+    }
+    if (m_selectedIds.size() != prevSel) {
+        emit selectionChanged();
+    }
+
+    if (m_thumbnailer) {
+        if (!m_orphansChecked) {
+            m_orphansChecked = true;
+            m_thumbnailer->removeOrphans(m_db->allMediaIds());
+        }
+        for (const MediaItem& item : std::as_const(m_items)) {
+            if (item.thumbnailPath.isEmpty()) {
+                m_thumbnailer->requestThumbnail(item.id, item.filePath, item.mediaType);
+            }
+            if (item.durationMs <= 0 || item.width <= 0) {
+                m_thumbnailer->requestVideoInfo(item.id, item.filePath);
+            }
+        }
+    }
+}
+
+void LibraryModel::onVideoInfoReady(qint64 mediaId, qint64 durationMs, int width, int height)
+{
+    if (m_db && m_db->isOpen()) {
+        m_db->updateVideoInfo(mediaId, durationMs, width, height);
+    }
+    for (int i = 0; i < m_items.size(); ++i) {
+        if (m_items.at(i).id == mediaId) {
+            MediaItem& item = m_items[i];
+            item.durationMs = durationMs > 0 ? durationMs : item.durationMs;
+            item.width = width > 0 ? width : item.width;
+            item.height = height > 0 ? height : item.height;
+            const QModelIndex idx = index(i);
+            emit dataChanged(idx, idx,
+                {DurationMsRole, FormattedDurationRole, WidthRole, HeightRole, ResolutionTextRole});
+            break;
+        }
+    }
+    for (QVariant& entry : m_recentItems) {
+        QVariantMap row = entry.toMap();
+        if (row.value(QStringLiteral("mediaId")).toLongLong() == mediaId && durationMs > 0) {
+            row.insert(QStringLiteral("formattedDuration"), formatDuration(durationMs));
+            entry = row;
+            emit statsChanged();
+            break;
+        }
+    }
+}
+
+void LibraryModel::onThumbnailReady(qint64 mediaId, const QString& thumbnailPath)
+{
+    if (m_db && m_db->isOpen()) {
+        m_db->updateThumbnailPath(mediaId, thumbnailPath);
+    }
+
+    for (int i = 0; i < m_items.size(); ++i) {
+        if (m_items.at(i).id == mediaId) {
+            m_items[i].thumbnailPath = thumbnailPath;
+            const QModelIndex idx = index(i);
+            emit dataChanged(idx, idx, {ThumbnailUrlRole});
+            break;
+        }
+    }
+
+    for (int i = 0; i < m_recentItems.size(); ++i) {
+        QVariantMap row = m_recentItems.at(i).toMap();
+        if (row.value(QStringLiteral("mediaId")).toLongLong() == mediaId) {
+            row.insert(QStringLiteral("thumbnailUrl"),
+                       (!thumbnailPath.isEmpty() && QFileInfo::exists(thumbnailPath))
+                           ? QUrl::fromLocalFile(thumbnailPath).toString()
+                           : QString());
+            m_recentItems[i] = row;
+            emit statsChanged();
+            break;
+        }
+    }
+}
+
+void LibraryModel::toggleFavorite(qint64 mediaId)
+{
+    if (!m_db || !m_db->isOpen()) {
+        return;
+    }
+    const std::optional<MediaItem> item = m_db->getById(mediaId);
+    if (item && m_db->setFavorite(mediaId, !item->favorite)) {
+        reload();
+    }
+}
+
+void LibraryModel::toggleSelection(qint64 mediaId)
+{
+    if (m_selectedIds.contains(mediaId)) {
+        m_selectedIds.remove(mediaId);
+    } else {
+        m_selectedIds.insert(mediaId);
+    }
+    emit selectionChanged();
+
+    for (int i = 0; i < m_items.size(); ++i) {
+        if (m_items.at(i).id == mediaId) {
+            const QModelIndex idx = index(i);
+            emit dataChanged(idx, idx, {SelectedRole});
+            break;
+        }
+    }
+}
+
+void LibraryModel::selectAll()
+{
+    if (m_items.isEmpty()) {
+        return;
+    }
+    for (const MediaItem& item : m_items) {
+        m_selectedIds.insert(item.id);
+    }
+    emit selectionChanged();
+    emit dataChanged(index(0), index(m_items.size() - 1), {SelectedRole});
+}
+
+void LibraryModel::clearSelection()
+{
+    if (m_selectedIds.isEmpty()) {
+        return;
+    }
+    m_selectedIds.clear();
+    emit selectionChanged();
+    if (!m_items.isEmpty()) {
+        emit dataChanged(index(0), index(m_items.size() - 1), {SelectedRole});
+    }
+}
+
+bool LibraryModel::isSelected(qint64 mediaId) const
+{
+    return m_selectedIds.contains(mediaId);
+}
+
+bool LibraryModel::removeItemFiles(const MediaItem& item, bool removeMediaFile) const
+{
+    if (removeMediaFile && QFileInfo::exists(item.filePath) && !QFile::remove(item.filePath)) {
+        qWarning("LibraryModel: could not delete %s", qUtf8Printable(item.filePath));
+        return false;
+    }
+    if (m_thumbnailer) {
+        m_thumbnailer->discard(item.id);
+    }
+    if (!item.thumbnailPath.isEmpty()) {
+        QFile::remove(item.thumbnailPath);
+    }
+    return true;
+}
+
+bool LibraryModel::deleteItem(qint64 mediaId, bool removeFileFromDisk)
+{
+    if (!m_db || !m_db->isOpen()) {
+        return false;
+    }
+
+    const std::optional<MediaItem> existing = m_db->getById(mediaId);
+    if (!existing) {
+        return false;
+    }
+
+#ifdef _WIN32
+    if (m_thumbnailer) {
+        m_thumbnailer->waitForDone();
+    }
+#endif
+    if (!removeItemFiles(*existing, removeFileFromDisk)) {
+        return false;
+    }
+
+    const bool removed = m_db->deleteMedia(mediaId);
+    if (removed) {
+        m_selectedIds.remove(mediaId);
+        emit selectionChanged();
+        reload();
+    }
+    return removed;
+}
+
+int LibraryModel::deleteSelected(bool removeFilesFromDisk)
+{
+    if (!m_db || !m_db->isOpen() || m_selectedIds.isEmpty()) {
+        return 0;
+    }
+
+#ifdef _WIN32
+    if (m_thumbnailer) {
+        m_thumbnailer->waitForDone();
+    }
+#endif
+    QList<qint64> removable;
+    for (const qint64 id : std::as_const(m_selectedIds)) {
+        const std::optional<MediaItem> item = m_db->getById(id);
+        if (item && removeItemFiles(*item, removeFilesFromDisk)) {
+            removable.append(id);
+        }
+    }
+
+    const int deleted = removable.isEmpty() ? 0 : m_db->deleteMediaBatch(removable);
+    clearSelection();
+    reload();
+    return deleted;
+}
+
+void LibraryModel::openWithDesktop(const QString& localPath)
+{
+    const QUrl url = QUrl::fromLocalFile(localPath);
+#ifdef __linux__
+    if (qEnvironmentVariableIsSet("APPDIR")) {
+        const QString opener = QStandardPaths::findExecutable(QStringLiteral("xdg-open"));
+        if (!opener.isEmpty()) {
+            QProcess proc;
+            proc.setProgram(opener);
+            proc.setArguments({url.toString(QUrl::FullyEncoded)});
+            proc.setProcessEnvironment(Thumbnailer::childEnvironment(opener));
+            if (proc.startDetached()) {
+                return;
+            }
+        }
+    }
+#endif
+    QDesktopServices::openUrl(url);
+}
+
+void LibraryModel::openFile(const QString& filePath) const
+{
+    if (filePath.isEmpty() || !QFileInfo::exists(filePath)) {
+        return;
+    }
+    openWithDesktop(filePath);
+}
+
+void LibraryModel::revealInFolder(const QString& filePath) const
+{
+    if (filePath.isEmpty()) {
+        return;
+    }
+#ifdef _WIN32
+    const QString nativePath = QFileInfo(filePath).absoluteFilePath().replace(QLatin1Char('/'), QLatin1Char('\\'));
+    QProcess::startDetached(QStringLiteral("explorer.exe"), {QStringLiteral("/select,") + nativePath});
+#elif defined(__linux__)
+    const QFileInfo info(filePath);
+    const QString absPath = info.absoluteFilePath();
+#ifdef CLIPSTUDIO_HAS_QT_DBUS
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected()) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.FileManager1"),
+            QStringLiteral("/org/freedesktop/FileManager1"),
+            QStringLiteral("org.freedesktop.FileManager1"),
+            QStringLiteral("ShowItems"));
+        msg << QStringList{QUrl::fromLocalFile(absPath).toString(QUrl::FullyEncoded)} << QString();
+        auto* watcher = new QDBusPendingCallWatcher(bus.asyncCall(msg, 5000));
+        const QString folder = info.absolutePath();
+        QObject::connect(watcher, &QDBusPendingCallWatcher::finished, watcher, [watcher, folder]() {
+            if (watcher->isError()) {
+                openWithDesktop(folder);
+            }
+            watcher->deleteLater();
+        });
+        return;
+    }
+#endif
+    openWithDesktop(info.absolutePath());
+#else
+    const QFileInfo info(filePath);
+    openWithDesktop(info.absolutePath());
+#endif
+}
+
+void LibraryModel::copyFileToClipboard(const QString& filePath, const QString& mediaType) const
+{
+    QClipboard* clipboard = QGuiApplication::clipboard();
+    if (!clipboard || filePath.isEmpty() || !QFileInfo::exists(filePath)) {
+        return;
+    }
+
+    if (mediaType == QStringLiteral("screenshot")) {
+        const QImage img(filePath);
+        if (!img.isNull()) {
+            clipboard->setImage(img);
+            return;
+        }
+    }
+
+    auto* mime = new QMimeData();
+    mime->setUrls({QUrl::fromLocalFile(filePath)});
+    clipboard->setMimeData(mime);
+}
+
+QString LibraryModel::formatBytes(qint64 bytes)
+{
+    if (bytes <= 0) {
+        return QStringLiteral("0 B");
+    }
+    constexpr double kKb = 1024.0;
+    constexpr double kMb = kKb * 1024.0;
+    constexpr double kGb = kMb * 1024.0;
+    const double val = static_cast<double>(bytes);
+    if (val >= kGb) {
+        return QStringLiteral("%1 GB").arg(val / kGb, 0, 'f', 2);
+    }
+    if (val >= kMb) {
+        return QStringLiteral("%1 MB").arg(val / kMb, 0, 'f', 1);
+    }
+    if (val >= kKb) {
+        return QStringLiteral("%1 KB").arg(val / kKb, 0, 'f', 0);
+    }
+    return QStringLiteral("%1 B").arg(bytes);
+}
+
+QString LibraryModel::formatDuration(qint64 durationMs)
+{
+    if (durationMs <= 0) {
+        return {};
+    }
+    const qint64 totalSec = durationMs / 1000;
+    const qint64 hours = totalSec / 3600;
+    const qint64 mins = (totalSec % 3600) / 60;
+    const qint64 secs = totalSec % 60;
+    if (hours > 0) {
+        return QStringLiteral("%1:%2:%3")
+            .arg(hours)
+            .arg(mins, 2, 10, QLatin1Char('0'))
+            .arg(secs, 2, 10, QLatin1Char('0'));
+    }
+    return QStringLiteral("%1:%2").arg(mins, 2, 10, QLatin1Char('0')).arg(secs, 2, 10, QLatin1Char('0'));
+}
+
+QString LibraryModel::formatTimestamp(qint64 epochMs)
+{
+    if (epochMs <= 0) {
+        return {};
+    }
+    return QDateTime::fromMSecsSinceEpoch(epochMs).toString(QStringLiteral("dd.MM.yyyy HH:mm"));
+}
+
+}

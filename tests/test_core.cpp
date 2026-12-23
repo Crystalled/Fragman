@@ -1,0 +1,385 @@
+#include "core/AppCore.h"
+#include "core/ConfigManager.h"
+#if defined(__linux__)
+#include "core/LinuxDesktopIntegration.h"
+#endif
+
+#include <QApplication>
+#include <QColor>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QPointer>
+#include <QQmlApplicationEngine>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QScopeGuard>
+#include <QTemporaryDir>
+#include <QUuid>
+#include <QtTest>
+
+using namespace clipstudio;
+
+class TestCore : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase();
+    void testConfigManagerDefaultsAndPersistence();
+    void testConfigSaveCoalescing();
+#if defined(__linux__)
+    void testDesktopEntry();
+#endif
+    void testRotatingLoggerAndSqlite();
+    void testSingleInstanceLockAndWakeup();
+    void testQmlEngineFullTeardownAndRecreation();
+    void testLanguageSwitch();
+};
+
+void TestCore::initTestCase()
+{
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
+    qApp->setQuitOnLastWindowClosed(false);
+}
+
+void TestCore::testConfigManagerDefaultsAndPersistence()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    const QString cfgPath = tempDir.filePath(QStringLiteral("nested/config.json"));
+    {
+        ConfigManager cfg(cfgPath);
+        QVERIFY(cfg.load());
+        QVERIFY(QFile::exists(cfgPath));
+
+        QCOMPARE(cfg.language(), QStringLiteral("en_US"));
+        QCOMPARE(cfg.cornerRadiusPreset(), QStringLiteral("balanced"));
+        QCOMPARE(cfg.densityPreset(), QStringLiteral("comfortable"));
+        QCOMPARE(cfg.osdProgressStyle(), QStringLiteral("ring"));
+        QCOMPARE(cfg.osdOnScreenshot(), true);
+        QCOMPARE(cfg.osdGlassEffect(), false);
+        QCOMPARE(cfg.windowWidth(), 1180);
+        QCOMPARE(cfg.windowHeight(), 740);
+        QCOMPARE(cfg.value(QStringLiteral("capture"), QStringLiteral("replayEnabled")).toBool(), false);
+        QCOMPARE(cfg.value(QStringLiteral("capture"), QStringLiteral("lowVramOptimization")).toBool(), true);
+        QCOMPARE(cfg.libraryTypeFilter(), QStringLiteral("all"));
+        QCOMPARE(cfg.exportUseGpuFast(), false);
+        QCOMPARE(cfg.rootObject().value(QStringLiteral("audio")).toArray().size(), 4);
+
+        QVERIFY(cfg.setValue(QStringLiteral("general"), QStringLiteral("language"), QStringLiteral("tr_TR")));
+        QVERIFY(cfg.setValue(QStringLiteral("appearance"), QStringLiteral("osdProgressStyle"), QStringLiteral("bar")));
+        QVERIFY(cfg.setValue(QStringLiteral("appearance"), QStringLiteral("osdGlassEffect"), true));
+        QVERIFY(cfg.setValue(QStringLiteral("general"), QStringLiteral("libraryTypeFilter"), QStringLiteral("video")));
+        QVERIFY(cfg.setValue(QStringLiteral("general"), QStringLiteral("exportUseGpuFast"), true));
+        QVERIFY(cfg.setValue(QStringLiteral("capture"), QStringLiteral("replayDurationSec"), 45));
+        QVERIFY(cfg.setWindowSize(1280, 800));
+    }
+
+    {
+        ConfigManager reloaded(cfgPath);
+        QVERIFY(reloaded.load());
+        QCOMPARE(reloaded.language(), QStringLiteral("tr_TR"));
+        QCOMPARE(reloaded.osdProgressStyle(), QStringLiteral("bar"));
+        QCOMPARE(reloaded.osdGlassEffect(), true);
+        QCOMPARE(reloaded.libraryTypeFilter(), QStringLiteral("video"));
+        QCOMPARE(reloaded.exportUseGpuFast(), true);
+        QCOMPARE(reloaded.value(QStringLiteral("capture"), QStringLiteral("replayDurationSec")).toInt(), 45);
+        QCOMPARE(reloaded.windowWidth(), 1280);
+        QCOMPARE(reloaded.windowHeight(), 800);
+
+        QVERIFY(reloaded.setValue(QStringLiteral("general"), QStringLiteral("language"), QStringLiteral("en_US")));
+        QVERIFY(reloaded.setValue(QStringLiteral("appearance"), QStringLiteral("osdProgressStyle"), QStringLiteral("bogus")));
+    }
+
+    {
+        ConfigManager reloaded2(cfgPath);
+        QVERIFY(reloaded2.load());
+        QCOMPARE(reloaded2.language(), QStringLiteral("en_US"));
+        QCOMPARE(reloaded2.osdProgressStyle(), QStringLiteral("ring"));
+    }
+
+    {
+        QFile broken(cfgPath);
+        QVERIFY(broken.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        broken.write("{not valid json");
+        broken.close();
+
+        ConfigManager recovered(cfgPath);
+        QVERIFY(recovered.load());
+        QCOMPARE(recovered.language(), QStringLiteral("en_US"));
+        QCOMPARE(recovered.osdProgressStyle(), QStringLiteral("ring"));
+        QCOMPARE(recovered.osdGlassEffect(), false);
+        QCOMPARE(recovered.windowWidth(), 1180);
+
+        QFile backup(cfgPath + QStringLiteral(".corrupt"));
+        QVERIFY(backup.open(QIODevice::ReadOnly));
+        QCOMPARE(backup.readAll(), QByteArray("{not valid json"));
+    }
+}
+
+void TestCore::testConfigSaveCoalescing()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString cfgPath = tempDir.filePath(QStringLiteral("config.json"));
+    const auto durationOnDisk = [&cfgPath]() {
+        QFile file(cfgPath);
+        return file.open(QIODevice::ReadOnly)
+            ? QJsonDocument::fromJson(file.readAll())[QStringLiteral("capture")][QStringLiteral("replayDurationSec")].toInt()
+            : -1;
+    };
+    const auto setDuration = [](ConfigManager& cfg, int seconds) {
+        return cfg.setValue(QStringLiteral("capture"), QStringLiteral("replayDurationSec"), seconds);
+    };
+
+    {
+        ConfigManager cfg(cfgPath);
+        QVERIFY(cfg.load());
+        QVERIFY(setDuration(cfg, 40));
+        QCOMPARE(durationOnDisk(), 40);
+        for (int seconds = 41; seconds <= 60; ++seconds) {
+            QVERIFY(setDuration(cfg, seconds));
+        }
+        QTRY_COMPARE(durationOnDisk(), 60);
+        QVERIFY(setDuration(cfg, 70));
+        QVERIFY(setDuration(cfg, 71));
+    }
+    QCOMPARE(durationOnDisk(), 71);
+}
+
+#if defined(__linux__)
+void TestCore::testDesktopEntry()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QList<QByteArray> names{"XDG_DATA_HOME", "XDG_DATA_DIRS", "APPIMAGE", "APPDIR"};
+    QList<QByteArray> saved;
+    for (const QByteArray& name : names) {
+        saved << (qEnvironmentVariableIsSet(name) ? qgetenv(name) : QByteArray());
+    }
+    const auto restoreEnv = qScopeGuard([&]() {
+        for (qsizetype i = 0; i < names.size(); ++i) {
+            saved[i].isNull() ? qunsetenv(names[i]) : qputenv(names[i], saved[i]);
+        }
+    });
+    const auto writeFile = [](const QString& path, const QByteArray& content) {
+        QFile file(path);
+        return QDir().mkpath(QFileInfo(path).absolutePath()) && file.open(QIODevice::WriteOnly) &&
+               file.write(content) == content.size();
+    };
+    const auto readFile = [](const QString& path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    };
+
+    qputenv("XDG_DATA_HOME", QFile::encodeName(tempDir.filePath(QStringLiteral("home"))));
+    qputenv("XDG_DATA_DIRS", QFile::encodeName(tempDir.filePath(QStringLiteral("sys"))));
+    qunsetenv("APPIMAGE");
+    qunsetenv("APPDIR");
+    const QString entry = tempDir.filePath(QStringLiteral("home/applications/clipstudio.desktop"));
+
+    QCOMPARE(launchCommandPath(), QCoreApplication::applicationFilePath());
+    QVERIFY(ensureDesktopEntry());
+    QVERIFY(readFile(entry).contains("Exec=\"" + QCoreApplication::applicationFilePath().toUtf8() + "\"\n"));
+    QVERIFY(QFile::exists(tempDir.filePath(QStringLiteral("home/icons/hicolor/256x256/apps/clipstudio.png"))));
+
+    const QString appImage = tempDir.filePath(QStringLiteral("My $App 100%.AppImage"));
+    QVERIFY(writeFile(appImage, "x"));
+    qputenv("APPIMAGE", QFile::encodeName(appImage));
+    QCOMPARE(launchCommandPath(), appImage);
+    QVERIFY(ensureDesktopEntry());
+    QVERIFY(readFile(entry).contains("/My \\\\$App 100%%.AppImage\"\n"));
+
+    const QString systemEntry = tempDir.filePath(QStringLiteral("sys/applications/clipstudio.desktop"));
+    QVERIFY(writeFile(systemEntry, "[Desktop Entry]\n"));
+    QVERIFY(ensureDesktopEntry());
+    QVERIFY(!QFile::exists(entry));
+    QVERIFY(QFile::remove(systemEntry));
+
+    const QByteArray foreign("[Desktop Entry]\nName=Mine\n");
+    QVERIFY(writeFile(entry, foreign));
+    QVERIFY(ensureDesktopEntry());
+    QCOMPARE(readFile(entry), foreign);
+}
+#endif
+
+void TestCore::testRotatingLoggerAndSqlite()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    AppCore::Options opts;
+    opts.instanceKey = QStringLiteral("ClipStudio_Test_Log_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.enableTray = false;
+    opts.enableNativeHotkeys = false;
+    opts.enableNativeSystemIntegration = false;
+    opts.scanLibraryOnStartup = false;
+
+    AppCore core(opts);
+    QVERIFY(core.initialize());
+    QVERIFY(!core.sqliteVersion().isEmpty());
+    QVERIFY(QFile::exists(opts.logFilePath));
+
+    QFile logFile(opts.logFilePath);
+    QVERIFY(logFile.open(QIODevice::ReadOnly));
+    const QByteArray contents = logFile.readAll();
+    QVERIFY(contents.contains("AppCore initialized"));
+    QVERIFY(contents.contains(core.sqliteVersion().toUtf8()));
+}
+
+void TestCore::testSingleInstanceLockAndWakeup()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    const QString key = QStringLiteral("ClipStudio_Test_Lock_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+
+    AppCore::Options firstOpts;
+    firstOpts.instanceKey = key;
+    firstOpts.configFilePath = tempDir.filePath(QStringLiteral("first/config.json"));
+    firstOpts.logFilePath = tempDir.filePath(QStringLiteral("first/clipstudio.log"));
+    firstOpts.enableTray = false;
+    firstOpts.enableNativeHotkeys = false;
+    firstOpts.enableNativeSystemIntegration = false;
+    firstOpts.scanLibraryOnStartup = false;
+
+    AppCore first(firstOpts);
+    QVERIFY(first.acquireSingleInstanceLock());
+    QVERIFY(first.initialize());
+    QVERIFY(!first.isWindowOpen());
+
+    AppCore::Options secondOpts;
+    secondOpts.instanceKey = key;
+    secondOpts.configFilePath = tempDir.filePath(QStringLiteral("second/config.json"));
+    secondOpts.logFilePath = tempDir.filePath(QStringLiteral("second/clipstudio.log"));
+    secondOpts.enableTray = false;
+    secondOpts.enableNativeHotkeys = false;
+    secondOpts.enableNativeSystemIntegration = false;
+    secondOpts.scanLibraryOnStartup = false;
+
+    AppCore second(secondOpts);
+    QVERIFY(!second.acquireSingleInstanceLock());
+
+    QTRY_VERIFY_WITH_TIMEOUT(first.isWindowOpen(), 3000);
+    QCOMPARE(first.engineGeneration(), 1);
+
+    first.requestUiTeardown();
+    QTRY_VERIFY_WITH_TIMEOUT(!first.isWindowOpen(), 3000);
+    QCOMPARE(first.teardownCount(), 1);
+
+    QVERIFY(AppCore::notifyExistingInstance(key));
+    QTRY_VERIFY_WITH_TIMEOUT(first.isWindowOpen(), 3000);
+    QCOMPARE(first.engineGeneration(), 2);
+}
+
+void TestCore::testQmlEngineFullTeardownAndRecreation()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    AppCore::Options opts;
+    opts.instanceKey = QStringLiteral("ClipStudio_Test_Ui_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.enableTray = false;
+    opts.enableNativeHotkeys = false;
+    opts.enableNativeSystemIntegration = false;
+    opts.scanLibraryOnStartup = false;
+
+    AppCore core(opts);
+    QVERIFY(core.initialize());
+    QCOMPARE(core.qmlEngine(), nullptr);
+    QCOMPARE(core.mainWindow(), nullptr);
+    QCOMPARE(core.isWindowOpen(), false);
+    QCOMPARE(core.engineGeneration(), 0);
+    QCOMPARE(core.teardownCount(), 0);
+
+    core.openWindow();
+    QVERIFY(core.qmlEngine() != nullptr);
+    QVERIFY(core.mainWindow() != nullptr);
+    QVERIFY(core.isWindowOpen());
+    QCOMPARE(core.engineGeneration(), 1);
+    QCOMPARE(core.mainWindow()->color(), QColor(QStringLiteral("#000000")));
+    QVERIFY(core.mainWindow()->flags().testFlag(Qt::FramelessWindowHint));
+    QVERIFY(core.mainWindow()->findChild<QObject*>(QStringLiteral("customTitleBar")) != nullptr);
+    QVERIFY(core.mainWindow()->findChild<QObject*>(QStringLiteral("windowMinimizeButton")) != nullptr);
+    QVERIFY(core.mainWindow()->findChild<QObject*>(QStringLiteral("windowMaximizeButton")) != nullptr);
+    QVERIFY(core.mainWindow()->findChild<QObject*>(QStringLiteral("windowCloseButton")) != nullptr);
+
+    QPointer<QQmlApplicationEngine> enginePtr1(core.qmlEngine());
+    QPointer<QQuickWindow> windowPtr1(core.mainWindow());
+    QVERIFY(!enginePtr1.isNull());
+    QVERIFY(!windowPtr1.isNull());
+
+    core.requestUiTeardown();
+    QTRY_VERIFY_WITH_TIMEOUT(enginePtr1.isNull() && windowPtr1.isNull(), 3000);
+    QCOMPARE(core.qmlEngine(), nullptr);
+    QCOMPARE(core.mainWindow(), nullptr);
+    QCOMPARE(core.isWindowOpen(), false);
+    QCOMPARE(core.teardownCount(), 1);
+
+    core.openWindow();
+    QVERIFY(core.qmlEngine() != nullptr);
+    QVERIFY(core.mainWindow() != nullptr);
+    QVERIFY(core.isWindowOpen());
+    QCOMPARE(core.engineGeneration(), 2);
+
+    QPointer<QQmlApplicationEngine> enginePtr2(core.qmlEngine());
+    QPointer<QQuickWindow> windowPtr2(core.mainWindow());
+
+    core.requestUiTeardown();
+    QTRY_VERIFY_WITH_TIMEOUT(enginePtr2.isNull() && windowPtr2.isNull(), 3000);
+    QCOMPARE(core.isWindowOpen(), false);
+    QCOMPARE(core.teardownCount(), 2);
+}
+
+void TestCore::testLanguageSwitch()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    AppCore::Options opts;
+    opts.instanceKey = QStringLiteral("ClipStudio_Test_I18n_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.enableTray = false;
+    opts.enableNativeHotkeys = false;
+    opts.enableNativeSystemIntegration = false;
+    opts.scanLibraryOnStartup = false;
+
+    AppCore core(opts);
+    QVERIFY(core.initialize());
+    QCOMPARE(core.currentLanguage(), QStringLiteral("en_US"));
+    QCOMPARE(core.configManager()->language(), QStringLiteral("en_US"));
+    QCOMPARE(core.statusText(), QStringLiteral("Ready"));
+
+    core.setLanguage(QStringLiteral("tr_TR"));
+    QCOMPARE(core.currentLanguage(), QStringLiteral("tr_TR"));
+    QCOMPARE(core.configManager()->language(), QStringLiteral("tr_TR"));
+    QCOMPARE(core.statusText(), QStringLiteral("Haz\u0131r"));
+
+    core.openWindow();
+    QVERIFY(core.isWindowOpen());
+
+    core.setLanguage(QStringLiteral("en_US"));
+    QCOMPARE(core.currentLanguage(), QStringLiteral("en_US"));
+    QCOMPARE(core.configManager()->language(), QStringLiteral("en_US"));
+    QCOMPARE(core.statusText(), QStringLiteral("Ready"));
+
+    core.setLanguage(QStringLiteral("tr_TR"));
+    QCOMPARE(core.currentLanguage(), QStringLiteral("tr_TR"));
+    QCOMPARE(core.statusText(), QStringLiteral("Haz\u0131r"));
+
+    core.setLanguage(QStringLiteral("en_US"));
+    QCOMPARE(core.currentLanguage(), QStringLiteral("en_US"));
+    QCOMPARE(core.statusText(), QStringLiteral("Ready"));
+}
+
+QTEST_MAIN(TestCore)
+#include "test_core.moc"

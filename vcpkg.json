@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "clip-studio",
+  "version-string": "0.1.1",
+  "description": "Offline desktop clip, screenshot, and media studio",
+  "dependencies": [
+    "qtbase",
+    "qtdeclarative",
+    "qtimageformats",
+    "spdlog",
+    "sqlite3"
+  ]
+}

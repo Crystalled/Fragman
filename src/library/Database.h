@@ -1,0 +1,105 @@
+#pragma once
+
+#include <QList>
+#include <QMutex>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+
+#include <optional>
+
+struct sqlite3;
+struct sqlite3_stmt;
+
+namespace clipstudio {
+
+struct MediaItem {
+    qint64 id = 0;
+    QString filePath;
+    QString fileName;
+    QString mediaType;
+    QString gameName;
+    QString windowTitle;
+    QString thumbnailPath;
+    qint64 createdAtMs = 0;
+    qint64 durationMs = 0;
+    qint64 fileSizeBytes = 0;
+    int width = 0;
+    int height = 0;
+    bool favorite = false;
+    QString tags;
+};
+
+struct BookmarkItem {
+    qint64 id = 0;
+    qint64 mediaId = 0;
+    qint64 timestampMs = 0;
+    QString label;
+    qint64 createdAtMs = 0;
+};
+
+struct MediaQuery {
+    QString typeFilter = QStringLiteral("all");
+    QString gameFilter;
+    QString searchText;
+    QString sortOrder = QStringLiteral("date_desc");
+};
+
+class Database {
+public:
+    struct LibraryStats {
+        int count = 0;
+        qint64 totalSizeBytes = 0;
+    };
+
+    Database() = default;
+    ~Database();
+
+    Database(const Database&) = delete;
+    Database& operator=(const Database&) = delete;
+
+    bool open(const QString& dbPath);
+    void close();
+    bool isOpen() const;
+    QString databasePath() const;
+    void shrinkMemory(bool checkpointWal = true);
+
+    qint64 upsertMedia(const MediaItem& item);
+    bool updateThumbnailPath(qint64 mediaId, const QString& thumbnailPath);
+    bool updateVideoInfo(qint64 mediaId, qint64 durationMs, int width, int height);
+    bool setFavorite(qint64 mediaId, bool favorite);
+    bool deleteMedia(qint64 mediaId);
+    int deleteMediaBatch(const QList<qint64>& mediaIds);
+
+    std::optional<MediaItem> getById(qint64 mediaId) const;
+    std::optional<MediaItem> getByPath(const QString& filePath) const;
+    QList<MediaItem> queryMedia(const MediaQuery& query = {}) const;
+    QList<MediaItem> recentMedia(int limit = 4) const;
+    QList<MediaItem> oldestNonFavoriteMedia() const;
+
+    QStringList distinctGames() const;
+    LibraryStats libraryStats() const;
+    int totalCount() const;
+    qint64 totalSizeBytes() const;
+
+    int scanDirectory(const QString& outputDir, bool subfolderByGame);
+    int pruneMissingFiles();
+    QSet<qint64> allMediaIds() const;
+
+    qint64 addBookmark(qint64 mediaId, qint64 timestampMs, const QString& label = {});
+    bool deleteBookmark(qint64 bookmarkId);
+    QList<BookmarkItem> bookmarksForMedia(qint64 mediaId) const;
+
+private:
+    bool executeSql(const char* sql) const;
+    bool initSchema();
+    void rememberMounts(const QStringList& mountRoots);
+    static MediaItem readRow(sqlite3_stmt* stmt);
+
+    mutable QMutex m_mutex;
+    sqlite3* m_db = nullptr;
+    QString m_dbPath;
+    QStringList m_knownMounts;
+};
+
+}

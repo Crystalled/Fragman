@@ -1,0 +1,621 @@
+#include "capture/ICaptureBackend.h"
+#include "capture/ScreenshotService.h"
+#include "core/AppCore.h"
+#include "core/ConfigManager.h"
+#include "core/HotkeyManager.h"
+#include "library/Database.h"
+#include "library/LibraryModel.h"
+#include "library/Thumbnailer.h"
+
+#include <QApplication>
+#include <QClipboard>
+#include <QColor>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QImage>
+#include <QPainter>
+#include <QPointer>
+#include <QProcess>
+#include <QQmlApplicationEngine>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QUuid>
+#include <QtTest>
+
+#include <memory>
+
+using namespace clipstudio;
+
+namespace {
+
+class MockGameBackend final : public ICaptureBackend {
+public:
+    bool initialize(const CaptureConfig&) override { return true; }
+    void shutdown() override {}
+    bool armReplay(int, int) override { return true; }
+    void disarmReplay() override {}
+    bool saveReplay() override { return true; }
+    bool startRecording() override { return true; }
+    void stopRecording() override {}
+    std::vector<AudioSourceInfo> enumerateAudioSources() override { return {}; }
+    ActiveWindowInfo getActiveWindow() override
+    {
+        return ActiveWindowInfo{"VALORANT  ", "VALORANT-Win64-Shipping.exe", "", 1920, 1080, true, true};
+    }
+    EncoderCapabilities detectHardwareEncoders() override
+    {
+        EncoderCapabilities caps;
+        caps.nvencH264 = true;
+        caps.nvencHevc = true;
+        caps.x264 = true;
+        return caps;
+    }
+    bool isAvailable() const override { return true; }
+};
+
+QImage makeArtwork(int width, int height, const QColor& c1, const QColor& c2, const QString& label = {})
+{
+    QImage img(width, height, QImage::Format_ARGB32);
+    QPainter p(&img);
+    QLinearGradient grad(0, 0, width, height);
+    grad.setColorAt(0.0, c1);
+    grad.setColorAt(1.0, c2);
+    p.fillRect(0, 0, width, height, grad);
+
+    p.setPen(QColor(255, 255, 255, 40));
+    for (int x = 0; x < width; x += 48) {
+        p.drawLine(x, 0, x, height);
+    }
+    if (!label.isEmpty()) {
+        p.setPen(QColor(244, 244, 246));
+        QFont f(QStringLiteral("Inter"), std::max(12, height / 14), QFont::DemiBold);
+        p.setFont(f);
+        p.drawText(QRect(0, 0, width, height), Qt::AlignCenter, label);
+    }
+    return img;
+}
+
+}
+
+class TestLibrary : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase();
+    void testDatabaseCrudFilterSortAndBookmarks();
+    void testThumbnailerImageAndVideoWebp();
+    void testScreenshotServiceGeometrySaveAndClipboard();
+    void testLibraryModelFilterSearchMultiSelectDelete();
+    void testAppCoreEndToEndAndUiPreview();
+    void testRescanKeepsMetadataAndPruneSparesDetachedDrives();
+    void testLibraryReloadIsIncremental();
+    void testChildEnvironmentStripsAppImagePaths();
+};
+
+void TestLibrary::initTestCase()
+{
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
+    qApp->setQuitOnLastWindowClosed(false);
+}
+
+void TestLibrary::testDatabaseCrudFilterSortAndBookmarks()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    Database db;
+    QVERIFY(db.open(tempDir.filePath(QStringLiteral("catalog.db"))));
+    QVERIFY(db.isOpen());
+
+    MediaItem a;
+    a.filePath = tempDir.filePath(QStringLiteral("Valorant/clip_1.mp4"));
+    a.fileName = QStringLiteral("clip_1.mp4");
+    a.mediaType = QStringLiteral("clip");
+    a.gameName = QStringLiteral("Valorant");
+    a.createdAtMs = 1000;
+    a.durationMs = 45000;
+    a.fileSizeBytes = 25 * 1024 * 1024;
+    a.width = 1920;
+    a.height = 1080;
+
+    MediaItem b;
+    b.filePath = tempDir.filePath(QStringLiteral("CS2/rec_2.mp4"));
+    b.fileName = QStringLiteral("rec_2.mp4");
+    b.mediaType = QStringLiteral("recording");
+    b.gameName = QStringLiteral("CS2");
+    b.createdAtMs = 3000;
+    b.durationMs = 120000;
+    b.fileSizeBytes = 80 * 1024 * 1024;
+    b.width = 2560;
+    b.height = 1440;
+    b.favorite = true;
+
+    MediaItem c;
+    c.filePath = tempDir.filePath(QStringLiteral("EldenRing/shot_100%_boss.png"));
+    c.fileName = QStringLiteral("shot_100%_boss.png");
+    c.mediaType = QStringLiteral("screenshot");
+    c.gameName = QStringLiteral("Elden Ring");
+    c.createdAtMs = 2000;
+    c.fileSizeBytes = 2 * 1024 * 1024;
+    c.width = 3440;
+    c.height = 1440;
+
+    const qint64 idA = db.upsertMedia(a);
+    const qint64 idB = db.upsertMedia(b);
+    const qint64 idC = db.upsertMedia(c);
+    QVERIFY(idA > 0 && idB > 0 && idC > 0);
+    QCOMPARE(db.totalCount(), 3);
+    QCOMPARE(db.distinctGames(), (QStringList{QStringLiteral("CS2"), QStringLiteral("Elden Ring"), QStringLiteral("Valorant")}));
+
+    b.fileSizeBytes = 82 * 1024 * 1024;
+    QCOMPARE(db.upsertMedia(b), idB);
+    QVERIFY(db.getById(idB)->favorite);
+
+    MediaQuery videoQuery;
+    videoQuery.typeFilter = QStringLiteral("video");
+    videoQuery.sortOrder = QStringLiteral("date_desc");
+    const auto videos = db.queryMedia(videoQuery);
+    QCOMPARE(videos.size(), 2);
+    QCOMPARE(videos.at(0).id, idB);
+    QCOMPARE(videos.at(1).id, idA);
+
+    MediaQuery favQuery;
+    favQuery.typeFilter = QStringLiteral("favorites");
+    QCOMPARE(db.queryMedia(favQuery).size(), 1);
+
+    MediaQuery searchWildcard;
+    searchWildcard.searchText = QStringLiteral("100%");
+    const auto wildHits = db.queryMedia(searchWildcard);
+    QCOMPARE(wildHits.size(), 1);
+    QCOMPARE(wildHits.at(0).id, idC);
+
+    MediaQuery sizeAsc;
+    sizeAsc.sortOrder = QStringLiteral("size_asc");
+    QCOMPARE(db.queryMedia(sizeAsc).at(0).id, idC);
+
+    QVERIFY(db.setFavorite(idA, true));
+    QCOMPARE(db.queryMedia(favQuery).size(), 2);
+
+    QCOMPARE(db.deleteMediaBatch({idA, idC}), 2);
+    QCOMPARE(db.totalCount(), 1);
+
+    const qint64 idA2 = db.upsertMedia(a);
+    const qint64 idC2 = db.upsertMedia(c);
+    QVERIFY(idA2 > 0 && idC2 > 0);
+    const Database::LibraryStats stats = db.libraryStats();
+    QCOMPARE(stats.count, 3);
+    QCOMPARE(stats.totalSizeBytes, a.fileSizeBytes + b.fileSizeBytes + c.fileSizeBytes);
+    const QList<MediaItem> recent = db.recentMedia(2);
+    QCOMPARE(recent.size(), 2);
+    QCOMPARE(recent.at(0).id, idB);
+    QCOMPARE(recent.at(1).id, idC2);
+
+    const QString scanDir = tempDir.filePath(QStringLiteral("ScanDir"));
+    QVERIFY(QDir().mkpath(scanDir));
+    QVERIFY(makeArtwork(640, 360, QColor("#222"), QColor("#444")).save(QDir(scanDir).filePath(QStringLiteral("scan_shot.png")), "PNG"));
+    QFile scanClip(QDir(scanDir).filePath(QStringLiteral("scan_clip.mp4")));
+    QVERIFY(scanClip.open(QIODevice::WriteOnly));
+    scanClip.write("clipdata");
+    scanClip.close();
+    QCOMPARE(db.scanDirectory(scanDir, false), 2);
+    QCOMPARE(db.scanDirectory(scanDir, false), 0);
+}
+
+void TestLibrary::testThumbnailerImageAndVideoWebp()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    const QString srcPng = tempDir.filePath(QStringLiteral("source.png"));
+    QVERIFY(makeArtwork(1920, 1080, QColor("#18324a"), QColor("#0d151e"), QStringLiteral("Test")).save(srcPng, "PNG"));
+
+    const QString destWebp = tempDir.filePath(QStringLiteral("cache/1.webp"));
+    QVERIFY(Thumbnailer::generateImageThumbnail(srcPng, destWebp, 320, 180));
+    QVERIFY(QFileInfo::exists(destWebp));
+    QImage thumb(destWebp);
+    QCOMPARE(thumb.size(), QSize(320, 180));
+
+    Thumbnailer thumbnailer(tempDir.filePath(QStringLiteral("async_cache")));
+    QSignalSpy readySpy(&thumbnailer, &Thumbnailer::thumbnailReady);
+    thumbnailer.requestThumbnail(42, srcPng, QStringLiteral("screenshot"));
+    QTRY_COMPARE_WITH_TIMEOUT(readySpy.count(), 1, 5000);
+    QCOMPARE(readySpy.at(0).at(0).toLongLong(), 42LL);
+    QVERIFY(QFileInfo::exists(readySpy.at(0).at(1).toString()));
+
+    const QString ffmpeg = Thumbnailer::resolveFfmpegExecutable();
+    if (!ffmpeg.isEmpty()) {
+        const QString sampleMp4 = tempDir.filePath(QStringLiteral("sample.mp4"));
+        QProcess proc;
+        proc.start(ffmpeg, {
+            QStringLiteral("-y"),
+            QStringLiteral("-f"), QStringLiteral("lavfi"),
+            QStringLiteral("-i"), QStringLiteral("color=c=#1e4030:s=640x360:d=1.5"),
+            QStringLiteral("-c:v"), QStringLiteral("libx264"),
+            QStringLiteral("-pix_fmt"), QStringLiteral("yuv420p"),
+            sampleMp4
+        });
+        QVERIFY(proc.waitForFinished(10000));
+        if (proc.exitCode() == 0 && QFileInfo::exists(sampleMp4)) {
+            const QString videoThumb = tempDir.filePath(QStringLiteral("cache/video.webp"));
+            QVERIFY(Thumbnailer::generateVideoThumbnail(sampleMp4, videoThumb, ffmpeg, 320, 180));
+            QImage vt(videoThumb);
+            QCOMPARE(vt.size(), QSize(320, 180));
+        }
+    }
+}
+
+void TestLibrary::testScreenshotServiceGeometrySaveAndClipboard()
+{
+    const QRect multiBounds(-1920, 0, 3840, 1080);
+    QCOMPARE(
+        ScreenshotService::normalizeSelectionRect(QPoint(-500, 300), QPoint(-100, 500), multiBounds),
+        QRect(-500, 300, 400, 200));
+    QCOMPARE(
+        ScreenshotService::normalizeSelectionRect(QPoint(-100, 500), QPoint(-500, 300), multiBounds),
+        QRect(-500, 300, 400, 200));
+    QCOMPARE(
+        ScreenshotService::normalizeSelectionRect(QPoint(100, 500), QPoint(500, 300), multiBounds),
+        QRect(100, 300, 400, 200));
+    QVERIFY(ScreenshotService::normalizeSelectionRect(QPoint(100, 100), QPoint(102, 102), multiBounds).isEmpty());
+
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    ConfigManager cfg(tempDir.filePath(QStringLiteral("config.json")));
+    QVERIFY(cfg.load());
+    QVERIFY(cfg.setValue(QStringLiteral("storage"), QStringLiteral("outputDirectory"), tempDir.filePath(QStringLiteral("Captures"))));
+    QVERIFY(cfg.setValue(QStringLiteral("storage"), QStringLiteral("subfolderByGame"), true));
+
+    MockGameBackend backend;
+    ScreenshotService ss(&cfg, &backend);
+    const QImage syntheticFrame = makeArtwork(1280, 720, QColor("#203a43"), QColor("#0f2027"), QStringLiteral("VALORANT"));
+    ss.setFrameProvider([&]() { return syntheticFrame; });
+
+    const auto pngRes = ss.captureFullscreen();
+    QVERIFY(pngRes.ok);
+    QCOMPARE(pngRes.width, 1280);
+    QCOMPARE(pngRes.height, 720);
+    QCOMPARE(pngRes.format, QStringLiteral("png"));
+    QVERIFY(pngRes.filePath.contains(QStringLiteral("VALORANT-Win64-Shipping")));
+    QCOMPARE(QFileInfo(pngRes.filePath).dir().dirName(), QStringLiteral("Screenshots"));
+    QVERIFY(QFileInfo::exists(pngRes.filePath));
+    QCOMPARE(QImage(pngRes.filePath).size(), QSize(1280, 720));
+    QVERIFY(!QGuiApplication::clipboard()->image().isNull());
+
+    QVERIFY(cfg.setValue(QStringLiteral("screenshot"), QStringLiteral("format"), QStringLiteral("webp")));
+    const auto webpRes = ss.captureRegion(QRect(100, 120, 320, 180));
+    QVERIFY(webpRes.ok);
+    QCOMPARE(webpRes.format, QStringLiteral("webp"));
+    QCOMPARE(webpRes.width, 320);
+    QCOMPARE(webpRes.height, 180);
+    QCOMPARE(QFileInfo(webpRes.filePath).dir().dirName(), QStringLiteral("Screenshots"));
+    QCOMPARE(QImage(webpRes.filePath).size(), QSize(320, 180));
+
+    QVERIFY(cfg.setValue(QStringLiteral("screenshot"), QStringLiteral("format"), QStringLiteral("jpg")));
+    const auto jpgRes = ss.captureFullscreen();
+    QVERIFY(jpgRes.ok);
+    QCOMPARE(jpgRes.format, QStringLiteral("jpg"));
+    QCOMPARE(QFileInfo(jpgRes.filePath).dir().dirName(), QStringLiteral("Screenshots"));
+    QVERIFY(QFileInfo::exists(jpgRes.filePath));
+}
+
+void TestLibrary::testLibraryModelFilterSearchMultiSelectDelete()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    Database db;
+    QVERIFY(db.open(tempDir.filePath(QStringLiteral("lib.db"))));
+    Thumbnailer thumbnailer(tempDir.filePath(QStringLiteral("thumbs")));
+    LibraryModel model(&db, &thumbnailer);
+
+    const QString f1 = tempDir.filePath(QStringLiteral("a.png"));
+    const QString f2 = tempDir.filePath(QStringLiteral("b.mp4"));
+    QVERIFY(makeArtwork(640, 360, QColor("#111"), QColor("#333")).save(f1, "PNG"));
+    QFile mp4(f2);
+    QVERIFY(mp4.open(QIODevice::WriteOnly));
+    mp4.write("stub");
+    mp4.close();
+
+    MediaItem m1;
+    m1.filePath = f1;
+    m1.fileName = QStringLiteral("a.png");
+    m1.mediaType = QStringLiteral("screenshot");
+    m1.gameName = QStringLiteral("Apex");
+    m1.createdAtMs = 1000;
+    m1.fileSizeBytes = 1024;
+    const qint64 id1 = db.upsertMedia(m1);
+
+    MediaItem m2;
+    m2.filePath = f2;
+    m2.fileName = QStringLiteral("b.mp4");
+    m2.mediaType = QStringLiteral("clip");
+    m2.gameName = QStringLiteral("Valorant");
+    m2.createdAtMs = 2000;
+    m2.fileSizeBytes = 4096;
+    const qint64 id2 = db.upsertMedia(m2);
+
+    model.reload();
+    QCOMPARE(model.count(), 2);
+    QCOMPARE(model.totalCount(), 2);
+
+    model.setTypeFilter(QStringLiteral("screenshot"));
+    QCOMPARE(model.count(), 1);
+    QCOMPARE(model.data(model.index(0), LibraryModel::MediaIdRole).toLongLong(), id1);
+
+    model.setTypeFilter(QStringLiteral("all"));
+    model.setSearchQuery(QStringLiteral("Valorant"));
+    QCOMPARE(model.count(), 1);
+    QCOMPARE(model.data(model.index(0), LibraryModel::MediaIdRole).toLongLong(), id2);
+
+    model.setSearchQuery(QString());
+    model.toggleSelection(id1);
+    QCOMPARE(model.selectedCount(), 1);
+    QVERIFY(model.hasSelection());
+
+    model.selectAll();
+    QCOMPARE(model.selectedCount(), 2);
+
+    const QString thumbPath = tempDir.filePath(QStringLiteral("thumbs/custom.webp"));
+    QVERIFY(makeArtwork(320, 180, QColor("#224"), QColor("#448")).save(thumbPath, "WEBP"));
+    QSignalSpy changedSpy(&model, &QAbstractItemModel::dataChanged);
+    model.onThumbnailReady(id1, thumbPath);
+    QVERIFY(changedSpy.count() >= 1);
+    QCOMPARE(model.selectedCount(), 2);
+
+    QCOMPARE(model.deleteSelected(true), 2);
+    QCOMPARE(model.totalCount(), 0);
+    QVERIFY(!QFileInfo::exists(f1));
+    QVERIFY(!QFileInfo::exists(f2));
+}
+
+void TestLibrary::testAppCoreEndToEndAndUiPreview()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    auto backend = std::make_shared<MockGameBackend>();
+    AppCore::Options opts;
+    opts.instanceKey = QStringLiteral("ClipStudio_Test_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.databasePath = tempDir.filePath(QStringLiteral("library.db"));
+    opts.thumbnailCacheDir = tempDir.filePath(QStringLiteral("thumbnails"));
+    opts.enableTray = false;
+    opts.enableNativeHotkeys = false;
+    opts.scanLibraryOnStartup = false;
+    opts.watchdogIntervalMs = 5000;
+    opts.customBackend = backend;
+
+    AppCore core(opts);
+    QVERIFY(core.initialize());
+    core.configManager()->setValue(QStringLiteral("storage"), QStringLiteral("outputDirectory"), tempDir.filePath(QStringLiteral("Captures")));
+
+    core.screenshotService()->setFrameProvider([]() {
+        return makeArtwork(1920, 1080, QColor("#12263a"), QColor("#07080a"), QStringLiteral("VALORANT"));
+    });
+
+    core.hotkeyManager()->triggerAction(HotkeyManager::HotkeyAction::CaptureFullscreen);
+    QCOMPARE(core.database()->totalCount(), 1);
+    QCOMPARE(core.libraryModel()->count(), 1);
+
+    core.thumbnailer()->waitForDone();
+    QCoreApplication::processEvents();
+
+    core.libraryModel()->setTypeFilter(QStringLiteral("video"));
+    QCOMPARE(core.configManager()->libraryTypeFilter(), QStringLiteral("video"));
+    {
+        AppCore::Options opts2 = opts;
+        opts2.instanceKey = QStringLiteral("ClipStudio_Test2_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+        opts2.customBackend = std::make_shared<MockGameBackend>();
+        AppCore restoredCore(opts2);
+        QVERIFY(restoredCore.initialize());
+        QCOMPARE(restoredCore.libraryModel()->typeFilter(), QStringLiteral("video"));
+    }
+    core.libraryModel()->setTypeFilter(QStringLiteral("all"));
+    QCOMPARE(core.configManager()->libraryTypeFilter(), QStringLiteral("all"));
+
+    if (qEnvironmentVariableIsSet("CLIPSTUDIO_PREVIEW_DIR")) {
+        const QString previewDir = qEnvironmentVariable("CLIPSTUDIO_PREVIEW_DIR");
+        const QString capRoot = tempDir.filePath(QStringLiteral("Captures"));
+        QDir().mkpath(capRoot);
+
+        struct SeedSpec {
+            QString game;
+            QString file;
+            QString type;
+            qint64 ageMs;
+            qint64 durationMs;
+            qint64 sizeBytes;
+            bool fav;
+            QColor c1;
+            QColor c2;
+        };
+        const QList<SeedSpec> seeds{
+            {QStringLiteral("VALORANT"), QStringLiteral("VALORANT_clutch_23-10.mp4"), QStringLiteral("clip"), 60000, 42000, 38LL * 1024 * 1024, true, QColor("#4a1825"), QColor("#150b12")},
+            {QStringLiteral("Counter-Strike 2"), QStringLiteral("CS2_mirage_ace.mp4"), QStringLiteral("clip"), 180000, 58000, 52LL * 1024 * 1024, false, QColor("#382b12"), QColor("#12100a")},
+            {QStringLiteral("Elden Ring"), QStringLiteral("EldenRing_boss_arena.png"), QStringLiteral("screenshot"), 300000, 0, 3200LL * 1024, true, QColor("#2a2210"), QColor("#0d0c08")},
+            {QStringLiteral("Cyberpunk 2077"), QStringLiteral("CP2077_nightcity_run.mp4"), QStringLiteral("recording"), 420000, 184000, 146LL * 1024 * 1024, false, QColor("#103542"), QColor("#0a141d")},
+            {QStringLiteral("Apex Legends"), QStringLiteral("Apex_squad_wipe.mp4"), QStringLiteral("clip"), 600000, 30000, 27LL * 1024 * 1024, false, QColor("#3b1a14"), QColor("#120908")},
+        };
+
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        for (int i = 0; i < seeds.size(); ++i) {
+            const auto& s = seeds.at(i);
+            const QString dir = QDir(capRoot).filePath(s.game);
+            QDir().mkpath(dir);
+            const QString filePath = QDir(dir).filePath(s.file);
+            QFile f(filePath);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("preview-stub");
+            f.close();
+
+            MediaItem item;
+            item.filePath = filePath;
+            item.fileName = s.file;
+            item.mediaType = s.type;
+            item.gameName = s.game;
+            item.createdAtMs = now - s.ageMs;
+            item.durationMs = s.durationMs;
+            item.fileSizeBytes = s.sizeBytes;
+            item.width = 1920;
+            item.height = 1080;
+            item.favorite = s.fav;
+            const qint64 id = core.database()->upsertMedia(item);
+            const QString thumbPath = core.thumbnailer()->thumbnailPathFor(id);
+            QVERIFY(makeArtwork(320, 180, s.c1, s.c2, s.game).save(thumbPath, "WEBP", 85));
+            QVERIFY(core.database()->updateThumbnailPath(id, thumbPath));
+        }
+        core.libraryModel()->reload();
+
+        core.openWindow();
+        QVERIFY(core.isWindowOpen());
+        core.mainWindow()->setProperty("activeTab", 1);
+        QCoreApplication::processEvents();
+        QTest::qWait(150);
+        const QImage libSnap = core.mainWindow()->grabWindow();
+        QVERIFY(!libSnap.isNull());
+        QVERIFY(libSnap.save(previewDir + QStringLiteral("/library_view.png")));
+
+        QVERIFY(QMetaObject::invokeMethod(core.mainWindow(), "openCommandPalette"));
+        QCoreApplication::processEvents();
+        QTest::qWait(100);
+        const QImage paletteSnap = core.mainWindow()->grabWindow();
+        QVERIFY(!paletteSnap.isNull());
+        QVERIFY(paletteSnap.save(previewDir + QStringLiteral("/command_palette.png")));
+    } else {
+        core.openWindow();
+        QVERIFY(core.isWindowOpen());
+    }
+
+    QPointer<QQmlApplicationEngine> enginePtr(core.qmlEngine());
+    QPointer<QQuickWindow> windowPtr(core.mainWindow());
+    core.requestUiTeardown();
+    QTRY_VERIFY_WITH_TIMEOUT(enginePtr.isNull() && windowPtr.isNull(), 3000);
+    QVERIFY(!core.isWindowOpen());
+}
+
+void TestLibrary::testRescanKeepsMetadataAndPruneSparesDetachedDrives()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString root = tempDir.filePath(QStringLiteral("media"));
+    QVERIFY(QDir().mkpath(root));
+    const auto writeFile = [](const QString& path, int bytes) {
+        QFile f(path);
+        return f.open(QIODevice::WriteOnly) && f.write(QByteArray(bytes, 'x')) == bytes;
+    };
+
+    Database db;
+    QVERIFY(db.open(tempDir.filePath(QStringLiteral("catalog.db"))));
+
+    MediaItem item;
+    item.filePath = QFileInfo(root).absoluteFilePath() + QStringLiteral("/renamed.mp4");
+    item.fileName = QStringLiteral("renamed.mp4");
+    item.mediaType = QStringLiteral("recording");
+    item.gameName = QStringLiteral("Portal 2");
+    item.createdAtMs = 1234;
+    item.fileSizeBytes = 10;
+    item.favorite = true;
+    QVERIFY(writeFile(item.filePath, 64));
+    const qint64 id = db.upsertMedia(item);
+    QVERIFY(id > 0);
+    QVERIFY(writeFile(root + QStringLiteral("/anim.gif"), 32));
+
+    QCOMPARE(db.scanDirectory(root, true), 2);
+    const auto rescanned = db.getById(id);
+    QVERIFY(rescanned.has_value());
+    QCOMPARE(rescanned->fileSizeBytes, qint64(64));
+    QCOMPARE(rescanned->mediaType, QStringLiteral("recording"));
+    QCOMPARE(rescanned->gameName, QStringLiteral("Portal 2"));
+    QCOMPARE(rescanned->createdAtMs, qint64(1234));
+    QVERIFY(rescanned->favorite);
+    QVERIFY(db.getByPath(QFileInfo(root + QStringLiteral("/anim.gif")).absoluteFilePath()).has_value());
+    QCOMPARE(db.scanDirectory(root, true), 0);
+
+#ifdef __linux__
+    MediaItem detached = item;
+    detached.filePath = QStringLiteral("/run/media/clipstudio-test-user/NoSuchDrive/fav.mp4");
+    const qint64 detachedId = db.upsertMedia(detached);
+    QVERIFY(detachedId > 0);
+#endif
+    QVERIFY(QFile::remove(item.filePath));
+    QCOMPARE(db.pruneMissingFiles(), 1);
+    QVERIFY(!db.getById(id).has_value());
+#ifdef __linux__
+    QVERIFY(db.getById(detachedId).has_value());
+#endif
+}
+
+void TestLibrary::testLibraryReloadIsIncremental()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    Database db;
+    QVERIFY(db.open(tempDir.filePath(QStringLiteral("catalog.db"))));
+    const auto add = [&](int n, const QString& type) {
+        MediaItem m;
+        m.fileName = QStringLiteral("m%1.mp4").arg(n);
+        m.filePath = tempDir.filePath(m.fileName);
+        m.mediaType = type;
+        m.createdAtMs = n * 1000;
+        return db.upsertMedia(m);
+    };
+    const qint64 first = add(1, QStringLiteral("clip"));
+    add(2, QStringLiteral("clip"));
+
+    LibraryModel model(&db);
+    model.reload();
+    QCOMPARE(model.count(), 2);
+
+    QSignalSpy resets(&model, &QAbstractItemModel::modelReset);
+    QSignalSpy inserts(&model, &QAbstractItemModel::rowsInserted);
+    QSignalSpy removes(&model, &QAbstractItemModel::rowsRemoved);
+    add(3, QStringLiteral("clip"));
+    model.reload();
+    QCOMPARE(model.count(), 3);
+    QCOMPARE(inserts.count(), 1);
+    QCOMPARE(inserts.at(0).at(1).toInt(), 0);
+    QVERIFY(db.deleteMedia(first));
+    model.reload();
+    QCOMPARE(model.count(), 2);
+    QCOMPARE(removes.count(), 1);
+    QCOMPARE(resets.count(), 0);
+
+    const qint64 hidden = add(4, QStringLiteral("recording"));
+    model.setTypeFilter(QStringLiteral("clip"));
+    model.toggleFavorite(hidden);
+    QVERIFY(db.getById(hidden)->favorite);
+}
+
+void TestLibrary::testChildEnvironmentStripsAppImagePaths()
+{
+#ifdef __linux__
+    const QByteArray prevLib = qgetenv("LD_LIBRARY_PATH");
+    const bool hadLib = qEnvironmentVariableIsSet("LD_LIBRARY_PATH");
+    qputenv("APPDIR", "/tmp/.mount_Fake");
+    qputenv("LD_LIBRARY_PATH", "/tmp/.mount_Fake/usr/lib:/opt/keep");
+    qputenv("QT_PLUGIN_PATH", "/tmp/.mount_Fake/usr/plugins");
+    const QString key = QStringLiteral("LD_LIBRARY_PATH");
+    const auto host = Thumbnailer::childEnvironment(QStringLiteral("/usr/bin/ffmpeg"));
+    const auto bundled = Thumbnailer::childEnvironment(QStringLiteral("/tmp/.mount_Fake/usr/bin/ffmpeg"));
+    qunsetenv("APPDIR");
+    qunsetenv("QT_PLUGIN_PATH");
+    if (hadLib) {
+        qputenv("LD_LIBRARY_PATH", prevLib);
+    } else {
+        qunsetenv("LD_LIBRARY_PATH");
+    }
+    QCOMPARE(host.value(key), QStringLiteral("/opt/keep"));
+    QVERIFY(!host.contains(QStringLiteral("QT_PLUGIN_PATH")));
+    QCOMPARE(bundled.value(key), QStringLiteral("/tmp/.mount_Fake/usr/lib:/opt/keep"));
+#else
+    QSKIP("AppImage only");
+#endif
+}
+
+QTEST_MAIN(TestLibrary)
+#include "test_library.moc"

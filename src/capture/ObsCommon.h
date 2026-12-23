@@ -1,0 +1,75 @@
+#pragma once
+
+#include "capture/ICaptureBackend.h"
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+namespace clipstudio {
+
+struct ObsSelectedEncoderSpec {
+    std::string obsEncoderId;
+    std::string familyLabel;
+    VideoCodec codec = VideoCodec::H264;
+    bool isHardware = false;
+    int bFrames = 0;
+    bool lookahead = false;
+    bool adaptiveQuantization = false;
+    bool vbaq = false;
+    int qsvLookaheadDepth = 0;
+    int x264Lookahead = 0;
+    std::string preset;
+    std::string rateControl;
+    int qualityParam = 26;
+};
+
+struct ObsVideoPipelineSpec {
+    std::uint32_t baseWidth = 1920;
+    std::uint32_t baseHeight = 1080;
+    std::uint32_t outputWidth = 1920;
+    std::uint32_t outputHeight = 1080;
+    std::uint32_t fpsNum = 60;
+    std::uint32_t fpsDen = 1;
+    std::string pixelFormat = "NV12";
+    std::string colorSpace = "709";
+    bool oneToOneCanvas = true;
+};
+
+struct ObsReplayOutputSpec {
+    std::string obsOutputId = "replay_buffer";
+    std::string containerFormat = "hybrid_mp4";
+    int maxTimeSec = 60;
+    int maxRamMb = 1024;
+    std::uint32_t audioTrackMask = 0x07;
+};
+
+struct ObsRecordingOutputSpec {
+    std::string obsOutputId = "ffmpeg_muxer";
+    std::string containerFormat = "hybrid_mp4";
+    std::uint32_t audioTrackMask = 0x07;
+};
+
+namespace obs_common {
+
+ObsVideoPipelineSpec buildVideoSpec(const CaptureConfig& cfg, std::uint32_t monitorW, std::uint32_t monitorH);
+int computeTargetVideoBitrateKbps(
+    int targetSizeMb,
+    int durationSec,
+    int audioTrackCount,
+    int audioBitrateKbpsPerTrack);
+std::uint32_t computeAudioTrackMask(const CaptureConfig& cfg);
+ObsReplayOutputSpec buildReplaySpec(const CaptureConfig& cfg, int seconds, int maxRamMb);
+ObsRecordingOutputSpec buildRecordingSpec(const CaptureConfig& cfg);
+std::string sanitizeFilenameComponent(std::string_view raw);
+std::string buildOutputFilePath(
+    const CaptureConfig& cfg,
+    const ActiveWindowInfo& activeWin,
+    std::string_view timestampOverride = {});
+bool isNonGameProcess(std::string_view exeName);
+bool evaluateGameCaptureFallback(std::int64_t elapsedMs, bool hasFrame);
+float gainDbToMultiplier(double gainDb);
+
+}
+
+}
