@@ -1,0 +1,109 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'LICENSE', 'assets/*.png']
+  pull_request:
+    paths-ignore: ['**.md', 'LICENSE', 'assets/*.png']
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe
+      INNO_SHA256: 9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\.vcpkg-cache
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up the MSVC environment
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $before = @{}
+          Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
+            $name, $value = $_ -split '=', 2
+            if ($before[$name] -ne $value) { "$name=$value" >> $env:GITHUB_ENV }
+          }
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
+          arch: win64_msvc2022_64
+          modules: qtimageformats
+          cache: true
+
+      - name: Create cache directory
+        run: New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE
+
+      - uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ hashFiles('vcpkg.json') }}
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            third_party/libobs
+            third_party/libmpv
+            third_party/ffmpeg
+          key: windows-deps-${{ hashFiles('packaging/fetch-deps.ps1') }}
+
+      - name: Fetch native dependencies
+        run: packaging\fetch-deps.ps1
+
+      - name: Install Inno Setup
+        run: |
+          Invoke-WebRequest $env:INNO_URL -OutFile "$env:RUNNER_TEMP\inno.exe"
+          if ((Get-FileHash "$env:RUNNER_TEMP\inno.exe").Hash -ne $env:INNO_SHA256) { throw 'Checksum mismatch: Inno Setup' }
+          Start-Process "$env:RUNNER_TEMP\inno.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER' -Wait
+
+      - name: Build, test and package
+        run: |
+          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
+          $env:CMAKE_PREFIX_PATH = $env:QT_ROOT_DIR
+          packaging\build-installer.ps1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/ClipStudio-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        with:
+          path: build/appimage-container/libobs
+          key: linux-libobs-${{ hashFiles('packaging/build-libobs-linux.sh', 'packaging/build-appimage.sh', 'packaging/Dockerfile.appimage') }}
+
+      - name: Build, test and package
+        run: packaging/build-packages.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: |
+            dist/release/*.AppImage
+            dist/release/*.deb
+            dist/release/*.rpm
+            dist/release/*.zst
+          if-no-files-found: error
+          retention-days: 7
