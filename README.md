@@ -32,9 +32,9 @@ Instant replay, recording, screenshots and clip editing for Windows and Linux.
 | --- | --- |
 | Windows 10, 11 | [**ClipStudio-Setup.exe**](https://github.com/Crystalled/clipfarming/releases/latest/download/ClipStudio-Setup.exe) |
 | Linux | [**ClipStudio-x86_64.AppImage**](https://github.com/Crystalled/clipfarming/releases/latest/download/ClipStudio-x86_64.AppImage) |
-| Debian 13+, Ubuntu 24.04+ | [clipstudio-amd64.deb](https://github.com/Crystalled/clipfarming/releases/latest/download/clipstudio-amd64.deb) |
-| Fedora, openSUSE Tumbleweed | [clipstudio-x86_64.rpm](https://github.com/Crystalled/clipfarming/releases/latest/download/clipstudio-x86_64.rpm) |
-| Arch, CachyOS, Manjaro | [clipstudio-x86_64.pkg.tar.zst](https://github.com/Crystalled/clipfarming/releases/latest/download/clipstudio-x86_64.pkg.tar.zst) |
+| Debian 13+ | [clipstudio-amd64.deb](https://github.com/Crystalled/clipfarming/releases/latest/download/clipstudio-amd64.deb) |
+| Fedora, openSUSE | [clipstudio-x86_64.rpm](https://github.com/Crystalled/clipfarming/releases/latest/download/clipstudio-x86_64.rpm) |
+| Arch Linux | [clipstudio-x86_64.pkg.tar.zst](https://github.com/Crystalled/clipfarming/releases/latest/download/clipstudio-x86_64.pkg.tar.zst) |
 
 **Windows** (PowerShell)
 
