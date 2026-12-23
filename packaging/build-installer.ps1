@@ -59,7 +59,7 @@ $excludeDirs = @('CMakeFiles', 'Testing', 'meta_types', 'qmltypes', 'i18n', 'win
     ForEach-Object { Join-Path $buildDir $_ }
 $excludeDirs += Get-ChildItem $buildDir -Directory -Filter '*_autogen' | ForEach-Object FullName
 $excludeFiles = @('*.lib', '*.exp', '*.pdb', '*.ilk', '*.obj', '*.cpp', '*.h', '*.cmake', '*.tcl', '*.ninja',
-    '.ninja_*', 'CMakeCache.txt', '*.rc', '*.res', 'vcpkg-manifest-install.log', 'test_*.exe', 'Qt6Test.dll', 'i18n.qm', '*.qrc')
+    '.ninja_*', 'CMakeCache.txt', '*.rc', '*.res', 'vcpkg-manifest-install.log', 'test_*.exe', 'make_update.exe', 'Qt6Test.dll', 'i18n.qm', '*.qrc')
 robocopy $buildDir $stageDir /E /NFL /NDL /NJH /NJS /NP /XD @excludeDirs /XF @excludeFiles | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
 Remove-Item -Recurse -Force (Join-Path $stageDir 'qml\ClipStudio') -ErrorAction SilentlyContinue
@@ -71,7 +71,7 @@ foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvc
     Copy-Item (Join-Path $env:WINDIR "System32\$dll") $stageDir -Force
 }
 foreach ($required in 'ClipStudio.exe', 'obs.dll', 'libmpv-2.dll', 'ffmpeg\bin\ffmpeg.exe', 'platforms\qwindows.dll',
-        'obs-ffmpeg-mux.exe', 'data\obs-plugins\win-capture\graphics-hook64.dll',
+        'tls\qschannelbackend.dll', 'obs-ffmpeg-mux.exe', 'data\obs-plugins\win-capture\graphics-hook64.dll',
         'data\obs-plugins\win-capture\get-graphics-offsets64.exe', 'data\libobs\default.effect') {
     if (-not (Test-Path (Join-Path $stageDir $required))) { throw "Staged bundle is missing $required" }
 }
@@ -89,6 +89,11 @@ if (-not $SkipSmokeTest) {
     Write-Host "  window up: '$($p.MainWindowTitle)'"
     Stop-ClipStudio
 }
+
+Step 'Packing the update'
+$updatePack = Join-Path $distDir 'update-windows-x64.pack'
+& (Join-Path $buildDir 'make_update.exe') $stageDir $version $updatePack (Join-Path $distDir 'update-windows-x64.json')
+if ($LASTEXITCODE -ne 0) { throw 'make_update failed.' }
 
 Step 'Compiling installer'
 & $iscc /Q "/DAppVersion=$version" "/DStageDir=$stageDir" (Join-Path $PSScriptRoot 'ClipStudio.iss')
