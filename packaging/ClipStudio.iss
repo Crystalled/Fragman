@@ -7,18 +7,20 @@
 
 #define AppName "ClipStudio"
 #define AppExe "ClipStudio.exe"
+#define AppGuid "{6F1C2B8E-4E7A-4C55-9D1E-3A2B7C9E5F41}"
 
 [Setup]
-AppId={{6F1C2B8E-4E7A-4C55-9D1E-3A2B7C9E5F41}
+AppId={{#AppGuid}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=Crystalled
+AppPublisherURL=https://github.com/Crystalled/ClipStudio
+AppCopyright=Copyright (C) 2026 Crystalled
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
-PrivilegesRequired=admin
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
@@ -40,10 +42,15 @@ WizardSmallImageFile=wizard\small_1x.bmp,wizard\small_2x.bmp
 WizardImageStretch=no
 ShowLanguageDialog=auto
 VersionInfoVersion={#AppVersion}
+VersionInfoDescription={#AppName} Setup
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
+
+[CustomMessages]
+english.RemoveOldFailed=An older version is installed for all users and has to be removed first. Allow the Windows permission prompt, or uninstall ClipStudio from the Windows settings, then try again. Your clips and settings are kept.
+turkish.RemoveOldFailed=Tüm kullanıcılar için kurulmuş eski bir sürüm var ve önce kaldırılması gerekiyor. Windows izin penceresini onaylayın veya ClipStudio'yu Windows ayarlarından kaldırıp yeniden deneyin. Klipleriniz ve ayarlarınız korunur.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -52,6 +59,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
+Type: filesandordirs; Name: "{app}\.update"
 Type: filesandordirs; Name: "{app}\qml"
 Type: filesandordirs; Name: "{app}\obs-plugins"
 Type: filesandordirs; Name: "{app}\data"
@@ -63,3 +71,59 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\.update"
+
+[Code]
+const
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#AppGuid}_is1';
+
+// Versions up to 0.1.2 could be installed for all users. Those copies cannot
+// update themselves, so they are replaced instead of leaving two behind.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Uninstaller: String;
+  ResultCode, I: Integer;
+begin
+  Result := '';
+  if not RegQueryStringValue(HKLM64, UninstallKey, 'UninstallString', Uninstaller) then
+    Exit;
+  Uninstaller := RemoveQuotes(Uninstaller);
+  if FileExists(Uninstaller) then
+  begin
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    if ShellExec('runas', Uninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      for I := 1 to 120 do
+      begin
+        if not RegKeyExists(HKLM64, UninstallKey) then
+          Exit;
+        Sleep(500);
+      end;
+  end;
+  Result := CustomMessage('RemoveOldFailed');
+end;
+
+// Automatic updates can add files the uninstaller does not know about.
+// files.txt always lists the installed version.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Lines: TArrayOfString;
+  I: Integer;
+  Path: String;
+begin
+  if CurUninstallStep <> usUninstall then
+    Exit;
+  if not LoadStringsFromFile(ExpandConstant('{app}\files.txt'), Lines) then
+    Exit;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+  begin
+    Path := Trim(Lines[I]);
+    if (Path = '') or (Pos('..', Path) > 0) or (Pos(':', Path) > 0) then
+      Continue;
+    StringChangeEx(Path, '/', '\', True);
+    Path := ExpandConstant('{app}\') + Path;
+    DeleteFile(Path);
+    RemoveDir(ExtractFileDir(Path));
+  end;
+end;
