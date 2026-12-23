@@ -7,6 +7,7 @@ priority: optional
 maintainer: crystalled <86270731+Crystalled@users.noreply.github.com>
 description: Game clip recorder with instant replay, screenshots and an editor.
 homepage: https://github.com/Crystalled/clipfarming
+license: GPL-3.0-or-later
 
 contents:
   - src: /appdir/AppRun
@@ -21,6 +22,9 @@ contents:
     type: tree
   - src: /appdir/usr/share/metainfo/clipstudio.metainfo.xml
     dst: /usr/share/metainfo/clipstudio.metainfo.xml
+  - src: /appdir/usr/share/doc/clipstudio
+    dst: /usr/share/doc/clipstudio
+    type: tree
   - src: /stage/clipstudio.desktop
     dst: /usr/share/applications/clipstudio.desktop
   - src: /opt/clipstudio/AppRun
