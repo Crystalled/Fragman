@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.1.1"
+  #error AppVersion is not defined. Run packaging\build-installer.ps1.
 #endif
 #ifndef StageDir
   #define StageDir "..\dist\stage"
@@ -39,6 +39,7 @@ WizardImageFile=wizard\large_1x.bmp,wizard\large_2x.bmp
 WizardSmallImageFile=wizard\small_1x.bmp,wizard\small_2x.bmp
 WizardImageStretch=no
 ShowLanguageDialog=auto
+VersionInfoVersion={#AppVersion}
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

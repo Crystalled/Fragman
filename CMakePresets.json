@@ -85,6 +85,13 @@
       }
     },
     {
+      "name": "windows-vcpkg-release",
+      "configurePreset": "windows-vcpkg-release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
       "name": "windows-vcpkg-debug",
       "configurePreset": "windows-vcpkg-debug",
       "output": {

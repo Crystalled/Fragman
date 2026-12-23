@@ -1,22 +1,10 @@
 # Native dependencies
 
-Binaries are not stored in the repository.
+Binaries are not stored in the repository. Both scripts download pinned versions and verify them.
 
-**Linux**: `packaging/build-libobs-linux.sh` builds `libobs/`.
+| Platform | Command | Result |
+| --- | --- | --- |
+| Windows x64 | `packaging\fetch-deps.ps1` (x64 Visual Studio developer shell, 7-Zip) | `libobs/`, `libmpv/`, `ffmpeg/` |
+| Linux x86_64 | `packaging/build-libobs-linux.sh` | `libobs/` (libmpv and FFmpeg come from the distribution) |
 
-**Windows x64**:
-
-```text
-libobs/
-  include/
-  lib/obs.lib
-  bin/                  obs.dll, its runtime DLLs, obs-ffmpeg-mux.exe
-  obs-plugins/64bit/    win-capture, win-wasapi, obs-nvenc, enc-amf, obs-qsv11, obs-ffmpeg, graphics-hook64
-  data/
-libmpv/
-  include/mpv/
-  lib/mpv.lib
-  bin/libmpv-2.dll
-ffmpeg/
-  bin/ffmpeg.exe, ffprobe.exe
-```
+Versions and licenses are listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).

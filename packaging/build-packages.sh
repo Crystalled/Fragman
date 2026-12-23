@@ -21,7 +21,7 @@ nfpm_package() {
         -e VERSION="${VERSION}" \
         -v "${APPDIR}:/appdir:ro" -v "${STAGE}:/stage:ro" -v "${OUT}:/out" \
         -v "${REPO_ROOT}/packaging/nfpm.yaml:/nfpm.yaml:ro" \
-        goreleaser/nfpm package --config /nfpm.yaml --packager "$1" --target "/out/$2"
+        goreleaser/nfpm:v2.49.2 package --config /nfpm.yaml --packager "$1" --target "/out/$2"
 }
 
 nfpm_package deb clipstudio-amd64.deb
@@ -33,5 +33,6 @@ if [[ -f "${DIST}/ClipStudio-Setup-${VERSION}.exe" ]]; then
 fi
 
 cd "${OUT}"
+shopt -s nullglob
 sha256sum -- *.exe *.AppImage *.deb *.rpm *.zst > SHA256SUMS
 ls -lh

@@ -1,12 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "clip-studio",
-  "version-string": "0.1.1",
-  "description": "Offline desktop clip, screenshot, and media studio",
+  "description": "Game clip recorder with instant replay, screenshots and an editor",
+  "license": "GPL-3.0-or-later",
+  "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489",
   "dependencies": [
-    "qtbase",
-    "qtdeclarative",
-    "qtimageformats",
     "spdlog",
     "sqlite3"
   ]

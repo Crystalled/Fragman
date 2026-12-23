@@ -35,34 +35,37 @@ Step 'Closing running ClipStudio (exe is locked while it runs)'
 Stop-ClipStudio
 
 Step 'Building (Release)'
-. (Join-Path $toolchain 'enter-msvc.ps1')
-$env:PATH = (Join-Path $env:LOCALAPPDATA 'Programs\winlibs\mingw64\bin') + ';' + $env:PATH
+if (Test-Path (Join-Path $toolchain 'enter-msvc.ps1')) {
+    . (Join-Path $toolchain 'enter-msvc.ps1')
+    $env:PATH = (Join-Path $env:LOCALAPPDATA 'Programs\winlibs\mingw64\bin') + ';' + $env:PATH
+}
+if (-not (Test-Path (Join-Path $buildDir 'CMakeCache.txt'))) {
+    cmake -S $root --preset windows-vcpkg-release
+    if ($LASTEXITCODE -ne 0) { throw 'Configure failed.' }
+}
 cmake --build $buildDir
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 
 if (-not $SkipTests) {
     Step 'Running tests'
-    Push-Location $buildDir
-    try {
-        foreach ($t in Get-ChildItem -Filter 'test_phase*.exe' | Sort-Object Name) {
-            & $t.FullName -silent | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "$($t.Name) failed (exit $LASTEXITCODE). Run it directly to see details." }
-            Write-Host "  $($t.Name): OK"
-        }
-    } finally { Pop-Location }
+    ctest --test-dir $buildDir --output-on-failure --no-tests=error
+    if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
 }
 
 Step 'Staging release files'
 if (Test-Path $stageDir) { Remove-Item -Recurse -Force $stageDir }
 New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
-$excludeDirs = @('CMakeFiles', 'Testing', 'meta_types', 'qmltypes', 'i18n', 'win-capture', '.qt', '.rcc') |
+$excludeDirs = @('CMakeFiles', 'Testing', 'meta_types', 'qmltypes', 'i18n', 'win-capture', 'vcpkg_installed', '.qt', '.rcc') |
     ForEach-Object { Join-Path $buildDir $_ }
 $excludeDirs += Get-ChildItem $buildDir -Directory -Filter '*_autogen' | ForEach-Object FullName
 $excludeFiles = @('*.lib', '*.exp', '*.pdb', '*.ilk', '*.obj', '*.cpp', '*.h', '*.cmake', '*.tcl', '*.ninja',
-    '.ninja_*', 'CMakeCache.txt', 'test_*.exe', 'Qt6Test.dll', 'i18n.qm', '*.qrc')
+    '.ninja_*', 'CMakeCache.txt', '*.rc', '*.res', 'vcpkg-manifest-install.log', 'test_*.exe', 'Qt6Test.dll', 'i18n.qm', '*.qrc')
 robocopy $buildDir $stageDir /E /NFL /NDL /NJH /NJS /NP /XD @excludeDirs /XF @excludeFiles | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
 Remove-Item -Recurse -Force (Join-Path $stageDir 'qml\ClipStudio') -ErrorAction SilentlyContinue
+
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stageDir 'LICENSE.txt')
+Copy-Item (Join-Path $root 'THIRD_PARTY_NOTICES.md') $stageDir
 
 foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll') {
     Copy-Item (Join-Path $env:WINDIR "System32\$dll") $stageDir -Force
