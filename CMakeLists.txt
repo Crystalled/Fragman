@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(ClipStudio VERSION 0.1.1 LANGUAGES CXX)
+project(ClipStudio VERSION 0.1.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -475,7 +475,8 @@ else()
 endif()
 
 if(WIN32)
-    target_sources(ClipStudio PRIVATE assets/clipstudio.rc assets/clipstudio.manifest)
+    configure_file(assets/clipstudio.rc.in "${CMAKE_CURRENT_BINARY_DIR}/clipstudio.rc" @ONLY)
+    target_sources(ClipStudio PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/clipstudio.rc" assets/clipstudio.manifest)
     set_target_properties(ClipStudio PROPERTIES
         WIN32_EXECUTABLE TRUE
     )
@@ -628,6 +629,8 @@ if(UNIX AND NOT APPLE)
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
     install(FILES packaging/clipstudio.metainfo.xml
         DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+    install(FILES LICENSE THIRD_PARTY_NOTICES.md
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/clipstudio)
     foreach(_size 16 24 32 48 64 128 256)
         install(FILES assets/icons/clipstudio_${_size}.png
             DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${_size}x${_size}/apps
