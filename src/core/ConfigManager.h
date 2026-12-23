@@ -20,6 +20,7 @@ class ConfigManager : public QObject {
     Q_PROPERTY(bool startWithSystem READ startWithSystem NOTIFY generalChanged)
     Q_PROPERTY(bool startMinimizedToTray READ startMinimizedToTray NOTIFY generalChanged)
     Q_PROPERTY(bool runAsAdmin READ runAsAdmin NOTIFY generalChanged)
+    Q_PROPERTY(bool autoUpdate READ autoUpdate NOTIFY generalChanged)
     Q_PROPERTY(bool confirmBeforeDelete READ confirmBeforeDelete NOTIFY generalChanged)
     Q_PROPERTY(QString libraryTypeFilter READ libraryTypeFilter NOTIFY generalChanged)
     Q_PROPERTY(bool exportUseGpuFast READ exportUseGpuFast NOTIFY generalChanged)
@@ -75,6 +76,7 @@ public:
     bool startWithSystem() const;
     bool startMinimizedToTray() const;
     bool runAsAdmin() const;
+    bool autoUpdate() const;
     bool confirmBeforeDelete() const;
     QString libraryTypeFilter() const;
     bool exportUseGpuFast() const;

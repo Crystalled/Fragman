@@ -12,6 +12,7 @@
 #include "core/LinuxDesktopIntegration.h"
 #endif
 #include "core/NativeOsdOverlay.h"
+#include "core/Updater.h"
 #include "core/Watchdog.h"
 #include "core/Win32WindowChrome.h"
 #include "editor/ExportQueue.h"
@@ -428,6 +429,7 @@ AppCore::~AppCore()
 void AppCore::shutdownSubsystems()
 {
     m_shuttingDown = true;
+    m_updater.reset();
     if (m_uiTrimDebounceTimer) {
         m_uiTrimDebounceTimer->stop();
     }
@@ -633,6 +635,13 @@ bool AppCore::initialize()
         }
     }
 
+#ifdef _WIN32
+    // The installation may have moved since the entry was written.
+    if (m_options.enableNativeSystemIntegration && m_config->startWithSystem() &&
+        Updater::isInstalledCopy(QCoreApplication::applicationDirPath())) {
+        setStartWithSystem(true);
+    }
+#endif
 #ifdef __linux__
     if (m_options.enableNativeSystemIntegration) {
         registerPortalAppId();
@@ -728,6 +737,14 @@ bool AppCore::initialize()
         if (!m_nativeOsd->isSupported()) {
             m_nativeOsd.reset();
         }
+    }
+
+    Updater::Options updaterOptions;
+    updaterOptions.automatic = [this]() { return m_config && m_config->autoUpdate(); };
+    updaterOptions.busy = [this]() { return recordingActive() || m_autoArmedByGame; };
+    m_updater = std::make_unique<Updater>(std::move(updaterOptions));
+    if (m_options.enableNativeSystemIntegration) {
+        m_updater->start();
     }
 
     if (m_logger) {
@@ -2873,6 +2890,14 @@ bool AppCore::setRunAsAdmin(bool enabled)
     return true;
 }
 
+void AppCore::setAutoUpdate(bool enabled)
+{
+    if (!m_config) {
+        return;
+    }
+    m_config->setValue(QStringLiteral("general"), QStringLiteral("autoUpdate"), enabled);
+}
+
 void AppCore::setConfirmBeforeDelete(bool enabled)
 {
     if (!m_config) {
@@ -3424,6 +3449,10 @@ void AppCore::openWindow()
         QJSEngine::setObjectOwnership(m_exportQueue.get(), QJSEngine::CppOwnership);
         engine->rootContext()->setContextProperty(QStringLiteral("exportQueue"), m_exportQueue.get());
     }
+    if (m_updater) {
+        QJSEngine::setObjectOwnership(m_updater.get(), QJSEngine::CppOwnership);
+        engine->rootContext()->setContextProperty(QStringLiteral("updater"), m_updater.get());
+    }
     engine->rootContext()->setContextProperty(QStringLiteral("appCore"), this);
 
     engine->loadFromModule(QStringLiteral("ClipStudio.UI"), QStringLiteral("Main"));
@@ -3765,6 +3794,16 @@ void AppCore::openOutputDirectory() const
     const QString outDir = m_config->outputDirectory();
     QDir().mkpath(outDir);
     QDesktopServices::openUrl(QUrl::fromLocalFile(outDir));
+}
+
+void AppCore::restartToUpdate()
+{
+    if (recordingActive() || (m_exportQueue && m_exportQueue->isBusy())) {
+        showOsdNotification(tr("Güncelleme bekliyor"), tr("Önce kaydı veya dışa aktarmayı bitir."), QStringLiteral("info"));
+        return;
+    }
+    m_restartRequested = true;
+    QTimer::singleShot(0, this, &AppCore::quitApplication);
 }
 
 void AppCore::quitApplication()

@@ -2,7 +2,7 @@ if(NOT DEFINED BUNDLE_DIR OR "${BUNDLE_DIR}" STREQUAL "")
     return()
 endif()
 
-foreach(_unused_dir qmltooling tls networkinformation generic)
+foreach(_unused_dir qmltooling networkinformation generic)
     file(REMOVE_RECURSE "${BUNDLE_DIR}/${_unused_dir}")
 endforeach()
 
@@ -16,6 +16,8 @@ foreach(_unused_file
     imageformats/qtga.dll
     imageformats/qtiff.dll
     imageformats/qwbmp.dll
+    tls/qcertonlybackend.dll
+    tls/qopensslbackend.dll
 )
     file(REMOVE "${BUNDLE_DIR}/${_unused_file}")
 endforeach()

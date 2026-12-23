@@ -81,6 +81,7 @@ QJsonObject ConfigManager::defaultConfigObject()
         {QStringLiteral("startWithSystem"), false},
         {QStringLiteral("startMinimizedToTray"), false},
         {QStringLiteral("runAsAdmin"), false},
+        {QStringLiteral("autoUpdate"), true},
         {QStringLiteral("confirmBeforeDelete"), true},
         {QStringLiteral("libraryTypeFilter"), QStringLiteral("all")},
         {QStringLiteral("exportUseGpuFast"), false},
@@ -328,6 +329,11 @@ bool ConfigManager::startMinimizedToTray() const
 bool ConfigManager::runAsAdmin() const
 {
     return value(QStringLiteral("general"), QStringLiteral("runAsAdmin"), false).toBool();
+}
+
+bool ConfigManager::autoUpdate() const
+{
+    return value(QStringLiteral("general"), QStringLiteral("autoUpdate"), true).toBool();
 }
 
 bool ConfigManager::confirmBeforeDelete() const

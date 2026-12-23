@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(ClipStudio VERSION 0.1.2 LANGUAGES CXX)
+project(ClipStudio VERSION 0.1.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -198,6 +198,10 @@ qt_add_library(clipstudio_core STATIC
     src/core/ConfigManager.cpp
     src/core/HotkeyManager.h
     src/core/HotkeyManager.cpp
+    src/core/UpdatePackage.h
+    src/core/UpdatePackage.cpp
+    src/core/Updater.h
+    src/core/Updater.cpp
     src/core/Watchdog.h
     src/core/Watchdog.cpp
     src/core/AppCore.h
@@ -475,6 +479,11 @@ else()
 endif()
 
 if(WIN32)
+    add_executable(make_update tools/make_update.cpp src/core/UpdatePackage.cpp src/core/UpdatePackage.h)
+    target_include_directories(make_update PRIVATE src)
+    target_link_libraries(make_update PRIVATE Qt6::Core)
+    target_compile_options(make_update PRIVATE /W4 /utf-8 /permissive-)
+
     configure_file(assets/clipstudio.rc.in "${CMAKE_CURRENT_BINARY_DIR}/clipstudio.rc" @ONLY)
     target_sources(ClipStudio PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/clipstudio.rc" assets/clipstudio.manifest)
     set_target_properties(ClipStudio PROPERTIES
@@ -673,6 +682,7 @@ if(BUILD_TESTING AND Qt6Test_FOUND)
     clipstudio_add_test(test_library library)
     clipstudio_add_test(test_editor editor)
     clipstudio_add_test(test_export export)
+    clipstudio_add_test(test_update update)
 
     if(WIN32)
         add_custom_command(TARGET test_core POST_BUILD

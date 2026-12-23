@@ -69,6 +69,25 @@ Flickable {
         return Math.max(0, view.fontOptions.findIndex(function(opt) { return opt.value === family }))
     }
 
+    function updateStatusText(state) {
+        switch (state) {
+        case "checking":
+            return qsTr("Güncellemeler denetleniyor…")
+        case "downloading":
+            return qsTr("Sürüm %1 indiriliyor · %%2").arg(updater.newVersion).arg(updater.progress)
+        case "ready":
+            return qsTr("Sürüm %1 hazır. Uygulama bir sonraki açılışta güncellenir.").arg(updater.newVersion)
+        case "available":
+            return qsTr("Sürüm %1 yayınlandı. Kurulum klasörüne yazılamadığı için elle kurulması gerekiyor.").arg(updater.newVersion)
+        case "current":
+            return qsTr("Uygulama güncel · Sürüm %1").arg(updater.currentVersion)
+        case "error":
+            return qsTr("Güncellemeler denetlenemedi. Daha sonra yeniden denenecek.")
+        default:
+            return qsTr("Yeni sürümleri arka planda indirir, bir sonraki açılışta kurar. Sürüm %1").arg(updater.currentVersion)
+        }
+    }
+
     function keyLabel(sequence) {
         return Qt.platform.os === "windows" ? sequence : String(sequence).replace(/\bWin\b/g, "Meta")
     }
@@ -669,6 +688,42 @@ Flickable {
                     checked: configManager.startMinimizedToTray
                     onToggled: function(val) {
                         appCore.setStartMinimizedToTray(val)
+                    }
+                }
+            }
+
+            RowDivider {
+                visible: updater.supported
+            }
+
+            SettingRow {
+                visible: updater.supported
+                titleText: qsTr("Otomatik Güncelleme")
+                descriptionText: view.updateStatusText(updater.state)
+
+                ActionBtn {
+                    visible: updater.state !== "ready" && updater.state !== "available"
+                    enabled: updater.state !== "checking" && updater.state !== "downloading"
+                    text: qsTr("Denetle")
+                    onClicked: updater.check()
+                }
+
+                ActionBtn {
+                    visible: updater.state === "ready"
+                    text: qsTr("Yeniden Başlat")
+                    onClicked: appCore.restartToUpdate()
+                }
+
+                ActionBtn {
+                    visible: updater.state === "available"
+                    text: qsTr("İndir")
+                    onClicked: updater.openReleasePage()
+                }
+
+                ToggleSwitch {
+                    checked: configManager.autoUpdate
+                    onToggled: function(val) {
+                        appCore.setAutoUpdate(val)
                     }
                 }
             }

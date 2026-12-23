@@ -5,6 +5,7 @@
 #endif
 #include "core/AppCore.h"
 #include "core/ConfigManager.h"
+#include "core/Updater.h"
 #ifdef __linux__
 #include "core/LinuxDesktopIntegration.h"
 #endif
@@ -27,6 +28,7 @@
 #endif
 
 #include <clocale>
+#include <memory>
 
 #ifdef Q_OS_UNIX
 namespace {
@@ -175,6 +177,7 @@ int main(int argc, char* argv[])
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     int rc = 0;
+    [[maybe_unused]] bool restart = false;
     {
         QApplication app(argc, argv);
         QPixmapCache::setCacheLimit(2048);
@@ -196,6 +199,9 @@ int main(int argc, char* argv[])
             QStringList{QStringLiteral("s"), QStringLiteral("show")},
             QStringLiteral("Force showing the main window on startup."));
         parser.addOption(showOption);
+        QCommandLineOption updatedOption(QStringLiteral("updated"));
+        updatedOption.setFlags(QCommandLineOption::HiddenFromHelp);
+        parser.addOption(updatedOption);
         parser.process(app);
 
 #ifdef Q_OS_UNIX
@@ -203,10 +209,26 @@ int main(int argc, char* argv[])
 #endif
 
         {
-            clipstudio::AppCore core;
+            auto corePtr = std::make_unique<clipstudio::AppCore>();
+            clipstudio::AppCore& core = *corePtr;
             if (!core.acquireSingleInstanceLock()) {
                 return 0;
             }
+
+#ifdef _WIN32
+            if (!parser.isSet(updatedOption) && clipstudio::hasPendingUpdate()) {
+                corePtr.reset();
+                QString arguments = QStringLiteral("--updated");
+                if (parser.isSet(minimizedOption)) {
+                    arguments += QStringLiteral(" --minimized");
+                }
+                if (parser.isSet(showOption)) {
+                    arguments += QStringLiteral(" --show");
+                }
+                clipstudio::applyPendingUpdate(arguments);
+                return 0;
+            }
+#endif
 
             core.initialize();
 
@@ -218,10 +240,14 @@ int main(int argc, char* argv[])
             }
 
             rc = app.exec();
+            restart = core.restartRequested();
         }
 
 #ifdef _WIN32
         clipstudio::WindowsObsBackend::shutdownProcessGlobal();
+        if (restart) {
+            clipstudio::launchApplication(QStringLiteral("--show"));
+        }
 #elif defined(__linux__)
         clipstudio::LinuxObsBackend::shutdownProcessGlobal();
 #endif

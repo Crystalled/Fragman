@@ -44,6 +44,7 @@ class MediaEditorController;
 class NativeOsdOverlay;
 class ScreenshotService;
 class Thumbnailer;
+class Updater;
 class Watchdog;
 class Win32WindowChrome;
 
@@ -201,6 +202,8 @@ public:
     Q_INVOKABLE void openLogDirectory() const;
     Q_INVOKABLE void openOutputDirectory() const;
     Q_INVOKABLE void quitApplication();
+    Q_INVOKABLE void restartToUpdate();
+    bool restartRequested() const { return m_restartRequested; }
 
     Q_INVOKABLE bool toggleReplayArm();
     Q_INVOKABLE bool saveReplayClip();
@@ -247,6 +250,7 @@ public:
     Q_INVOKABLE void setStartWithSystem(bool enabled);
     Q_INVOKABLE void setStartMinimizedToTray(bool enabled);
     Q_INVOKABLE bool setRunAsAdmin(bool enabled);
+    Q_INVOKABLE void setAutoUpdate(bool enabled);
     Q_INVOKABLE void setConfirmBeforeDelete(bool enabled);
     Q_INVOKABLE void setReplayMode(const QString& mode);
     Q_INVOKABLE void setCaptureFps(int fps);
@@ -355,6 +359,7 @@ private:
     std::unique_ptr<ScreenshotService> m_screenshotService;
     std::unique_ptr<MediaEditorController> m_editorController;
     std::unique_ptr<ExportQueue> m_exportQueue;
+    std::unique_ptr<Updater> m_updater;
 
     QStringList m_detectedEncoders;
     QStringList m_supportedCodecs{QStringLiteral("h264")};
@@ -439,6 +444,7 @@ private:
     bool m_wasFullscreen = false;
     bool m_initialized = false;
     bool m_shuttingDown = false;
+    bool m_restartRequested = false;
 };
 
 }
