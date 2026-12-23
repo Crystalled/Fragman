@@ -1163,7 +1163,8 @@ void TestExport::testExportFallbackNamingAndPartialCleanup()
     QCOMPARE(completed.count(), 2);
     const QString gifA = completed.at(0).at(1).toString();
     QVERIFY(gifA != completed.at(1).at(1).toString());
-    QCOMPARE(QImageReader(gifA).size(), QSize(640, 360));
+    const Thumbnailer::VideoInfo gifInfo = Thumbnailer::probeVideo(gifA);
+    QCOMPARE(QSize(gifInfo.width, gifInfo.height), QSize(640, 360));
 
     queue.setHardwareEncoderName(QStringLiteral("h264_missing"));
     const QString cpuOut = tempDir.filePath(QStringLiteral("cpu.mp4"));

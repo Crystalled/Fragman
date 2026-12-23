@@ -112,7 +112,9 @@ private:
     ConfigManager* m_config = nullptr;
     QList<HotkeyBinding> m_bindings;
     QMap<HotkeyAction, QString> m_portalTriggerDescriptions;
+#ifdef __linux__
     std::unique_ptr<LinuxHotkeyBackend> m_linuxBackend;
+#endif
     int m_conflictCount = 0;
     bool m_nativeHooksEnabled = false;
     bool m_nativeRegistered = false;

@@ -540,9 +540,12 @@ QString MediaEditorController::saveEditedScreenshot(
         return {};
     }
 
-    QImageReader reader(m_current.filePath);
-    reader.setAutoTransform(true);
-    const QImage src = reader.read();
+    QImage src;
+    {
+        QImageReader reader(m_current.filePath);
+        reader.setAutoTransform(true);
+        src = reader.read();
+    }
     if (src.isNull()) {
         return {};
     }
