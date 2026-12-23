@@ -387,7 +387,7 @@ smoke() {
     launcher=$!
     for ((i = 0; i < 40; i++)); do
         sleep 0.5
-        pid="$(our_pids | head -n1)"
+        pid="$(our_pids | sed -n 1p)"
         [[ -n "${pid}" ]] && grep -q 'libqquicklayoutsplugin' "/proc/${pid}/maps" 2>/dev/null && break
     done
     sleep 4
@@ -442,7 +442,7 @@ step "Size of the staged files"
 du -sh --apparent-size "${APPDIR}" | awk '{print "  total " $1}'
 (cd "${BIN}" && du -sk --apparent-size -- * | sort -rn | awk '{printf "  %8.1f MB  %s\n", $1/1024, $2}')
 echo "  largest libraries:"
-(cd "${LIB}" && du -kL --apparent-size -- * | sort -rn | head -n 15 | awk '{printf "  %8.1f MB  %s\n", $1/1024, $2}')
+(cd "${LIB}" && du -kL --apparent-size -- * | sort -rn | awk 'NR <= 15 {printf "  %8.1f MB  %s\n", $1/1024, $2}')
 
 step "Creating the AppImage"
 mkdir -p "${DIST_DIR}"
