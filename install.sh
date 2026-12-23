@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-base="${CLIPSTUDIO_URL:-https://github.com/Crystalled/clipfarming/releases/latest/download}"
+base="${CLIPSTUDIO_URL:-https://github.com/Crystalled/ClipStudio/releases/latest/download}"
 kind="${1:-auto}"
 
 die() {

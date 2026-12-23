@@ -10,8 +10,8 @@
     <p>Records gameplay, keeps an instant replay buffer, takes screenshots and includes a clip library and editor. Everything stays on your computer.</p>
     <p xml:lang="tr">Oyununuzu kaydeder, anlık tekrar tutar, ekran görüntüsü alır; klip kütüphanesi ve düzenleyici içerir. Her şey bilgisayarınızda kalır.</p>
   </description>
-  <url type="homepage">https://github.com/Crystalled/clipfarming</url>
-  <url type="bugtracker">https://github.com/Crystalled/clipfarming/issues</url>
+  <url type="homepage">https://github.com/Crystalled/ClipStudio</url>
+  <url type="bugtracker">https://github.com/Crystalled/ClipStudio/issues</url>
   <launchable type="desktop-id">clipstudio.desktop</launchable>
   <provides>
     <binary>ClipStudio</binary>

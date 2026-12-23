@@ -6,7 +6,7 @@ section: video
 priority: optional
 maintainer: crystalled <86270731+Crystalled@users.noreply.github.com>
 description: Game clip recorder with instant replay, screenshots and an editor.
-homepage: https://github.com/Crystalled/clipfarming
+homepage: https://github.com/Crystalled/ClipStudio
 license: GPL-3.0-or-later
 
 contents:

@@ -3,7 +3,7 @@
     $ProgressPreference = 'SilentlyContinue'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-    $base = 'https://github.com/Crystalled/clipfarming/releases/latest/download'
+    $base = 'https://github.com/Crystalled/ClipStudio/releases/latest/download'
     $name = 'ClipStudio-Setup.exe'
     $setup = Join-Path $env:TEMP $name
     $sums = Join-Path $env:TEMP 'ClipStudio-SHA256SUMS'

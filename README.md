@@ -6,10 +6,10 @@
 
 Instant replay, recording, screenshots and clip editing for Windows and Linux.
 
-[![Windows 10+](https://img.shields.io/badge/Windows-10%2B-1ED760?style=flat-square&labelColor=121212)](https://github.com/Crystalled/clipfarming/releases/latest)
-[![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-1ED760?style=flat-square&labelColor=121212)](https://github.com/Crystalled/clipfarming/releases/latest)
+[![Windows 10+](https://img.shields.io/badge/Windows-10%2B-1ED760?style=flat-square&labelColor=121212)](https://github.com/Crystalled/ClipStudio/releases/latest)
+[![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-1ED760?style=flat-square&labelColor=121212)](https://github.com/Crystalled/ClipStudio/releases/latest)
 [![License: GPL v3+](https://img.shields.io/badge/License-GPL_v3+-1ED760?style=flat-square&labelColor=121212)](LICENSE)
-[![Build](https://github.com/Crystalled/clipfarming/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Crystalled/clipfarming/actions/workflows/build.yml)
+[![Build](https://github.com/Crystalled/ClipStudio/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Crystalled/ClipStudio/actions/workflows/build.yml)
 
 **English** · [Türkçe](README.tr.md)
 
@@ -24,34 +24,35 @@ Instant replay, recording, screenshots and clip editing for Windows and Linux.
 - **Screenshots** of the full screen or a selected region.
 - **Editor** for trimming, cropping, bookmarks and export to MP4, WebP or GIF, with an optional target file size.
 - **Library** with search, favorites and a storage quota.
+- **Automatic updates** on Windows download only what changed and install on the next start. You can turn them off.
 - **Local only.** Your clips stay on your computer. The interface is available in English and Turkish.
 
 ## Download
 
 | Platform | File |
 | --- | --- |
-| Windows 10, 11 | [**ClipStudio-Setup.exe**](https://github.com/Crystalled/clipfarming/releases/latest/download/ClipStudio-Setup.exe) |
-| Linux | [**ClipStudio-x86_64.AppImage**](https://github.com/Crystalled/clipfarming/releases/latest/download/ClipStudio-x86_64.AppImage) |
-| Debian 13+ | [clipstudio-amd64.deb](https://github.com/Crystalled/clipfarming/releases/latest/download/clipstudio-amd64.deb) |
-| Fedora, openSUSE | [clipstudio-x86_64.rpm](https://github.com/Crystalled/clipfarming/releases/latest/download/clipstudio-x86_64.rpm) |
-| Arch Linux | [clipstudio-x86_64.pkg.tar.zst](https://github.com/Crystalled/clipfarming/releases/latest/download/clipstudio-x86_64.pkg.tar.zst) |
+| Windows 10, 11 | [**ClipStudio-Setup.exe**](https://github.com/Crystalled/ClipStudio/releases/latest/download/ClipStudio-Setup.exe) |
+| Linux | [**ClipStudio-x86_64.AppImage**](https://github.com/Crystalled/ClipStudio/releases/latest/download/ClipStudio-x86_64.AppImage) |
+| Debian 13+ | [clipstudio-amd64.deb](https://github.com/Crystalled/ClipStudio/releases/latest/download/clipstudio-amd64.deb) |
+| Fedora, openSUSE | [clipstudio-x86_64.rpm](https://github.com/Crystalled/ClipStudio/releases/latest/download/clipstudio-x86_64.rpm) |
+| Arch Linux | [clipstudio-x86_64.pkg.tar.zst](https://github.com/Crystalled/ClipStudio/releases/latest/download/clipstudio-x86_64.pkg.tar.zst) |
 
 **Windows** (PowerShell)
 
 ```powershell
-irm https://raw.githubusercontent.com/Crystalled/clipfarming/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/Crystalled/ClipStudio/main/install.ps1 | iex
 ```
 
 **Linux** (picks the package for your distribution)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Crystalled/clipfarming/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Crystalled/ClipStudio/main/install.sh | sh
 ```
 
 **AppImage** (no root)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Crystalled/clipfarming/main/install.sh | sh -s -- --appimage
+curl -fsSL https://raw.githubusercontent.com/Crystalled/ClipStudio/main/install.sh | sh -s -- --appimage
 ```
 
 ## Build
