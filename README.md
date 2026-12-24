@@ -11,7 +11,7 @@ Instant replay, recording, screenshots and clip editing for Windows and Linux.
 [![License: GPL v3+](https://img.shields.io/badge/License-GPL_v3+-1ED760?style=flat-square&labelColor=121212)](LICENSE)
 [![Build](https://github.com/Crystalled/ClipStudio/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Crystalled/ClipStudio/actions/workflows/build.yml)
 
-**English** · [Türkçe](README.tr.md)
+**English** · [Turkish](README.tr.md)
 
 <img src="assets/screenshot.png" width="860" alt="ClipStudio home screen">
 
