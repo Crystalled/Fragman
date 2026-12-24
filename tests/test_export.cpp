@@ -5,10 +5,12 @@
 #include "editor/ExportQueue.h"
 #include "editor/MediaEditorController.h"
 #include "editor/MpvItem.h"
+#include "library/ClipMedia.h"
 #include "library/Database.h"
 #include "library/LibraryModel.h"
 #include "library/Thumbnailer.h"
 
+#include <algorithm>
 #include <QRegularExpression>
 #include <QApplication>
 #include <QColor>
@@ -148,6 +150,7 @@ private slots:
     void testManualReplayStateSurvivesRestart();
     void testVaapiExportArgumentsAndLinuxAutostart();
     void testExportFallbackNamingAndPartialCleanup();
+    void testTrackMixAndCropReachTheOutput();
 };
 
 void TestExport::initTestCase()
@@ -352,7 +355,7 @@ void TestExport::testRealFfmpegLosslessTargetSizeAndAnimatedExports()
     QCOMPARE(shotRow->gameName, QStringLiteral("VALORANT"));
     const std::optional<MediaItem> exportRow = db.getByPath(exportSample);
     QVERIFY(exportRow.has_value());
-    QCOMPARE(exportRow->gameName, QStringLiteral("CS2"));
+    QCOMPARE(exportRow->gameName, QStringLiteral("Counter-Strike 2"));
 
     QCOMPARE(db.totalCount(), 10);
     thumb.waitForDone();
@@ -955,6 +958,67 @@ void TestExport::testAppCoreSettingsOsdAndPreviews()
         }
     }
 
+    {
+        QQuickWindow* window = core.mainWindow();
+        const auto find = [window](const QString& name) -> QQuickItem* {
+            for (QQuickItem* item : window->findChildren<QQuickItem*>()) {
+                if (item->objectName() == name && item->isVisible()) {
+                    return item;
+                }
+            }
+            return nullptr;
+        };
+        const auto drag = [window](const QPointF& from, const QPointF& to) {
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, from.toPoint());
+            for (int i = 1; i <= 4; ++i) {
+                QTest::mouseMove(window, (from + (to - from) * i / 4.0).toPoint(), 20);
+            }
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, to.toPoint());
+        };
+        const auto click = [window](QQuickItem* item) {
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, item->mapToScene(item->boundingRect().center()).toPoint());
+        };
+        MediaEditorController* editor = core.editorController();
+        editor->resetTrim();
+        QTest::qWait(300);
+
+        QQuickItem* timeline = find(QStringLiteral("editorTimeline"));
+        QVERIFY(timeline);
+        const qreal middle = timeline->height() / 2;
+        drag(timeline->mapToScene({4, middle}), timeline->mapToScene({4 + timeline->width() / 2, middle}));
+        QVERIFY(editor->hasTrimRange());
+        QVERIFY(std::abs(editor->trimStartMs() - editor->durationMs() / 2) < 60);
+
+        QQuickItem* cropTab = find(QStringLiteral("editorTool_crop"));
+        QVERIFY(cropTab);
+        click(cropTab);
+        editor->setCropNormalized(0.0, 0.0, 1.0, 0.8);
+        QTRY_VERIFY(find(QStringLiteral("editorCropOverlay")));
+        QQuickItem* overlay = find(QStringLiteral("editorCropOverlay"));
+        drag(overlay->mapToScene({overlay->width() - 6, overlay->height() * 0.8 - 6}),
+             overlay->mapToScene({overlay->width() / 2 - 6, overlay->height() / 2 - 6}));
+        QVERIFY(std::abs(editor->cropW() - 0.5) < 0.05);
+        QVERIFY(std::abs(editor->cropH() - 0.5) < 0.05);
+
+        QVERIFY(core.configManager()->setValue(QStringLiteral("storage"), QStringLiteral("outputDirectory"),
+                                               tempDir.filePath(QStringLiteral("editor_out"))));
+        QSignalSpy exported(core.exportQueue(), &ExportQueue::jobCompleted);
+        click(find(QStringLiteral("editorSaveButton")));
+        QTRY_COMPARE_WITH_TIMEOUT(exported.count(), 1, 20000);
+        const QString path = exported.at(0).at(1).toString();
+        const Thumbnailer::VideoInfo info = Thumbnailer::probeVideo(path);
+        QVERIFY(std::abs(info.width - editor->cropPixelRect().width()) <= 2);
+        QVERIFY(std::abs(info.durationMs - editor->trimmedDurationMs()) < 200);
+        editor->resetCrop();
+        editor->resetTrim();
+        for (const MediaItem& item : core.database()->queryMedia()) {
+            if (QFileInfo(item.filePath) == QFileInfo(path)) {
+                QVERIFY(core.libraryModel()->deleteItem(item.id, true));
+            }
+        }
+    }
+
+    core.libraryModel()->setTypeFilter(QStringLiteral("all"));
     QCOMPARE(core.editorController()->mediaTotalCount(), 2);
     const int initialPos = core.editorController()->mediaPositionIndex();
     QVERIFY(initialPos == 1 || initialPos == 2);
@@ -1209,6 +1273,77 @@ void TestExport::testExportFallbackNamingAndPartialCleanup()
     QCOMPARE(failed.count(), 1);
     QVERIFY(!QFileInfo::exists(broken));
     QVERIFY(QFileInfo::exists(src));
+}
+
+void TestExport::testTrackMixAndCropReachTheOutput()
+{
+    const QString ffmpeg = Thumbnailer::resolveFfmpegExecutable();
+    QVERIFY(!ffmpeg.isEmpty());
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString src = tempDir.filePath(QStringLiteral("tracks.mp4"));
+
+    // Track 1 is the mix of everything, track 2 is loud and track 3 is silent.
+    QProcess proc;
+    proc.start(ffmpeg, {QStringLiteral("-y"), QStringLiteral("-loglevel"), QStringLiteral("error"),
+        QStringLiteral("-f"), QStringLiteral("lavfi"), QStringLiteral("-i"), QStringLiteral("testsrc2=size=640x360:rate=30:duration=2"),
+        QStringLiteral("-f"), QStringLiteral("lavfi"), QStringLiteral("-i"), QStringLiteral("sine=frequency=440:duration=2"),
+        QStringLiteral("-f"), QStringLiteral("lavfi"), QStringLiteral("-i"), QStringLiteral("anullsrc=r=44100:cl=mono:d=2"),
+        QStringLiteral("-map"), QStringLiteral("0:v"), QStringLiteral("-map"), QStringLiteral("1:a"),
+        QStringLiteral("-map"), QStringLiteral("1:a"), QStringLiteral("-map"), QStringLiteral("2:a"),
+        QStringLiteral("-c:v"), QStringLiteral("libx264"), QStringLiteral("-preset"), QStringLiteral("ultrafast"),
+        QStringLiteral("-c:a"), QStringLiteral("aac"), src});
+    QVERIFY(proc.waitForFinished(25000));
+    QCOMPARE(proc.exitCode(), 0);
+
+    Database db;
+    QVERIFY(db.open(tempDir.filePath(QStringLiteral("tracks.db"))));
+    MediaItem item;
+    item.filePath = src;
+    item.fileName = QStringLiteral("tracks.mp4");
+    item.mediaType = QStringLiteral("clip");
+    item.gameName = QStringLiteral("VALORANT");
+    item.createdAtMs = 1700000000000LL;
+    item.durationMs = 2000;
+    item.width = 640;
+    item.height = 360;
+    const qint64 id = db.upsertMedia(item);
+
+    const auto track = [](int trackId, bool enabled, double gainDb) {
+        return QVariantMap{{QStringLiteral("id"), trackId}, {QStringLiteral("enabled"), enabled}, {QStringLiteral("gainDb"), gainDb}};
+    };
+    const auto audible = [](const QString& path) {
+        const QByteArray levels = ClipMedia::readWaveform(path);
+        return std::any_of(levels.cbegin(), levels.cend(), [](char level) { return static_cast<uchar>(level) > 8; });
+    };
+
+    ExportQueue queue(&db, nullptr, nullptr, nullptr);
+    QSignalSpy failed(&queue, &ExportQueue::jobFailed);
+    const auto run = [&](const QString& name, const QRect& crop, const QVariantList& tracks) {
+        const QString out = tempDir.filePath(name);
+        queue.enqueueLosslessTrim(id, 0, 2000, out, 1.0, 100.0, false, false, crop, tracks);
+        queue.waitForIdle();
+        return out;
+    };
+
+    const QString untouched = run(QStringLiteral("untouched.mp4"), {}, {track(2, true, 0), track(3, true, 0)});
+    QVERIFY(audible(untouched));
+    const QString loudOnly = run(QStringLiteral("loud.mp4"), {}, {track(2, true, 3), track(3, false, 0)});
+    QVERIFY(audible(loudOnly));
+    const QString silentOnly = run(QStringLiteral("silent.mp4"), {}, {track(2, false, 0), track(3, true, 0)});
+    QVERIFY(!audible(silentOnly));
+    const QString cropped = run(QStringLiteral("cropped.mp4"), QRect(100, 0, 200, 360), {track(2, true, -6), track(3, true, 0)});
+    QVERIFY(audible(cropped));
+    const Thumbnailer::VideoInfo info = Thumbnailer::probeVideo(cropped);
+    QCOMPARE(QSize(info.width, info.height), QSize(200, 360));
+    QCOMPARE(Thumbnailer::probeVideo(silentOnly).width, 640);
+
+    const QString sized = tempDir.filePath(QStringLiteral("sized.mp4"));
+    QVERIFY(queue.enqueueTargetSizeExport(id, 0, 2000, 5.0, false, {}, sized, 1.0, 100.0, false,
+                                          {track(2, false, 0), track(3, true, 0)}) > 0);
+    QVERIFY(queue.waitForIdle());
+    QVERIFY(!audible(sized));
+    QCOMPARE(failed.count(), 0);
 }
 
 QTEST_MAIN(TestExport)
