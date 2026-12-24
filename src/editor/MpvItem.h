@@ -32,6 +32,8 @@ class MpvItem : public QQuickItem {
     Q_PROPERTY(double playbackSpeed READ playbackSpeed WRITE setPlaybackSpeed NOTIFY playbackSpeedChanged)
     Q_PROPERTY(bool muted READ isMuted WRITE setMuted NOTIFY mutedChanged)
     Q_PROPERTY(bool hwdecDisabled READ hwdecDisabled WRITE setHwdecDisabled NOTIFY hwdecDisabledChanged)
+    Q_PROPERTY(QSize videoSize READ videoSize NOTIFY videoSizeChanged)
+    Q_PROPERTY(bool loop READ loop WRITE setLoop NOTIFY loopChanged)
     Q_PROPERTY(bool trimRangeActive READ trimRangeActive WRITE setTrimRangeActive NOTIFY trimBoundsChanged)
     Q_PROPERTY(double trimStartSec READ trimStartSec WRITE setTrimStartSec NOTIFY trimBoundsChanged)
     Q_PROPERTY(double trimEndSec READ trimEndSec WRITE setTrimEndSec NOTIFY trimBoundsChanged)
@@ -64,6 +66,8 @@ public:
     double playbackSpeed() const;
     bool isMuted() const;
     bool hwdecDisabled() const;
+    QSize videoSize() const;
+    bool loop() const;
     bool trimRangeActive() const;
     double trimStartSec() const;
     double trimEndSec() const;
@@ -77,6 +81,7 @@ public:
     void setPlaybackSpeed(double speed);
     void setMuted(bool muted);
     void setHwdecDisabled(bool disabled);
+    void setLoop(bool loop);
     void setTrimRangeActive(bool active);
     void setTrimStartSec(double sec);
     void setTrimEndSec(double sec);
@@ -115,6 +120,8 @@ signals:
     void playbackSpeedChanged();
     void mutedChanged();
     void hwdecDisabledChanged();
+    void videoSizeChanged();
+    void loopChanged();
     void trimBoundsChanged();
     void zoomPanChanged();
     void audioTracksChanged();
@@ -141,6 +148,7 @@ private:
     bool updateTrackGainDbInternal(int trackId, double gainDb, bool applyNow);
     void applyAudioMixing(bool restorePosition = true);
     QRectF computeZoomedNodeRect() const;
+    QSize renderSize() const;
     void handlePropertyChange(const char* name, int format, void* data);
 
     static void onMpvEvents(void* ctx);
@@ -169,6 +177,7 @@ private:
     bool m_postLoadRestartPending = false;
     qint64 m_postLoadGuardUntilMs = 0;
     int m_postLoadSnapCount = 0;
+    bool m_loop = false;
     bool m_trimRangeActive = false;
     double m_trimStartSec = 0.0;
     double m_trimEndSec = 0.0;
@@ -182,6 +191,7 @@ private:
     bool m_previewGainDirty = false;
     bool m_needsBufferClear = true;
     QImage m_swBuffer;
+    QSize m_videoSize;
 };
 
 }

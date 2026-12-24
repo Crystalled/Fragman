@@ -2,6 +2,7 @@
 #include "capture/ScreenshotService.h"
 #include "core/ConfigManager.h"
 #include "library/LibraryModel.h"
+#include "library/MediaText.h"
 #include "library/Thumbnailer.h"
 
 #include <QClipboard>
@@ -12,6 +13,8 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QImageReader>
+#include <QPainter>
+#include <QPolygonF>
 #include <QSaveFile>
 #include <QVariantMap>
 
@@ -51,9 +54,12 @@ QString MediaEditorController::mediaType() const { return m_hasMedia ? m_current
 bool MediaEditorController::isVideo() const { return m_hasMedia && m_current.mediaType != QStringLiteral("screenshot"); }
 bool MediaEditorController::isScreenshot() const { return m_hasMedia && m_current.mediaType == QStringLiteral("screenshot"); }
 QString MediaEditorController::gameName() const { return m_hasMedia ? m_current.gameName : QString(); }
+QString MediaEditorController::title() const { return m_hasMedia ? media_text::title(m_current) : QString(); }
+QString MediaEditorController::subtitle() const { return m_hasMedia ? media_text::subtitle(m_current) : QString(); }
 int MediaEditorController::width() const { return m_hasMedia ? m_current.width : 0; }
 int MediaEditorController::height() const { return m_hasMedia ? m_current.height : 0; }
 qint64 MediaEditorController::durationMs() const { return m_hasMedia ? m_current.durationMs : 0; }
+qint64 MediaEditorController::fileSizeBytes() const { return m_current.fileSizeBytes; }
 bool MediaEditorController::favorite() const { return m_hasMedia && m_current.favorite; }
 
 bool MediaEditorController::cropEnabled() const { return m_cropEnabled; }
@@ -284,7 +290,8 @@ void MediaEditorController::refreshNavigationContext()
                 nextNextTitle = rowTitle(found + 1);
             }
         } else if (m_db && m_db->isOpen()) {
-            const QList<MediaItem> all = m_db->queryMedia();
+            QList<MediaItem> all = m_db->queryMedia();
+            erase_if(all, [this](const MediaItem& item) { return item.mediaType != m_current.mediaType; });
             const auto it = std::find_if(all.cbegin(), all.cend(), [this](const MediaItem& item) {
                 return item.id == m_current.id;
             });
@@ -340,6 +347,33 @@ void MediaEditorController::toggleFavorite()
     }
 }
 
+void MediaEditorController::setTitle(const QString& title)
+{
+    if (!m_hasMedia || !m_db) {
+        return;
+    }
+    const QString next = title.trimmed() == m_current.gameName ? QString() : title.trimmed();
+    if (m_db->setTitle(m_current.id, next)) {
+        refreshCurrent();
+        if (m_libraryModel) {
+            m_libraryModel->reload();
+        }
+    }
+}
+
+void MediaEditorController::refreshCurrent()
+{
+    if (!m_hasMedia || !m_db) {
+        return;
+    }
+    if (const std::optional<MediaItem> row = m_db->getById(m_current.id)) {
+        m_current.title = row->title;
+        m_current.gameName = row->gameName;
+        m_current.favorite = row->favorite;
+        emit mediaChanged();
+    }
+}
+
 void MediaEditorController::reloadBookmarks()
 {
     if (!m_db || !m_hasMedia) {
@@ -356,6 +390,11 @@ qint64 MediaEditorController::addBookmark(qint64 timestampMs, const QString& lab
         return 0;
     }
     const qint64 clampedMs = std::max<qint64>(0, timestampMs);
+    for (const BookmarkItem& bookmark : std::as_const(m_bookmarks)) {
+        if (std::abs(bookmark.timestampMs - clampedMs) < 100) {
+            return bookmark.id;
+        }
+    }
     const QString effectiveLabel = label.trimmed().isEmpty()
         ? formatTimestampMs(clampedMs)
         : label.trimmed();
@@ -561,7 +600,58 @@ QString MediaEditorController::saveEditedScreenshot(
         (targetWidth != edited.width() || targetHeight != edited.height())) {
         edited = edited.scaled(targetWidth, targetHeight, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     }
+    return storeScreenshot(edited, overwriteOriginal, QStringLiteral("edited"));
+}
 
+QString MediaEditorController::saveMarkup(const QVariantList& strokes)
+{
+    if (!m_hasMedia || !isScreenshot() || strokes.isEmpty()) {
+        return {};
+    }
+    QImageReader reader(m_current.filePath);
+    reader.setAutoTransform(true);
+    QImage image = reader.read().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (image.isNull()) {
+        return {};
+    }
+
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const qreal penWidth = std::max(2.0, image.width() * 0.0035);
+    for (const QVariant& entry : strokes) {
+        const QVariantMap stroke = entry.toMap();
+        QPolygonF points;
+        for (const QVariant& value : stroke.value(QStringLiteral("points")).toList()) {
+            const QVariantMap point = value.toMap();
+            points.append(QPointF(point.value(QStringLiteral("x")).toReal() * image.width(),
+                                  point.value(QStringLiteral("y")).toReal() * image.height()));
+        }
+        if (points.size() < 2) {
+            continue;
+        }
+        painter.setPen(QPen(QColor(stroke.value(QStringLiteral("color")).toString()), penWidth,
+                            Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        const QString tool = stroke.value(QStringLiteral("tool")).toString();
+        if (tool == QStringLiteral("box")) {
+            painter.drawRect(QRectF(points.first(), points.last()).normalized());
+        } else if (tool == QStringLiteral("arrow")) {
+            const QPointF tip = points.last();
+            const qreal angle = std::atan2(tip.y() - points.first().y(), tip.x() - points.first().x());
+            const qreal head = penWidth * 5.0;
+            painter.drawLine(points.first(), tip);
+            for (const qreal turn : {-0.5, 0.5}) {
+                painter.drawLine(tip, tip - QPointF(head * std::cos(angle + turn), head * std::sin(angle + turn)));
+            }
+        } else {
+            painter.drawPolyline(points);
+        }
+    }
+    painter.end();
+    return storeScreenshot(image, false, QStringLiteral("mark"));
+}
+
+QString MediaEditorController::storeScreenshot(const QImage& edited, bool overwriteOriginal, const QString& suffix)
+{
     const QString fmtSetting = m_config ? m_config->screenshotFormat() : QStringLiteral("png");
     const int quality = m_config ? m_config->screenshotQuality() : 92;
     const auto [qtFmt, ext] = ScreenshotService::resolveFormatAndExtension(
@@ -577,7 +667,7 @@ QString MediaEditorController::saveEditedScreenshot(
             ? QDir(QDir(m_config->outputDirectory()).filePath(QStringLiteral("Screenshots")))
             : fi.absoluteDir();
         destDir.mkpath(QStringLiteral("."));
-        const QString base = QStringLiteral("%1_edited_%2").arg(fi.completeBaseName(), stamp);
+        const QString base = QStringLiteral("%1_%2_%3").arg(fi.completeBaseName(), suffix, stamp);
         outPath = destDir.filePath(base + QLatin1Char('.') + ext);
         for (int n = 2; QFileInfo::exists(outPath); ++n) {
             outPath = destDir.filePath(QStringLiteral("%1_%2.%3").arg(base).arg(n).arg(ext));

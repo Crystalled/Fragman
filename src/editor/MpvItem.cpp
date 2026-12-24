@@ -180,9 +180,9 @@ void MpvItem::initMpv()
     mpv_set_option_string(m_mpv, "cache", "no");
     mpv_set_option_string(m_mpv, "config", "no");
     mpv_set_option_string(m_mpv, "load-scripts", "no");
-    mpv_set_option_string(m_mpv, "sws-scaler", "bicubic");
-    mpv_set_option_string(m_mpv, "sws-fast", "no");
-    mpv_set_option_string(m_mpv, "sws-allow-zimg", "yes");
+    mpv_set_option_string(m_mpv, "sws-scaler", "fast-bilinear");
+    mpv_set_option_string(m_mpv, "sws-fast", "yes");
+    mpv_set_option_string(m_mpv, "sws-allow-zimg", "no");
     mpv_set_option_string(m_mpv, "video-zoom", "0");
     mpv_set_option_string(m_mpv, "video-pan-x", "0");
     mpv_set_option_string(m_mpv, "video-pan-y", "0");
@@ -204,6 +204,7 @@ void MpvItem::initMpv()
     mpv_observe_property(m_mpv, 0, "mute", MPV_FORMAT_FLAG);
     mpv_observe_property(m_mpv, 0, "track-list", MPV_FORMAT_NONE);
     mpv_observe_property(m_mpv, 0, "eof-reached", MPV_FORMAT_FLAG);
+    mpv_observe_property(m_mpv, 0, "video-out-params", MPV_FORMAT_NONE);
 
     mpv_set_wakeup_callback(m_mpv, &MpvItem::onMpvEvents, this);
 
@@ -366,7 +367,21 @@ void MpvItem::handlePropertyChange(const char* name, int format, void* data)
     if (!name) {
         return;
     }
-    if (std::strcmp(name, "pause") == 0 && format == MPV_FORMAT_FLAG && data) {
+    if (std::strcmp(name, "video-out-params") == 0) {
+        int64_t videoWidth = 0;
+        int64_t videoHeight = 0;
+        if (mpv_get_property(m_mpv, "dwidth", MPV_FORMAT_INT64, &videoWidth) >= 0 &&
+            mpv_get_property(m_mpv, "dheight", MPV_FORMAT_INT64, &videoHeight) >= 0 &&
+            videoWidth > 0 && videoHeight > 0) {
+            const QSize size(static_cast<int>(videoWidth), static_cast<int>(videoHeight));
+            if (m_videoSize != size) {
+                m_videoSize = size;
+                m_frameDirty.store(true);
+                update();
+                emit videoSizeChanged();
+            }
+        }
+    } else if (std::strcmp(name, "pause") == 0 && format == MPV_FORMAT_FLAG && data) {
         const bool nowPlaying = (*static_cast<int*>(data) == 0);
         if (nowPlaying) {
             m_postLoadRestartPending = false;
@@ -640,7 +655,26 @@ QRectF MpvItem::computeZoomedNodeRect() const
     const qreal maxShiftY = (drawH - h) * 0.5;
     const qreal shiftX = std::clamp(m_panX * drawW, -maxShiftX, maxShiftX);
     const qreal shiftY = std::clamp(m_panY * drawH, -maxShiftY, maxShiftY);
-    return QRectF((w - drawW) * 0.5 + shiftX, (h - drawH) * 0.5 + shiftY, drawW, drawH);
+    const QSizeF fitted = m_videoSize.isEmpty()
+        ? QSizeF(drawW, drawH)
+        : QSizeF(m_videoSize).scaled(drawW, drawH, Qt::KeepAspectRatio);
+    return QRectF((w - fitted.width()) * 0.5 + shiftX, (h - fitted.height()) * 0.5 + shiftY,
+                  fitted.width(), fitted.height());
+}
+
+QSize MpvItem::renderSize() const
+{
+    const qreal dpr = window()->effectiveDevicePixelRatio();
+    const QSizeF itemPixels(width() * dpr, height() * dpr);
+    if (m_videoSize.isEmpty()) {
+        return QSize(std::max(2, qRound(itemPixels.width())), std::max(2, qRound(itemPixels.height())));
+    }
+    constexpr qreal kOversizeLimit = 1.7;
+    const QSizeF fitted = QSizeF(m_videoSize).scaled(itemPixels * std::max(m_zoomLevel, qreal(1.0)), Qt::KeepAspectRatio);
+    if (m_videoSize.width() <= 1920 || m_videoSize.width() <= fitted.width() * kOversizeLimit) {
+        return m_videoSize;
+    }
+    return QSize(std::max(2, qRound(fitted.width())), std::max(2, qRound(fitted.height())));
 }
 
 bool MpvItem::isAvailable() const { return m_available; }
@@ -653,6 +687,8 @@ double MpvItem::volume() const { return m_volume; }
 double MpvItem::playbackSpeed() const { return m_playbackSpeed; }
 bool MpvItem::isMuted() const { return m_muted; }
 bool MpvItem::hwdecDisabled() const { return m_hwdecDisabled; }
+QSize MpvItem::videoSize() const { return m_videoSize; }
+bool MpvItem::loop() const { return m_loop; }
 bool MpvItem::trimRangeActive() const { return m_trimRangeActive; }
 double MpvItem::trimStartSec() const { return m_trimStartSec; }
 double MpvItem::trimEndSec() const { return m_trimEndSec; }
@@ -877,6 +913,20 @@ void MpvItem::syncSeekExact(double seconds)
 #else
     (void)seconds;
 #endif
+}
+
+void MpvItem::setLoop(bool loop)
+{
+    if (m_loop == loop) {
+        return;
+    }
+    m_loop = loop;
+#ifdef CLIPSTUDIO_HAS_LIBMPV
+    if (m_mpv) {
+        mpv_set_property_string(m_mpv, "loop-file", loop ? "inf" : "no");
+    }
+#endif
+    emit loopChanged();
 }
 
 void MpvItem::setTrimRangeActive(bool active)
@@ -1261,9 +1311,9 @@ QSGNode* MpvItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
         return oldNode;
     }
 
-    const qreal dpr = window()->effectiveDevicePixelRatio();
-    const int targetW = std::max(2, static_cast<int>(std::lround(width() * dpr)));
-    const int targetH = std::max(2, static_cast<int>(std::lround(height() * dpr)));
+    const QSize target = renderSize();
+    const int targetW = target.width();
+    const int targetH = target.height();
 
     const uint64_t mpvFlags = mpv_render_context_update(m_renderCtx);
     const bool hasNewMpvFrame = (mpvFlags & MPV_RENDER_UPDATE_FRAME) != 0;
@@ -1307,7 +1357,9 @@ QSGNode* MpvItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
     if (mpv_render_context_render(m_renderCtx, params) < 0) {
         return oldNode;
     }
-    for (int y = 0; y < targetH; ++y) {
+    const auto* firstPixel = static_cast<const uchar*>(pixels);
+    const bool opaque = m_videoSize == target && firstPixel[3] == 0xFF;
+    for (int y = 0; !opaque && y < targetH; ++y) {
         auto* line = reinterpret_cast<quint32*>(static_cast<uchar*>(pixels) + static_cast<std::size_t>(y) * stride);
         for (int x = 0; x < targetW; ++x) {
             line[x] |= kOpaqueAlpha;

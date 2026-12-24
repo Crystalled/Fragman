@@ -2,6 +2,7 @@
 
 #include "library/Database.h"
 
+#include <QImage>
 #include <QObject>
 #include <QRect>
 #include <QString>
@@ -26,9 +27,12 @@ class MediaEditorController : public QObject {
     Q_PROPERTY(bool isVideo READ isVideo NOTIFY mediaChanged)
     Q_PROPERTY(bool isScreenshot READ isScreenshot NOTIFY mediaChanged)
     Q_PROPERTY(QString gameName READ gameName NOTIFY mediaChanged)
+    Q_PROPERTY(QString title READ title NOTIFY mediaChanged)
+    Q_PROPERTY(QString subtitle READ subtitle NOTIFY mediaChanged)
     Q_PROPERTY(int width READ width NOTIFY mediaChanged)
     Q_PROPERTY(int height READ height NOTIFY mediaChanged)
     Q_PROPERTY(qint64 durationMs READ durationMs NOTIFY mediaChanged)
+    Q_PROPERTY(qint64 fileSizeBytes READ fileSizeBytes NOTIFY mediaChanged)
     Q_PROPERTY(bool favorite READ favorite NOTIFY mediaChanged)
     Q_PROPERTY(QVariantList bookmarks READ bookmarks NOTIFY bookmarksChanged)
 
@@ -71,9 +75,12 @@ public:
     bool isVideo() const;
     bool isScreenshot() const;
     QString gameName() const;
+    QString title() const;
+    QString subtitle() const;
     int width() const;
     int height() const;
     qint64 durationMs() const;
+    qint64 fileSizeBytes() const;
     bool favorite() const;
     QVariantList bookmarks() const;
 
@@ -104,6 +111,8 @@ public:
     Q_INVOKABLE bool openNextMedia();
     Q_INVOKABLE void closeMedia();
     Q_INVOKABLE void toggleFavorite();
+    Q_INVOKABLE void setTitle(const QString& title);
+    void refreshCurrent();
 
     Q_INVOKABLE qint64 addBookmark(qint64 timestampMs, const QString& label = {});
     Q_INVOKABLE bool removeBookmark(qint64 bookmarkId);
@@ -125,6 +134,7 @@ public:
         int targetWidth,
         int targetHeight,
         bool overwriteOriginal = false);
+    Q_INVOKABLE QString saveMarkup(const QVariantList& strokes);
 
 signals:
     void mediaChanged();
@@ -136,6 +146,7 @@ signals:
     void screenshotEditedSaved(const QString& filePath);
 
 private:
+    QString storeScreenshot(const QImage& edited, bool overwriteOriginal, const QString& suffix);
     void reloadBookmarks();
     void refreshNavigationContext();
     static QString formatTimestampMs(qint64 ms);

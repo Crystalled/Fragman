@@ -4,6 +4,7 @@
 #include "core/HotkeyManager.h"
 #include "editor/MediaEditorController.h"
 #include "editor/MpvItem.h"
+#include "library/ClipMedia.h"
 #include "library/Database.h"
 #include "library/LibraryModel.h"
 #include "library/Thumbnailer.h"
@@ -30,6 +31,7 @@
 #include <QVariantMap>
 #include <QtTest>
 
+#include <algorithm>
 #include <clocale>
 #include <cmath>
 #include <memory>
@@ -248,6 +250,14 @@ void TestEditor::testMpvAudioMixFilterAndLiveMultiTrackPlayback()
     if (!generateSyntheticMultiTrackMp4(mp4Path, 3)) {
         QSKIP("ffmpeg unavailable or failed to generate synthetic MP4");
     }
+    const QByteArray levels = ClipMedia::readWaveform(mp4Path);
+    QCOMPARE(levels.size(), 360);
+    QVERIFY(std::any_of(levels.cbegin(), levels.cend(), [](char level) { return static_cast<uchar>(level) > 20; }));
+
+    const QString stripPath = tempDir.filePath(QStringLiteral("strip.jpg"));
+    QVERIFY(ClipMedia::renderFilmstrip(mp4Path, 2000, stripPath));
+    QCOMPARE(QImage(stripPath).size(), QSize(14 * 160, 90));
+    QVERIFY(!ClipMedia::renderFilmstrip(tempDir.filePath(QStringLiteral("missing.mp4")), 2000, stripPath + QStringLiteral(".no.jpg")));
 
     QQuickWindow hostWindow;
     hostWindow.resize(640, 360);
@@ -399,6 +409,26 @@ void TestEditor::testEditorControllerCropResizeAndBookmarks()
     QCOMPARE(editedReader.size(), QSize(640, 360));
     QCOMPARE(db.totalCount(), 2);
     thumb.waitForDone();
+
+    QVERIFY(editor.openMedia(shotId));
+    const QImage beforeMark(srcShot);
+    const QVariantMap boxStroke{
+        {QStringLiteral("tool"), QStringLiteral("box")},
+        {QStringLiteral("color"), QStringLiteral("#00FF00")},
+        {QStringLiteral("points"), QVariantList{
+            QVariantMap{{QStringLiteral("x"), 0.25}, {QStringLiteral("y"), 0.25}},
+            QVariantMap{{QStringLiteral("x"), 0.75}, {QStringLiteral("y"), 0.75}}}}};
+    const QString markedPath = editor.saveMarkup({boxStroke});
+    QVERIFY(!markedPath.isEmpty() && markedPath != srcShot);
+    QCOMPARE(QImage(markedPath).size(), QSize(1920, 1080));
+    QVERIFY(QImage(markedPath).pixelColor(480, 540).green() > 200);
+    QCOMPARE(QImage(srcShot), beforeMark);
+    QCOMPARE(db.totalCount(), 3);
+    thumb.waitForDone();
+    QVERIFY(QFile::remove(markedPath));
+    QVERIFY(db.deleteMedia(db.getByPath(markedPath)->id));
+    model.reload();
+    QVERIFY(editor.openMedia(shotId));
 
     editor.applyAspectCrop(1.0);
     QVERIFY(editor.cropEnabled());
