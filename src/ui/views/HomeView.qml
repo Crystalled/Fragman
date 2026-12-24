@@ -65,8 +65,8 @@ Item {
         }
         onTriggered: {
             const levels = appCore.takeAudioLevels()
-            gameMeter.show(levels[gameMeter.track] || 0)
-            micMeter.show(levels[micMeter.track] || 0)
+            for (const meter of [gameMeter, chatMeter, systemMeter, micMeter])
+                meter.show(levels[meter.track] || 0)
         }
     }
 
@@ -87,18 +87,24 @@ Item {
 
         property string label: ""
         property string offLabel: ""
+        property string programs: ""
+        property bool optional: false
+        property bool touched: false
         property int track: -1
         property int lit: 0
         readonly property bool on: meter.track >= 0 && configManager.audioTracks[meter.track].enabled
-        readonly property int bars: 26
+        readonly property int bars: 18
+        // Only Windows sorts programs into tracks, and only while no fixed source is chosen.
+        readonly property bool sorted: Qt.platform.os === "windows" && meter.track >= 0
+            && !configManager.audioTracks[meter.track].sourceId
 
         function show(level) {
             const target = meter.on ? level * meter.bars : 0
             meter.lit = Math.round(target > meter.lit ? target : meter.lit * 0.8 + target * 0.2)
         }
 
-        visible: meter.track >= 0
-        width: view.wide ? 170 : 150
+        visible: meter.track >= 0 && (!meter.optional || meter.on || meter.touched)
+        width: 118
         height: 38
 
         Row {
@@ -137,7 +143,8 @@ Item {
 
         DarkToolTip {
             targetHovered: meterMouse.containsMouse
-            text: meter.on ? qsTr("Kaydetmeyi durdur") : qsTr("Yeniden kaydet")
+            text: (meter.sorted && meter.programs.length > 0 ? meter.programs + "\n" : "")
+                + (meter.on ? qsTr("Kaydetmeyi durdur") : qsTr("Yeniden kaydet"))
         }
 
         MouseArea {
@@ -145,7 +152,10 @@ Item {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: appCore.setAudioTrackEnabled(meter.track, !meter.on)
+            onClicked: {
+                meter.touched = true
+                appCore.setAudioTrackEnabled(meter.track, !meter.on)
+            }
         }
     }
 
@@ -235,15 +245,19 @@ Item {
             spacing: 22
 
             Item {
+                id: header
+                readonly property bool sideBySide: statusRow.implicitWidth + meters.width + buttons.width + 42 <= width
+
                 width: parent.width
-                height: view.roomy || !meters.visible ? 70 : 122
+                height: header.sideBySide || !meters.visible ? 70 : 122
 
                 Column {
                     anchors.verticalCenter: buttons.verticalCenter
-                    width: Math.max(0, (view.roomy && meters.visible ? meters.x : buttons.x) - 20)
+                    width: Math.max(0, (header.sideBySide && meters.visible ? meters.x : buttons.x) - 20)
                     spacing: 6
 
                     Row {
+                        id: statusRow
                         spacing: 12
 
                         Rectangle {
@@ -277,15 +291,32 @@ Item {
                 Row {
                     id: meters
                     visible: view.armed || appCore.recordingActive
-                    x: view.roomy ? buttons.x - width - 22 : 0
-                    y: view.roomy ? 16 : 84
-                    spacing: 20
+                    x: header.sideBySide ? buttons.x - width - 22 : 0
+                    y: header.sideBySide ? 16 : 84
+                    spacing: 16
 
                     Meter {
                         id: gameMeter
                         label: qsTr("Oyun sesi")
-                        offLabel: qsTr("Oyun sesi kapalı")
+                        offLabel: qsTr("Oyun kapalı")
+                        programs: qsTr("Yalnızca oyunlar. Oyun açık değilken hareket etmez.")
                         track: view.trackIndex("game")
+                    }
+                    Meter {
+                        id: chatMeter
+                        optional: true
+                        label: qsTr("Sohbet")
+                        offLabel: qsTr("Sohbet kapalı")
+                        programs: qsTr("Discord ve diğer sohbet uygulamaları")
+                        track: view.trackIndex("chat")
+                    }
+                    Meter {
+                        id: systemMeter
+                        optional: true
+                        label: qsTr("Diğer sesler")
+                        offLabel: qsTr("Diğerleri kapalı")
+                        programs: qsTr("Tarayıcı, müzik ve diğer uygulamalar")
+                        track: view.trackIndex("system")
                     }
                     Meter {
                         id: micMeter
