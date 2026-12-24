@@ -38,4 +38,6 @@ body:
 
         Windows: `%LOCALAPPDATA%\Fragman\Fragman\logs`
         Linux: `~/.local/share/Fragman/Fragman/logs`
+
+        Updated from ClipStudio / ClipStudio'dan güncellendiyse: `ClipStudio\ClipStudio\logs`
       render: text
