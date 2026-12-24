@@ -58,34 +58,37 @@ qreal easeInCubic(qreal t)
 }
 #endif
 
-QColor accentColorForKind(const QString& kind)
+struct KindColors {
+    QColor tile;
+    QColor ink;
+};
+
+KindColors colorsForKind(const QString& kind)
 {
-    if (kind == QStringLiteral("replay") || kind == QStringLiteral("clip") || kind == QStringLiteral("success")) {
-        return QColor(30, 215, 96);
-    }
-    if (kind == QStringLiteral("screenshot")) {
-        return QColor(56, 189, 248);
-    }
     if (kind == QStringLiteral("record") || kind == QStringLiteral("error")) {
-        return QColor(241, 94, 108);
+        return {QColor(208, 0, 0), QColor(255, 255, 255)};
     }
-    if (kind == QStringLiteral("bookmark") || kind == QStringLiteral("warning")) {
-        return QColor(255, 197, 51);
+    if (kind == QStringLiteral("warning")) {
+        return {QColor(255, 157, 66), QColor(33, 15, 0)};
     }
-    if (kind == QStringLiteral("replay_off")) {
-        return QColor(154, 164, 178);
+    if (kind == QStringLiteral("replay_off") || kind == QStringLiteral("info")) {
+        return {QColor(58, 58, 63), QColor(255, 255, 255)};
     }
-    return QColor(87, 193, 255);
+    return {QColor(255, 216, 74), QColor(28, 21, 0)};
 }
 
-void drawSemanticGlyph(QPainter& p, const QRectF& badgeRect, const QString& kind, const QColor& accent, qreal scale, const QColor& inkOverride = QColor())
+QColor progressColorForKind(const QString& kind)
+{
+    return kind == QStringLiteral("record") || kind == QStringLiteral("error") ? QColor(255, 75, 75) : QColor(255, 216, 74);
+}
+
+void drawSemanticGlyph(QPainter& p, const QRectF& badgeRect, const QString& kind, const QColor& ink, qreal scale)
 {
     p.save();
     p.setRenderHint(QPainter::Antialiasing, true);
 
     const QPointF c = badgeRect.center();
     const qreal r = badgeRect.width() * 0.29;
-    const QColor ink = inkOverride.isValid() ? inkOverride : ((kind == QStringLiteral("replay_off")) ? QColor(200, 208, 218) : accent.lighter(118));
     QPen strokePen(ink, std::max(1.3, 1.75 * scale), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
 
     if (kind == QStringLiteral("replay") || kind == QStringLiteral("replay_off")) {
@@ -115,7 +118,7 @@ void drawSemanticGlyph(QPainter& p, const QRectF& badgeRect, const QString& kind
 
         if (kind == QStringLiteral("replay_off")) {
             p.drawEllipse(c, r * 0.24, r * 0.24);
-            QPen slashPen(QColor(241, 94, 108), std::max(1.5, 1.85 * scale), Qt::SolidLine, Qt::RoundCap);
+            QPen slashPen(QColor(255, 75, 75), std::max(1.5, 1.85 * scale), Qt::SolidLine, Qt::RoundCap);
             p.setPen(slashPen);
             p.drawLine(QPointF(c.x() - r * 0.95, c.y() + r * 0.95),
                        QPointF(c.x() + r * 0.95, c.y() - r * 0.95));
@@ -211,23 +214,24 @@ void drawSemanticGlyph(QPainter& p, const QRectF& badgeRect, const QString& kind
     p.restore();
 }
 
-constexpr qreal kIconDiameter = 26.0;
-constexpr qreal kRingPad = 2.6;
-constexpr qreal kIconTextGap = 11.0;
-constexpr qreal kDetailGap = 7.0;
-constexpr qreal kTrailingPad = 18.0;
+constexpr qreal kCardHeight = 58.0;
+constexpr qreal kCardRadius = 5.0;
+constexpr qreal kTileSize = 36.0;
+constexpr qreal kTileRadius = 4.0;
+constexpr qreal kTileOutlineGap = 3.0;
+constexpr qreal kTileTextGap = 14.0;
+constexpr qreal kTrailingPad = 20.0;
 
-QRectF islandIconRect(const QRectF& cardRect, qreal scale)
+QRectF tileRect(const QRectF& cardRect, qreal scale)
 {
-    const qreal d = kIconDiameter * scale;
-    const qreal cx = cardRect.left() + cardRect.height() * 0.5;
-    const qreal cy = cardRect.center().y();
-    return QRectF(cx - d * 0.5, cy - d * 0.5, d, d);
+    const qreal side = kTileSize * scale;
+    const qreal inset = (cardRect.height() - side) * 0.5;
+    return QRectF(cardRect.left() + inset, cardRect.top() + inset, side, side);
 }
 
 qreal textLeftOffset(qreal cardH, qreal scale)
 {
-    return cardH * 0.5 + (kIconDiameter * 0.5 + kRingPad + kIconTextGap) * scale;
+    return (cardH + kTileSize * scale) * 0.5 + kTileTextGap * scale;
 }
 
 void drawProgressBar(
@@ -248,31 +252,38 @@ void drawProgressBar(
     p.setOpacity(cardOpacity);
 
     if (ConfigManager::normalizeOsdProgressStyle(progressStyle) == QStringLiteral("bar")) {
-        const qreal radius = cardRect.height() * 0.5;
-        const qreal barH = std::max(1.5, 2.0 * scale);
+        const qreal radius = kCardRadius * scale;
+        const qreal barH = std::max(2.0, 3.0 * scale);
         QPainterPath clipPath;
         clipPath.addRoundedRect(cardRect, radius, radius);
         p.setClipPath(clipPath);
-        const QRectF track(cardRect.left(), cardRect.bottom() - barH, cardRect.width(), barH);
-        p.fillRect(track, QColor(255, 255, 255, 18));
-        QColor barColor = accent;
-        barColor.setAlpha(225);
-        p.fillRect(QRectF(track.left(), track.top(), track.width() * clamped, barH), barColor);
+        p.fillRect(QRectF(cardRect.left(), cardRect.bottom() - barH, cardRect.width() * clamped, barH), accent);
         p.restore();
         return;
     }
 
-    const QRectF icon = islandIconRect(cardRect, scale);
-    const qreal ringPad = kRingPad * scale;
-    const QRectF ring = icon.adjusted(-ringPad, -ringPad, ringPad, ringPad);
-    const qreal w = std::max(1.4, 1.7 * scale);
+    // The remaining time runs along the outline of the tile, like the outline of a selected clip.
+    const qreal gap = kTileOutlineGap * scale;
+    const QRectF outline = tileRect(cardRect, scale).adjusted(-gap, -gap, gap, gap);
+    const qreal radius = kTileRadius * scale + gap * 0.6;
+    const qreal width = std::max(1.5, 2.0 * scale);
+    QPainterPath path;
+    path.moveTo(outline.center().x(), outline.top());
+    path.lineTo(outline.right() - radius, outline.top());
+    path.arcTo(outline.right() - 2 * radius, outline.top(), 2 * radius, 2 * radius, 90, -90);
+    path.lineTo(outline.right(), outline.bottom() - radius);
+    path.arcTo(outline.right() - 2 * radius, outline.bottom() - 2 * radius, 2 * radius, 2 * radius, 0, -90);
+    path.lineTo(outline.left() + radius, outline.bottom());
+    path.arcTo(outline.left(), outline.bottom() - 2 * radius, 2 * radius, 2 * radius, 270, -90);
+    path.lineTo(outline.left(), outline.top() + radius);
+    path.arcTo(outline.left(), outline.top(), 2 * radius, 2 * radius, 180, -90);
+    path.closeSubpath();
     p.setBrush(Qt::NoBrush);
-    p.setPen(QPen(QColor(255, 255, 255, 26), w));
-    p.drawEllipse(ring);
-    QColor ringColor = accent;
-    ringColor.setAlpha(235);
-    p.setPen(QPen(ringColor, w, Qt::SolidLine, Qt::RoundCap));
-    p.drawArc(ring, 90 * 16, -qRound(360.0 * 16.0 * clamped));
+    QPen pen(accent, width, Qt::SolidLine, Qt::FlatCap);
+    const qreal length = path.length() / width;
+    pen.setDashPattern({std::max(0.01, length * clamped), length + 1.0});
+    p.setPen(pen);
+    p.drawPath(path);
     p.restore();
 }
 
@@ -406,7 +417,6 @@ QImage captureDesktopBackdrop(int screenX, int screenY, int widthPx, int heightP
 #endif
 
 struct CardLayout {
-    QStringList fontFamilies;
     QString titleText;
     QString detailText;
     bool hasDetail = false;
@@ -419,26 +429,26 @@ struct CardLayout {
 CardLayout measureCardLayout(const NativeOsdOverlay::ToastSpec& spec, qreal scale)
 {
     CardLayout out;
-    const QString rawFamily = spec.fontFamily.trimmed().isEmpty() ? QStringLiteral("Segoe UI") : spec.fontFamily.trimmed();
-    out.fontFamilies = {rawFamily, QStringLiteral("Segoe UI"), QStringLiteral("Sans Serif")};
+    const QString rawFamily = spec.fontFamily.trimmed().isEmpty() ? QStringLiteral("Barlow") : spec.fontFamily.trimmed();
     out.titleText = spec.title.trimmed();
     out.detailText = spec.detail.trimmed();
     out.hasDetail = !out.detailText.isEmpty();
 
-    out.titleFont.setFamilies(out.fontFamilies);
+    const QStringList fallbacks{QStringLiteral("Segoe UI"), QStringLiteral("Sans Serif")};
+    out.titleFont.setFamilies(QStringList{
+        rawFamily == QStringLiteral("Barlow") ? QStringLiteral("Barlow Condensed") : rawFamily} + fallbacks);
     out.titleFont.setWeight(QFont::DemiBold);
-    out.titleFont.setPixelSize(std::max(10, qRound(12.5 * scale)));
-    out.detailFont.setFamilies(out.fontFamilies);
-    out.detailFont.setWeight(QFont::Normal);
-    out.detailFont.setPixelSize(std::max(10, qRound(12.0 * scale)));
+    out.titleFont.setPixelSize(std::max(13, qRound((out.hasDetail ? 21.0 : 23.0) * scale)));
+    out.detailFont.setFamilies(QStringList{rawFamily} + fallbacks);
+    out.detailFont.setWeight(QFont::Medium);
+    out.detailFont.setPixelSize(std::max(10, qRound(12.5 * scale)));
 
-    const QFontMetricsF titleFm(out.titleFont);
-    const QFontMetricsF detailFm(out.detailFont);
-    const qreal cardH = 40.0 * scale;
-    const qreal measuredTextW = titleFm.horizontalAdvance(out.titleText) +
-        (out.hasDetail ? (kDetailGap * scale + detailFm.horizontalAdvance(out.detailText)) : 0.0);
+    const qreal cardH = kCardHeight * scale;
+    const qreal textW = std::max(
+        QFontMetricsF(out.titleFont).horizontalAdvance(out.titleText),
+        out.hasDetail ? QFontMetricsF(out.detailFont).horizontalAdvance(out.detailText) : 0.0);
     const qreal fixedSpan = textLeftOffset(cardH, scale) + kTrailingPad * scale + 2.0;
-    out.cardW = std::clamp(qCeil(fixedSpan + measuredTextW), qRound(168.0 * scale), qRound(380.0 * scale));
+    out.cardW = std::clamp(qCeil(fixedSpan + textW), qRound(180.0 * scale), qRound(380.0 * scale));
     out.cardH = qRound(cardH);
     return out;
 }
@@ -570,8 +580,8 @@ bool paintCardSurface(
         alphaBot = 190;
     }
     QLinearGradient tint(cardRect.topLeft(), cardRect.bottomLeft());
-    tint.setColorAt(0.0, QColor(4, 4, 6, alphaTop));
-    tint.setColorAt(1.0, QColor(2, 2, 4, alphaBot));
+    tint.setColorAt(0.0, QColor(12, 12, 14, alphaTop));
+    tint.setColorAt(1.0, QColor(7, 7, 8, alphaBot));
     p.fillRect(cardRect, tint);
 
     if (glassEffect) {
@@ -739,7 +749,7 @@ QImage NativeOsdOverlay::renderCardImage(
     const CardLayout layout = measureCardLayout(spec, s);
     const QFontMetricsF titleFm(layout.titleFont);
     const QFontMetricsF detailFm(layout.detailFont);
-    const QColor accent = accentColorForKind(spec.kind);
+    const KindColors colors = colorsForKind(spec.kind);
     const int pad = qRound(10.0 * s);
 
     if (logicalCardSizeOut) {
@@ -757,7 +767,7 @@ QImage NativeOsdOverlay::renderCardImage(
     p.setOpacity(op);
 
     const QRectF cardRect(pad, pad, layout.cardW, layout.cardH);
-    const qreal radius = cardRect.height() * 0.5;
+    const qreal radius = kCardRadius * s;
 #ifdef __linux__
     const QString compositorBlur = backdropImage.isNull()
         ? ConfigManager::normalizeOsdBlur(spec.blurLevel)
@@ -767,32 +777,27 @@ QImage NativeOsdOverlay::renderCardImage(
 #endif
     const bool translucent = paintCardSurface(p, cardRect, radius, s, spec.glassEffect, backdropImage, compositorBlur);
 
-    const QRectF icon = islandIconRect(cardRect, s);
-    QColor disc = accent;
-    disc.setAlpha(translucent ? 64 : 48);
+    const QRectF tile = tileRect(cardRect, s);
     p.setPen(Qt::NoPen);
-    p.setBrush(disc);
-    p.drawEllipse(icon);
-    drawSemanticGlyph(p, icon, spec.kind, accent, s * 0.95);
+    p.setBrush(colors.tile);
+    p.drawRoundedRect(tile, kTileRadius * s, kTileRadius * s);
+    drawSemanticGlyph(p, tile, spec.kind, colors.ink, s * 1.2);
 
-    const QColor titleColor(246, 248, 250);
-    const QColor detailColor = translucent ? QColor(208, 215, 226) : QColor(152, 162, 176);
+    const QColor detailColor = translucent ? QColor(224, 224, 228) : QColor(180, 180, 184);
     const qreal textLeft = cardRect.left() + textLeftOffset(cardRect.height(), s);
-    const qreal textRight = cardRect.right() - kTrailingPad * s;
-    const qreal textAvailW = std::max(24.0, textRight - textLeft);
-    const qreal titleW = titleFm.horizontalAdvance(layout.titleText);
-    const qreal lineH = std::max(titleFm.height(), detailFm.height());
-    const qreal lineTop = cardRect.center().y() - lineH * 0.5;
+    const qreal textW = std::max(24.0, cardRect.right() - kTrailingPad * s - textLeft);
+    const qreal titleH = titleFm.height();
+    const qreal detailH = layout.hasDetail ? detailFm.height() : 0.0;
+    const qreal overlap = layout.hasDetail ? 1.5 * s : 0.0;
+    const qreal top = cardRect.center().y() - (titleH + detailH - overlap) * 0.5;
 
     p.setFont(layout.titleFont);
-    drawTextLine(p, QRectF(textLeft, lineTop, textAvailW, lineH),
-                 titleFm.elidedText(layout.titleText, Qt::ElideRight, textAvailW), titleColor, translucent);
-    if (layout.hasDetail && titleW + 30.0 * s < textAvailW) {
-        const qreal detailLeft = textLeft + titleW + kDetailGap * s;
-        const qreal detailAvailW = textRight - detailLeft;
+    drawTextLine(p, QRectF(textLeft, top, textW, titleH),
+                 titleFm.elidedText(layout.titleText, Qt::ElideRight, textW), QColor(255, 255, 255), translucent);
+    if (layout.hasDetail) {
         p.setFont(layout.detailFont);
-        drawTextLine(p, QRectF(detailLeft, lineTop, detailAvailW, lineH),
-                     detailFm.elidedText(layout.detailText, Qt::ElideRight, detailAvailW), detailColor, translucent);
+        drawTextLine(p, QRectF(textLeft, top + titleH - overlap, textW, detailH),
+                     detailFm.elidedText(layout.detailText, Qt::ElideRight, textW), detailColor, translucent);
     }
     p.end();
 
@@ -800,7 +805,9 @@ QImage NativeOsdOverlay::renderCardImage(
         QPainter progPainter(&img);
         progPainter.setRenderHint(QPainter::Antialiasing, true);
         progPainter.scale(clampedDpr, clampedDpr);
-        drawProgressBar(progPainter, cardRect, spec.progressStyle, progressFraction, accent, s, op);
+        drawProgressBar(progPainter, cardRect, spec.progressStyle, progressFraction,
+                        progressColorForKind(spec.kind),
+                        s, op);
         progPainter.end();
     }
     return img;
@@ -1159,7 +1166,7 @@ void NativeOsdOverlay::renderPhaseFrame(qreal progressFraction, qreal animAlpha,
         const qreal s = scaleForPreset(m_activeSpec.sizePreset);
         const qreal op = std::clamp(m_activeSpec.opacityPercent, 40, 100) / 100.0;
         const QRectF cardRect(m_logicalPad, m_logicalPad, m_logicalCardSize.width(), m_logicalCardSize.height());
-        drawProgressBar(p, cardRect, m_activeSpec.progressStyle, progressFraction, accentColorForKind(m_activeSpec.kind), s, op);
+        drawProgressBar(p, cardRect, m_activeSpec.progressStyle, progressFraction, progressColorForKind(m_activeSpec.kind), s, op);
         p.end();
     }
 

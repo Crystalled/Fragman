@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
-import QtQuick.Layouts
 import ClipStudio.UI
 
 Item {
@@ -12,48 +10,30 @@ Item {
     property int topInset: 0
 
     readonly property bool showing: appCore.osdVisible && !appCore.nativeOsdActive
-    readonly property bool ringProgress: configManager.osdProgressStyle !== "bar"
     readonly property bool translucent: configManager.osdGlassEffect || configManager.osdBlur !== "off"
-    readonly property string position: configManager.osdPosition
-    readonly property bool isLeft: position === "top_left" || position === "bottom_left"
-    readonly property bool isBottom: position === "bottom_left" || position === "bottom_right"
-    readonly property real scaleFactor: configManager.osdSize === "small"
-        ? 0.85
-        : (configManager.osdSize === "large" ? 1.18 : 1.0)
-    readonly property real targetOpacity: Math.max(0.4, Math.min(1.0, configManager.osdOpacityPct / 100.0))
-    readonly property bool hasDetail: appCore.osdDetail.length > 0
-
-    readonly property color accentColor: {
-        if (appCore.osdKind === "record" || appCore.osdKind === "error")
-            return Theme.statusDanger
-        if (appCore.osdKind === "bookmark" || appCore.osdKind === "warning")
-            return Theme.statusWarning
-        if (appCore.osdKind === "screenshot")
-            return "#38BDF8"
-        if (appCore.osdKind === "replay_off")
-            return "#9AA4B2"
-        if (appCore.osdKind === "info")
-            return Theme.statusInfo
-        return Theme.statusReady
-    }
+    readonly property bool isLeft: configManager.osdPosition.endsWith("left")
+    readonly property bool isBottom: configManager.osdPosition.startsWith("bottom")
+    readonly property real sf: configManager.osdSize === "small" ? 0.85 : (configManager.osdSize === "large" ? 1.18 : 1.0)
+    readonly property bool alarming: appCore.osdKind === "record" || appCore.osdKind === "error"
+    readonly property bool quiet: appCore.osdKind === "replay_off" || appCore.osdKind === "info"
+    readonly property color accent: osdOverlay.alarming ? Theme.statusDanger : Theme.primary
+    readonly property string glyph: ({
+        clip: "clip", replay: "replay", replay_off: "replay", screenshot: "shot", record: "record",
+        bookmark: "bookmark", success: "check", error: "close", warning: "alert"
+    })[appCore.osdKind] || "info"
 
     function restartProgressAnim() {
         progressAnim.stop()
-        if (osdOverlay.showing) {
-            osdOverlay.progressFraction = 1.0
+        osdOverlay.progressFraction = osdOverlay.showing ? 1.0 : 0.0
+        if (osdOverlay.showing)
             progressAnim.start()
-        } else {
-            osdOverlay.progressFraction = 0.0
-        }
     }
 
     Component.onCompleted: osdOverlay.restartProgressAnim()
 
     Connections {
         target: appCore
-        function onOsdChanged() {
-            osdOverlay.restartProgressAnim()
-        }
+        function onOsdChanged() { osdOverlay.restartProgressAnim() }
     }
 
     NumberAnimation {
@@ -66,22 +46,18 @@ Item {
     }
 
     anchors.fill: parent
-    visible: !appCore.nativeOsdActive && toastCard.opacity > 0.01
+    visible: !appCore.nativeOsdActive && card.opacity > 0.01
 
     Rectangle {
-        id: toastCard
+        id: card
 
-        readonly property real sf: osdOverlay.scaleFactor
-        readonly property real iconSize: Math.round(26 * sf)
-
-        implicitHeight: Math.round(40 * sf)
-        width: Math.min(Math.round(380 * sf), Math.max(Math.round(168 * sf), osdOverlay.width - 36),
-                        Math.max(Math.round(168 * sf), Math.ceil(textRow.implicitWidth + implicitHeight * 0.5 + (13 + 2.6 + 11 + 18) * sf)))
-        radius: height * 0.5
-        color: osdOverlay.translucent ? Qt.rgba(4 / 255, 4 / 255, 6 / 255, 0.72) : Qt.rgba(4 / 255, 4 / 255, 6 / 255, 0.96)
+        width: Math.max(180 * osdOverlay.sf, Math.min(380 * osdOverlay.sf, texts.x + texts.implicitWidth + 20 * osdOverlay.sf))
+        height: Math.round(58 * osdOverlay.sf)
+        radius: 5
+        color: Qt.rgba(0.035, 0.035, 0.043, osdOverlay.translucent ? 0.74 : 0.96)
         border.width: 1
-        border.color: osdOverlay.translucent ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.09)
-        opacity: appCore.osdVisible ? osdOverlay.targetOpacity : 0.0
+        border.color: Qt.rgba(1, 1, 1, osdOverlay.translucent ? 0.28 : 0.09)
+        opacity: appCore.osdVisible ? Math.max(0.4, Math.min(1.0, configManager.osdOpacityPct / 100.0)) : 0.0
 
         anchors.top: osdOverlay.isBottom ? undefined : parent.top
         anchors.bottom: osdOverlay.isBottom ? parent.bottom : undefined
@@ -90,286 +66,111 @@ Item {
         anchors.margins: 18
         anchors.topMargin: 18 + osdOverlay.topInset
 
-        Behavior on opacity {
-            NumberAnimation {
-                duration: appCore.osdVisible ? 165 : 140
-                easing.type: appCore.osdVisible ? Easing.OutCubic : Easing.InCubic
-            }
-        }
+        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
         transform: Translate {
             x: appCore.osdVisible ? 0 : (osdOverlay.isLeft ? -24 : 24)
-            Behavior on x {
-                NumberAnimation {
-                    duration: appCore.osdVisible ? 165 : 140
-                    easing.type: appCore.osdVisible ? Easing.OutCubic : Easing.InCubic
-                }
-            }
+            Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        }
+
+        TapHandler {
+            onTapped: appCore.dismissOsdNotification()
         }
 
         Rectangle {
-            visible: configManager.osdGlassEffect
-            anchors.fill: parent
-            radius: parent.radius
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.19) }
-                GradientStop { position: 0.42; color: Qt.rgba(1, 1, 1, 0.04) }
-                GradientStop { position: 0.65; color: "transparent" }
-            }
-        }
-
-        HoverHandler {
-            id: cardHover
-        }
-
-        Rectangle {
-            id: iconDisc
-            x: toastCard.height * 0.5 - width * 0.5
-            anchors.verticalCenter: parent.verticalCenter
-            width: toastCard.iconSize
+            id: tile
+            x: Math.round((card.height - width) / 2)
+            y: x
+            width: Math.round(36 * osdOverlay.sf)
             height: width
-            radius: width * 0.5
-            color: Qt.rgba(osdOverlay.accentColor.r, osdOverlay.accentColor.g, osdOverlay.accentColor.b, osdOverlay.translucent ? 0.25 : 0.19)
+            radius: 4
+            color: osdOverlay.alarming ? Theme.statusErrorBg
+                : (osdOverlay.quiet ? Theme.surfacePressed
+                    : (appCore.osdKind === "warning" ? Theme.statusWarning : Theme.primary))
 
-            Canvas {
-                id: glyphCanvas
-                anchors.fill: parent
+            GlyphIcon {
+                anchors.centerIn: parent
+                width: Math.round(20 * osdOverlay.sf)
+                height: width
+                name: osdOverlay.glyph
+                tint: osdOverlay.alarming || osdOverlay.quiet ? Theme.ink : Theme.textOnPrimary
+            }
 
-                property string kindVal: appCore.osdKind
-                property color accentVal: osdOverlay.accentColor
-                property real sf: toastCard.sf * 0.95
-                onKindValChanged: requestPaint()
-                onAccentValChanged: requestPaint()
-                onSfChanged: requestPaint()
-
-                onPaint: {
-                    var ctx = getContext("2d")
-                    var w = width
-                    var h = height
-                    var cx = w * 0.5
-                    var cy = h * 0.5
-                    var r = w * 0.34
-                    var ink = kindVal === "replay_off" ? "#C8D0DA" : Qt.lighter(accentVal, 1.15)
-                    ctx.clearRect(0, 0, w, h)
-                    ctx.strokeStyle = ink
-                    ctx.fillStyle = ink
-                    ctx.lineWidth = Math.max(1.3, 1.6 * sf)
-                    ctx.lineCap = "round"
-                    ctx.lineJoin = "round"
-
-                    if (kindVal === "replay" || kindVal === "replay_off") {
-                        ctx.beginPath()
-                        ctx.arc(cx, cy, r, -0.35 * Math.PI, 0.45 * Math.PI)
-                        ctx.stroke()
-                        ctx.beginPath()
-                        ctx.arc(cx, cy, r, 0.65 * Math.PI, 1.45 * Math.PI)
-                        ctx.stroke()
-                        ctx.beginPath()
-                        ctx.arc(cx, cy, r * 0.28, 0, 2 * Math.PI)
-                        ctx.fill()
-                        if (kindVal === "replay_off") {
-                            ctx.strokeStyle = "#F15E6C"
-                            ctx.beginPath()
-                            ctx.moveTo(cx - r * 0.95, cy + r * 0.95)
-                            ctx.lineTo(cx + r * 0.95, cy - r * 0.95)
-                            ctx.stroke()
-                        }
-                    } else if (kindVal === "clip") {
-                        let fw = w * 0.58
-                        let fh = h * 0.48
-                        ctx.strokeRect(cx - fw * 0.5, cy - fh * 0.5, fw, fh)
-                        let tri = 2.6 * sf
-                        ctx.beginPath()
-                        ctx.moveTo(cx - tri * 0.45, cy - tri * 0.8)
-                        ctx.lineTo(cx - tri * 0.45, cy + tri * 0.8)
-                        ctx.lineTo(cx + tri * 0.85, cy)
-                        ctx.closePath()
-                        ctx.fill()
-                    } else if (kindVal === "screenshot") {
-                        let b = w * 0.30
-                        let arm = 3.0 * sf
-                        ctx.beginPath()
-                        ctx.moveTo(cx - b, cy - b + arm); ctx.lineTo(cx - b, cy - b); ctx.lineTo(cx - b + arm, cy - b)
-                        ctx.moveTo(cx + b - arm, cy - b); ctx.lineTo(cx + b, cy - b); ctx.lineTo(cx + b, cy - b + arm)
-                        ctx.moveTo(cx + b, cy + b - arm); ctx.lineTo(cx + b, cy + b); ctx.lineTo(cx + b - arm, cy + b)
-                        ctx.moveTo(cx - b + arm, cy + b); ctx.lineTo(cx - b, cy + b); ctx.lineTo(cx - b, cy + b - arm)
-                        ctx.stroke()
-                        ctx.beginPath()
-                        ctx.arc(cx, cy, 2.0 * sf, 0, 2 * Math.PI)
-                        ctx.fill()
-                    } else if (kindVal === "record") {
-                        ctx.beginPath()
-                        ctx.arc(cx, cy, r * 0.92, 0, 2 * Math.PI)
-                        ctx.stroke()
-                        ctx.beginPath()
-                        ctx.arc(cx, cy, r * 0.48, 0, 2 * Math.PI)
-                        ctx.fill()
-                    } else if (kindVal === "bookmark") {
-                        let bw = w * 0.36
-                        let bh = h * 0.54
-                        ctx.beginPath()
-                        ctx.moveTo(cx - bw * 0.5, cy - bh * 0.5)
-                        ctx.lineTo(cx + bw * 0.5, cy - bh * 0.5)
-                        ctx.lineTo(cx + bw * 0.5, cy + bh * 0.5)
-                        ctx.lineTo(cx, cy + bh * 0.16)
-                        ctx.lineTo(cx - bw * 0.5, cy + bh * 0.5)
-                        ctx.closePath()
-                        ctx.stroke()
-                    } else if (kindVal === "success") {
-                        ctx.beginPath()
-                        ctx.moveTo(cx - 4.0 * sf, cy + 0.3 * sf)
-                        ctx.lineTo(cx - 1.0 * sf, cy + 3.2 * sf)
-                        ctx.lineTo(cx + 4.2 * sf, cy - 3.0 * sf)
-                        ctx.stroke()
-                    } else if (kindVal === "error") {
-                        let d = 3.4 * sf
-                        ctx.beginPath()
-                        ctx.moveTo(cx - d, cy - d); ctx.lineTo(cx + d, cy + d)
-                        ctx.moveTo(cx + d, cy - d); ctx.lineTo(cx - d, cy + d)
-                        ctx.stroke()
-                    } else if (kindVal === "warning") {
-                        ctx.beginPath()
-                        ctx.moveTo(cx, cy - 3.8 * sf)
-                        ctx.lineTo(cx, cy + 0.8 * sf)
-                        ctx.stroke()
-                        ctx.beginPath()
-                        ctx.arc(cx, cy + 3.4 * sf, 1.0 * sf, 0, 2 * Math.PI)
-                        ctx.fill()
-                    } else {
-                        ctx.beginPath()
-                        ctx.arc(cx, cy, r * 0.9, 0, 2 * Math.PI)
-                        ctx.stroke()
-                        ctx.beginPath()
-                        ctx.moveTo(cx, cy - 0.6 * sf)
-                        ctx.lineTo(cx, cy + 2.8 * sf)
-                        ctx.stroke()
-                        ctx.beginPath()
-                        ctx.arc(cx, cy - 2.8 * sf, 0.9 * sf, 0, 2 * Math.PI)
-                        ctx.fill()
-                    }
-                }
+            Rectangle {
+                visible: appCore.osdKind === "replay_off"
+                anchors.centerIn: parent
+                width: parent.width * 0.62
+                height: 2
+                rotation: -45
+                antialiasing: true
+                color: Theme.statusDanger
             }
         }
 
         Canvas {
-            id: ringCanvas
-            visible: osdOverlay.ringProgress
-            anchors.centerIn: iconDisc
-            width: iconDisc.width + Math.round(2 * 2.6 * toastCard.sf) + 4
+            id: outline
+
+            readonly property real fraction: osdOverlay.progressFraction
+
+            visible: configManager.osdProgressStyle !== "bar"
+            anchors.centerIn: tile
+            width: tile.width + 10
             height: width
-
-            property real frac: osdOverlay.ringProgress ? osdOverlay.progressFraction : 0.0
-            property color accentVal: osdOverlay.accentColor
-            onFracChanged: requestPaint()
-            onAccentValChanged: requestPaint()
-
+            onFractionChanged: if (visible) requestPaint()
             onPaint: {
-                var ctx = getContext("2d")
-                var lw = Math.max(1.4, 1.7 * toastCard.sf)
-                var r = (iconDisc.width * 0.5) + 2.6 * toastCard.sf
-                var c = width * 0.5
-                ctx.clearRect(0, 0, width, height)
-                ctx.lineWidth = lw
-                ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.10)
+                const ctx = getContext("2d")
+                const side = width - 4
+                ctx.reset()
+                ctx.strokeStyle = osdOverlay.accent
+                ctx.lineWidth = 2
+                let left = side * 4 * outline.fraction
+                const corners = [[2 + side / 2, 2], [2 + side, 2], [2 + side, 2 + side], [2, 2 + side], [2, 2], [2 + side / 2, 2]]
                 ctx.beginPath()
-                ctx.arc(c, c, r, 0, 2 * Math.PI)
-                ctx.stroke()
-                if (frac > 0) {
-                    ctx.strokeStyle = accentVal
-                    ctx.lineCap = "round"
-                    ctx.beginPath()
-                    ctx.arc(c, c, r, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * frac, false)
-                    ctx.stroke()
+                ctx.moveTo(corners[0][0], corners[0][1])
+                for (let i = 1; i < corners.length && left > 0; ++i) {
+                    const dx = corners[i][0] - corners[i - 1][0]
+                    const dy = corners[i][1] - corners[i - 1][1]
+                    const length = Math.abs(dx) + Math.abs(dy)
+                    const part = Math.min(1, left / length)
+                    ctx.lineTo(corners[i - 1][0] + dx * part, corners[i - 1][1] + dy * part)
+                    left -= length
                 }
+                ctx.stroke()
             }
         }
 
-        Item {
-            visible: !osdOverlay.ringProgress && osdOverlay.progressFraction > 0.0
+        Rectangle {
+            visible: configManager.osdProgressStyle === "bar"
             anchors.left: parent.left
-            anchors.right: parent.right
             anchors.bottom: parent.bottom
-            anchors.leftMargin: toastCard.radius
-            anchors.rightMargin: toastCard.radius
-            anchors.bottomMargin: 1
-            height: Math.max(1.5, 2 * toastCard.sf)
-
-            Rectangle {
-                anchors.fill: parent
-                radius: height * 0.5
-                color: Qt.rgba(1, 1, 1, 0.07)
-            }
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                width: parent.width * Math.max(0.0, Math.min(1.0, osdOverlay.progressFraction))
-                radius: height * 0.5
-                color: Qt.rgba(osdOverlay.accentColor.r, osdOverlay.accentColor.g, osdOverlay.accentColor.b, 0.88)
-            }
+            width: parent.width * osdOverlay.progressFraction
+            height: 3
+            color: osdOverlay.accent
         }
 
-        RowLayout {
-            id: textRow
-            x: toastCard.height * 0.5 + (13 + 2.6 + 11) * toastCard.sf
+        Column {
+            id: texts
+            x: tile.x + tile.width + Math.round(14 * osdOverlay.sf)
             anchors.verticalCenter: parent.verticalCenter
-            width: toastCard.width - x - Math.round(18 * toastCard.sf)
-            spacing: Math.round(7 * toastCard.sf)
 
             Text {
-                Layout.maximumWidth: textRow.width
+                width: Math.min(implicitWidth, 290 * osdOverlay.sf)
                 text: appCore.osdTitle
-                font.family: Theme.fontSans
-                font.pixelSize: Math.max(10, Math.round(12.5 * toastCard.sf))
-                font.weight: Font.DemiBold
-                color: "#F6F8FA"
+                font: appCore.titleFont(Math.round((detail.visible ? 21 : 23) * osdOverlay.sf))
+                color: Theme.ink
                 elide: Text.ElideRight
-                maximumLineCount: 1
             }
 
             Text {
-                visible: osdOverlay.hasDetail
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
+                id: detail
+                visible: text.length > 0
+                width: Math.min(implicitWidth, 290 * osdOverlay.sf)
                 text: appCore.osdDetail
                 font.family: Theme.fontSans
-                font.pixelSize: Math.max(10, Math.round(12 * toastCard.sf))
-                color: osdOverlay.translucent ? "#D0D7E2" : "#98A2B0"
+                font.pixelSize: Math.round(12.5 * osdOverlay.sf)
+                font.weight: Font.Medium
+                color: Theme.mute
                 elide: Text.ElideRight
-                maximumLineCount: 1
-            }
-        }
-
-        Button {
-            id: closeBtn
-
-            visible: cardHover.hovered
-            anchors.right: parent.right
-            anchors.rightMargin: Math.round(8 * toastCard.sf)
-            anchors.verticalCenter: parent.verticalCenter
-            implicitWidth: Math.round(24 * toastCard.sf)
-            implicitHeight: implicitWidth
-            padding: 0
-            onClicked: appCore.dismissOsdNotification()
-
-            HoverHandler {
-                cursorShape: Qt.PointingHandCursor
-            }
-
-            contentItem: Text {
-                text: "×"
-                font.family: Theme.fontSans
-                font.pixelSize: Math.max(11, Math.round(14 * toastCard.sf))
-                font.weight: Font.DemiBold
-                color: closeBtn.hovered ? Theme.ink : Theme.mute
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-            }
-
-            background: Rectangle {
-                radius: width * 0.5
-                color: closeBtn.hovered ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.55)
             }
         }
     }

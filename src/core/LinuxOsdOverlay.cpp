@@ -52,23 +52,13 @@ qreal easeInCubic(qreal t)
     return c * c * c;
 }
 
-QRegion buildPillRegion(const QRectF& cardRect)
+QRegion buildCardRegion(const QRectF& cardRect)
 {
     const QRect r = cardRect.toRect().adjusted(1, 1, -1, -1);
-    if (r.isEmpty() || r.height() <= 0) {
+    if (r.width() < 6 || r.height() < 6) {
         return {};
     }
-    if (r.width() <= r.height()) {
-        return QRegion(r, QRegion::Ellipse);
-    }
-
-    const int d = r.height();
-    const int half = d / 2;
-    QRegion region;
-    region |= QRegion(QRect(r.left(), r.top(), d, d), QRegion::Ellipse);
-    region |= QRegion(QRect(r.left() + r.width() - d, r.top(), d, d), QRegion::Ellipse);
-    region |= QRegion(QRect(r.left() + half, r.top(), r.width() - d, d), QRegion::Rectangle);
-    return region;
+    return QRegion(r.adjusted(2, 0, -2, 0)) | QRegion(r.adjusted(0, 2, 0, -2)) | QRegion(r.adjusted(1, 1, -1, -1));
 }
 
 }
@@ -342,12 +332,12 @@ void LinuxOsdOverlay::applyBlurBehind(qreal drawX, qreal animAlpha)
             m_logicalPad,
             m_logicalCardSize.width(),
             m_logicalCardSize.height());
-        const QRegion pillRegion = buildPillRegion(cardRect)
+        const QRegion cardRegion = buildCardRegion(cardRect)
             .intersected(QRect(0, 0, m_window->width(), m_window->height()));
-        if (!m_lastBlurEnabled || !m_blurInitialized || pillRegion != m_lastBlurRegion) {
-            KWindowEffects::enableBlurBehind(m_window.get(), true, pillRegion);
+        if (!m_lastBlurEnabled || !m_blurInitialized || cardRegion != m_lastBlurRegion) {
+            KWindowEffects::enableBlurBehind(m_window.get(), true, cardRegion);
             m_lastBlurEnabled = true;
-            m_lastBlurRegion = pillRegion;
+            m_lastBlurRegion = cardRegion;
             m_blurInitialized = true;
         }
     } else if (m_lastBlurEnabled || !m_blurInitialized) {
