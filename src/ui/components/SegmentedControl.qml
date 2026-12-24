@@ -10,9 +10,9 @@ Rectangle {
     property var options: []
     property var currentValue: ""
     property int controlRadius: 8
-    property int itemHeight: 34
+    property int itemHeight: 38
     property bool pillMode: true
-    property int horizontalPad: 22
+    property int horizontalPad: 28
     signal selected(var value)
 
     readonly property bool visualFocus: control.activeFocus
@@ -35,15 +35,14 @@ Rectangle {
     Keys.onRightPressed: control.step(1)
 
     implicitHeight: itemHeight
-    implicitWidth: rowLayout.implicitWidth + 6
+    implicitWidth: rowLayout.implicitWidth
     radius: pillMode ? Theme.pillRadius : controlRadius
-    color: Theme.surfaceElevated
+    color: "transparent"
 
     RowLayout {
         id: rowLayout
         anchors.fill: parent
-        anchors.margins: 3
-        spacing: 2
+        spacing: 4
 
         Repeater {
             model: control.options
@@ -54,12 +53,12 @@ Rectangle {
                 required property var modelData
                 readonly property bool active: segItem.modelData.value === control.currentValue
 
-                Layout.preferredHeight: control.itemHeight - 6
+                Layout.preferredHeight: control.itemHeight
                 Layout.preferredWidth: labelText.implicitWidth + control.horizontalPad
                 radius: control.pillMode ? Theme.pillRadius : Math.max(4, control.controlRadius - 2)
                 color: segItem.active
-                    ? Theme.ink
-                    : (segMouse.containsMouse ? Theme.surfaceRaised : "transparent")
+                    ? Theme.primary
+                    : (segMouse.containsMouse ? Theme.glassHover : Theme.chip)
 
                 Behavior on color {
                     ColorAnimation { duration: Theme.animFast }
@@ -70,8 +69,8 @@ Rectangle {
                     anchors.centerIn: parent
                     text: segItem.modelData.label
                     font.family: Theme.fontSans
-                    font.pixelSize: 12
-                    font.weight: segItem.active ? Font.Bold : Font.Medium
+                    font.pixelSize: 15
+                    font.weight: Font.DemiBold
                     color: segItem.active
                         ? Theme.textOnPrimary
                         : (segMouse.containsMouse ? Theme.ink : Theme.mute)

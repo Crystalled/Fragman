@@ -70,17 +70,41 @@ set_source_files_properties(src/ui/components/SegmentedControl.qml
     PROPERTIES
         QT_RESOURCE_ALIAS SegmentedControl.qml
 )
-set_source_files_properties(src/ui/components/MediaCard.qml
+set_source_files_properties(src/ui/components/StageButton.qml
     PROPERTIES
-        QT_RESOURCE_ALIAS MediaCard.qml
+        QT_RESOURCE_ALIAS StageButton.qml
+)
+set_source_files_properties(src/ui/components/StageMenu.qml
+    PROPERTIES
+        QT_RESOURCE_ALIAS StageMenu.qml
+)
+set_source_files_properties(src/ui/components/TrimBar.qml
+    PROPERTIES
+        QT_RESOURCE_ALIAS TrimBar.qml
+)
+set_source_files_properties(src/ui/components/MarkupLayer.qml
+    PROPERTIES
+        QT_RESOURCE_ALIAS MarkupLayer.qml
+)
+set_source_files_properties(src/ui/components/GlyphIcon.qml
+    PROPERTIES
+        QT_RESOURCE_ALIAS GlyphIcon.qml
 )
 set_source_files_properties(src/ui/components/CommandPalette.qml
     PROPERTIES
         QT_RESOURCE_ALIAS CommandPalette.qml
 )
-set_source_files_properties(src/ui/components/Timeline.qml
+set_source_files_properties(src/ui/components/CropOverlay.qml
     PROPERTIES
-        QT_RESOURCE_ALIAS Timeline.qml
+        QT_RESOURCE_ALIAS CropOverlay.qml
+)
+set_source_files_properties(src/ui/components/ZoomArea.qml
+    PROPERTIES
+        QT_RESOURCE_ALIAS ZoomArea.qml
+)
+set_source_files_properties(src/ui/components/PopoutPlayer.qml
+    PROPERTIES
+        QT_RESOURCE_ALIAS PopoutPlayer.qml
 )
 set_source_files_properties(src/ui/components/OsdToast.qml
     PROPERTIES
@@ -106,17 +130,13 @@ set_source_files_properties(src/ui/components/SmoothWheelHandler.qml
     PROPERTIES
         QT_RESOURCE_ALIAS SmoothWheelHandler.qml
 )
-set_source_files_properties(src/ui/views/HomeView.qml
+set_source_files_properties(src/ui/views/StageView.qml
     PROPERTIES
-        QT_RESOURCE_ALIAS HomeView.qml
+        QT_RESOURCE_ALIAS StageView.qml
 )
 set_source_files_properties(src/ui/views/LibraryView.qml
     PROPERTIES
         QT_RESOURCE_ALIAS LibraryView.qml
-)
-set_source_files_properties(src/ui/views/CaptureView.qml
-    PROPERTIES
-        QT_RESOURCE_ALIAS CaptureView.qml
 )
 set_source_files_properties(src/ui/views/SettingsView.qml
     PROPERTIES
@@ -135,23 +155,30 @@ qt_add_qml_module(clipstudio_ui
     SOURCES
         src/editor/MpvItem.h
         src/editor/MpvItem.cpp
+        src/ui/WaveformItem.h
+        src/ui/WaveformItem.cpp
     QML_FILES
         src/ui/Theme.qml
         src/ui/Main.qml
         src/ui/components/ToggleSwitch.qml
         src/ui/components/SegmentedControl.qml
-        src/ui/components/MediaCard.qml
+        src/ui/components/StageButton.qml
+        src/ui/components/StageMenu.qml
+        src/ui/components/TrimBar.qml
+        src/ui/components/GlyphIcon.qml
+        src/ui/components/MarkupLayer.qml
         src/ui/components/CommandPalette.qml
-        src/ui/components/Timeline.qml
+        src/ui/components/CropOverlay.qml
+        src/ui/components/ZoomArea.qml
+        src/ui/components/PopoutPlayer.qml
         src/ui/components/OsdToast.qml
         src/ui/components/DarkScrollBar.qml
         src/ui/components/DarkToolTip.qml
         src/ui/components/DarkComboBox.qml
         src/ui/components/DarkSlider.qml
         src/ui/components/SmoothWheelHandler.qml
-        src/ui/views/HomeView.qml
+        src/ui/views/StageView.qml
         src/ui/views/LibraryView.qml
-        src/ui/views/CaptureView.qml
         src/ui/views/SettingsView.qml
         src/ui/views/EditorView.qml
 )
@@ -160,6 +187,7 @@ target_include_directories(clipstudio_ui
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/editor"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/ui"
 )
 
 target_link_libraries(clipstudio_ui
@@ -184,6 +212,12 @@ qt_add_library(clipstudio_core STATIC
     src/capture/WindowsObsBackend.cpp
     src/capture/ScreenshotService.h
     src/capture/ScreenshotService.cpp
+    src/library/ClipMedia.h
+    src/library/ClipMedia.cpp
+    src/library/GameNames.h
+    src/library/GameNames.cpp
+    src/library/MediaText.h
+    src/library/MediaText.cpp
     src/library/Database.h
     src/library/Database.cpp
     src/library/Thumbnailer.h
@@ -446,6 +480,19 @@ if(Qt6LinguistTools_FOUND)
     )
     target_compile_definitions(clipstudio_core PRIVATE CLIPSTUDIO_HAS_I18N_RESOURCES=1)
 endif()
+
+qt_add_resources(clipstudio_core "clipstudio_fonts"
+    PREFIX "/fonts"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts"
+    FILES
+        assets/fonts/Barlow-Regular.ttf
+        assets/fonts/Barlow-Medium.ttf
+        assets/fonts/Barlow-SemiBold.ttf
+        assets/fonts/Barlow-Bold.ttf
+        assets/fonts/BarlowCondensed-Medium.ttf
+        assets/fonts/BarlowCondensed-SemiBold.ttf
+        assets/fonts/OFL.txt
+)
 
 qt_add_resources(clipstudio_core "clipstudio_icons"
     PREFIX "/icons"

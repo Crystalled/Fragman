@@ -305,7 +305,7 @@ void TestCore::testQmlEngineFullTeardownAndRecreation()
     QVERIFY(core.mainWindow() != nullptr);
     QVERIFY(core.isWindowOpen());
     QCOMPARE(core.engineGeneration(), 1);
-    QCOMPARE(core.mainWindow()->color(), QColor(QStringLiteral("#000000")));
+    QCOMPARE(core.mainWindow()->color(), QColor(QStringLiteral("#070708")));
     QVERIFY(core.mainWindow()->flags().testFlag(Qt::FramelessWindowHint));
     QVERIFY(core.mainWindow()->findChild<QObject*>(QStringLiteral("customTitleBar")) != nullptr);
     QVERIFY(core.mainWindow()->findChild<QObject*>(QStringLiteral("windowMinimizeButton")) != nullptr);

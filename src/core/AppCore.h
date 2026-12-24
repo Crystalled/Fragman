@@ -34,6 +34,7 @@ class logger;
 
 namespace clipstudio {
 
+class ClipMedia;
 class ConfigManager;
 class Database;
 class ExportQueue;
@@ -91,6 +92,7 @@ class AppCore : public QObject {
     Q_PROPERTY(QString recommendedEncodingReason READ recommendedEncodingReason NOTIFY captureStateChanged)
     Q_PROPERTY(bool isUsingRecommendedEncoding READ isUsingRecommendedEncoding NOTIFY captureStateChanged)
     Q_PROPERTY(bool shouldDisableHwDecode READ shouldDisableHwDecode NOTIFY captureStateChanged)
+    Q_PROPERTY(bool gameActive READ isGameActive NOTIFY gameActiveChanged)
     Q_PROPERTY(QVariantList availableAudioSources READ availableAudioSources NOTIFY audioSourcesChanged)
     Q_PROPERTY(QVariantList availableMonitors READ availableMonitors NOTIFY monitorsChanged)
 
@@ -181,6 +183,7 @@ public:
     QString recommendedEncodingReason() const;
     bool isUsingRecommendedEncoding() const;
     bool shouldDisableHwDecode() const;
+    bool isGameActive() const;
     QVariantList availableAudioSources() const;
     QVariantList availableMonitors() const;
 
@@ -197,6 +200,7 @@ public:
     Q_INVOKABLE void requestUiMemoryTrim();
     Q_INVOKABLE void setLanguage(const QString& locale);
     Q_INVOKABLE QFont displayFont(int pixelSize = 26, qreal letterSpacing = -0.3) const;
+    Q_INVOKABLE QFont titleFont(int pixelSize, bool medium = false) const;
     Q_INVOKABLE QFont monoFont(int pixelSize = 13, bool uppercase = false, qreal letterSpacing = 0.0, bool bold = false) const;
     Q_INVOKABLE void openConfigDirectory() const;
     Q_INVOKABLE void openLogDirectory() const;
@@ -288,6 +292,8 @@ signals:
     void hotkeysChanged();
     void hotkeyCaptureChanged();
     void metricsChanged();
+    void gameActiveChanged();
+    void replayClipIndexed(qint64 mediaId);
     void osdChanged();
     void osdProgressStyleChanged();
     void osdGlassEffectChanged();
@@ -324,6 +330,9 @@ private:
     void logCaptureTelemetry(const char* trigger);
     void updateTelemetryTimerState();
     void announceReplaySaved();
+    void rememberReplayGame();
+    void applyReplayGames();
+    void updateGameActive();
     void pollReplaySaves();
     void reportCaptureError(const QString& title);
     void scheduleReplayRearm(int attempt);
@@ -356,9 +365,12 @@ private:
     std::unique_ptr<Database> m_database;
     std::unique_ptr<Thumbnailer> m_thumbnailer;
     std::unique_ptr<LibraryModel> m_libraryModel;
+    std::unique_ptr<LibraryModel> m_clipModel;
+    std::unique_ptr<LibraryModel> m_shotModel;
     std::unique_ptr<ScreenshotService> m_screenshotService;
     std::unique_ptr<MediaEditorController> m_editorController;
     std::unique_ptr<ExportQueue> m_exportQueue;
+    std::unique_ptr<ClipMedia> m_clipMedia;
     std::unique_ptr<Updater> m_updater;
 
     QStringList m_detectedEncoders;
@@ -378,6 +390,12 @@ private:
     QElapsedTimer m_replaySaveClock;
     std::uint64_t m_replaySavesCompletedSeen = 0;
     std::uint64_t m_replaySavesFailedSeen = 0;
+    struct SavedReplay {
+        qint64 sinceMs = 0;
+        QString game;
+    };
+    QList<SavedReplay> m_savedReplays;
+    bool m_gameActive = false;
     int m_pendingReplaySaves = 0;
     quint64 m_replayRearmGeneration = 0;
     bool m_replayBeforeRecovery = false;

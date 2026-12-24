@@ -8,11 +8,11 @@ import ClipStudio.UI
 ComboBox {
     id: combo
 
-    property int popupRadius: 8
+    property int popupRadius: 4
     property int maxPopupHeight: 240
     property bool boldDisplay: false
 
-    implicitHeight: 34
+    implicitHeight: 38
     leftPadding: 14
     rightPadding: 30
     wheelEnabled: false
@@ -24,8 +24,8 @@ ComboBox {
     contentItem: Text {
         text: combo.displayText
         font.family: Theme.fontSans
-        font.pixelSize: 12
-        font.weight: combo.boldDisplay ? Font.Bold : Font.Medium
+        font.pixelSize: 14
+        font.weight: combo.boldDisplay ? Font.DemiBold : Font.Medium
         color: combo.hovered ? Theme.ink : Theme.body
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
@@ -142,7 +142,7 @@ ComboBox {
                 Layout.fillWidth: true
                 text: delItem.resolvedText
                 font.family: Theme.fontSans
-                font.pixelSize: 12
+                font.pixelSize: 14
                 font.weight: (delItem.highlighted || delItem.isSelected) ? Font.Bold : Font.Normal
                 color: delItem.isSelected
                     ? Theme.primary
@@ -155,7 +155,7 @@ ComboBox {
                 visible: delItem.isSelected
                 text: "✓"
                 font.family: Theme.fontSans
-                font.pixelSize: 12
+                font.pixelSize: 14
                 font.weight: Font.Bold
                 color: Theme.primary
             }

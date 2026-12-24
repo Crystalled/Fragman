@@ -14,15 +14,18 @@ Item {
     property point lastPointer: Qt.point(-1, -1)
 
     signal navigateTab(int tabIndex)
+    signal openSettings(string category)
 
     readonly property var allCommands: {
         if (!palette.visible)
             return []
         var list = [
-            { id: "tab_home", label: qsTr("Ana Sayfaya Git"), hint: qsTr("Sistem özeti, hızlı işlemler ve son kayıtlar"), shortcut: "Ctrl+1" },
-            { id: "tab_library", label: qsTr("Kütüphaneye Git"), hint: qsTr("Klipler ve ekran görüntüleri"), shortcut: "Ctrl+2" },
-            { id: "tab_capture", label: qsTr("Yakalama ve Ses Ayarları"), hint: qsTr("Anlık tekrar, kodlama ve ses kanalları"), shortcut: "Ctrl+3" },
-            { id: "tab_settings", label: qsTr("Ayarlara Git"), hint: qsTr("Dil, görünüm, depolama ve kısayollar"), shortcut: "Ctrl+4" },
+            { id: "tab_clip", label: qsTr("Son klibi aç"), hint: qsTr("Klip ekranı"), shortcut: "Ctrl+1" },
+            { id: "tab_library", label: qsTr("Tüm klipler"), hint: qsTr("Bütün klipler bir arada"), shortcut: "Ctrl+2" },
+            { id: "tab_shots", label: qsTr("Görüntüler"), hint: qsTr("Ekran görüntüleri"), shortcut: "Ctrl+3" },
+            { id: "tab_settings", label: qsTr("Ayarlar"), hint: qsTr("Dil, görünüm, depolama ve kısayollar"), shortcut: "Ctrl+4" },
+            { id: "set_video", label: qsTr("Görüntü ayarları"), hint: qsTr("Çözünürlük, kare hızı ve codec"), shortcut: "" },
+            { id: "set_audio", label: qsTr("Ses ayarları"), hint: qsTr("Oyun, sohbet ve mikrofon kanalları"), shortcut: "" },
             { id: "ss_region", label: qsTr("Seçili Alanı Yakala"), hint: qsTr("Ekranda seçtiğiniz alanı kaydeder"), shortcut: "" },
             { id: "ss_full", label: qsTr("Tam Ekranı Yakala"), hint: qsTr("Tüm ekranı kaydeder ve panoya kopyalar"), shortcut: "" }
         ]
@@ -43,10 +46,7 @@ Item {
         }
 
         list.push(
-            { id: "filter_videos", label: qsTr("Yalnızca Videoları Göster"), hint: qsTr("Kütüphane filtresi"), shortcut: "" },
-            { id: "filter_screenshots", label: qsTr("Yalnızca Ekran Görüntülerini Göster"), hint: qsTr("Kütüphane filtresi"), shortcut: "" },
-            { id: "filter_favorites", label: qsTr("Favorileri Göster"), hint: qsTr("Yıldızlı öğeleri listele"), shortcut: "" },
-            { id: "filter_clear", label: qsTr("Tüm Filtreleri Temizle"), hint: qsTr("Tüm medyayı tekrar göster"), shortcut: "" },
+            { id: "filter_favorites", label: qsTr("Favori klipler"), hint: qsTr("Yıldızlı klipleri listele"), shortcut: "" },
             { id: "rescan", label: qsTr("Kütüphaneyi Yenile"), hint: qsTr("Kayıt klasörünü yeniden tara"), shortcut: "" },
             { id: "open_out", label: qsTr("Kayıt Klasörünü Aç"), hint: configManager.outputDirectory, shortcut: "" },
             { id: "tray_teardown", label: qsTr("Tepsiye Küçült"), hint: qsTr("Pencereyi kapatıp arka planda düşük bellekle çalışır"), shortcut: "" }
@@ -99,14 +99,18 @@ Item {
 
     function runCommand(cmdId) {
         palette.close()
-        if (cmdId === "tab_home") {
+        if (cmdId === "tab_clip") {
             palette.navigateTab(0)
         } else if (cmdId === "tab_library") {
             palette.navigateTab(1)
-        } else if (cmdId === "tab_capture") {
+        } else if (cmdId === "tab_shots") {
             palette.navigateTab(2)
         } else if (cmdId === "tab_settings") {
             palette.navigateTab(3)
+        } else if (cmdId === "set_video") {
+            palette.openSettings("video")
+        } else if (cmdId === "set_audio") {
+            palette.openSettings("audio")
         } else if (cmdId === "ss_region") {
             appCore.captureRegionScreenshot()
         } else if (cmdId === "ss_full") {
@@ -115,20 +119,10 @@ Item {
             appCore.toggleReplayArm()
         } else if (cmdId === "toggle_record") {
             appCore.toggleRecording()
-        } else if (cmdId === "filter_videos") {
-            palette.navigateTab(1)
-            libraryModel.typeFilter = "video"
-        } else if (cmdId === "filter_screenshots") {
-            palette.navigateTab(1)
-            libraryModel.typeFilter = "screenshot"
         } else if (cmdId === "filter_favorites") {
-            palette.navigateTab(1)
-            libraryModel.typeFilter = "favorites"
-        } else if (cmdId === "filter_clear") {
-            palette.navigateTab(1)
-            libraryModel.typeFilter = "all"
             libraryModel.gameFilter = ""
-            libraryModel.searchQuery = ""
+            libraryModel.typeFilter = "favorite_videos"
+            palette.navigateTab(1)
         } else if (cmdId === "rescan") {
             appCore.rescanLibrary()
         } else if (cmdId === "open_out") {

@@ -16,27 +16,27 @@ Item {
     Keys.onSpacePressed: control.toggled(!control.checked)
     Keys.onReturnPressed: control.toggled(!control.checked)
 
-    implicitWidth: 44
-    implicitHeight: 24
+    implicitWidth: 46
+    implicitHeight: 26
 
     Rectangle {
         anchors.fill: parent
-        radius: 12
+        radius: 13
         color: !control.enabled
             ? Theme.surfaceRaised
             : (control.checked
                 ? (mouseArea.containsMouse ? Theme.primaryHover : Theme.primary)
-                : (mouseArea.containsMouse ? "#4A4A4A" : Theme.hairlineStrong))
+                : (mouseArea.containsMouse ? Theme.surfacePressed : Theme.hairlineStrong))
 
         Rectangle {
-            width: 18
-            height: 18
-            radius: 9
+            width: 20
+            height: 20
+            radius: 10
             y: 3
             x: control.checked ? parent.width - width - 3 : 3
             color: !control.enabled
                 ? Theme.faint
-                : (control.checked ? Theme.ink : Theme.mute)
+                : (control.checked ? Theme.textOnPrimary : Theme.mute)
 
             Behavior on x {
                 NumberAnimation { duration: 110; easing.type: Easing.OutCubic }

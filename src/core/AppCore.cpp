@@ -18,6 +18,9 @@
 #include "editor/ExportQueue.h"
 #include "editor/MediaEditorController.h"
 #include "library/Database.h"
+#include "library/ClipMedia.h"
+#include "library/GameNames.h"
+#include "library/MediaText.h"
 #include "library/LibraryModel.h"
 #include "library/Thumbnailer.h"
 
@@ -32,6 +35,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QJSEngine>
@@ -363,6 +367,18 @@ QString lookupLinuxGpuName()
 namespace clipstudio {
 
 namespace {
+
+void loadBundledFonts()
+{
+    static bool loaded = false;
+    if (std::exchange(loaded, true)) {
+        return;
+    }
+    for (const char* name : {"Barlow-Regular", "Barlow-Medium", "Barlow-SemiBold", "Barlow-Bold",
+                             "BarlowCondensed-Medium", "BarlowCondensed-SemiBold"}) {
+        QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/%1.ttf").arg(QLatin1String(name)));
+    }
+}
 constexpr std::size_t kMaxLogBytes = 5ULL * 1024ULL * 1024ULL;
 constexpr std::size_t kMaxLogFiles = 3;
 constexpr int kIpcConnectTimeoutMs = 400;
@@ -461,9 +477,12 @@ void AppCore::shutdownSubsystems()
     if (m_replaySaveTimer) {
         m_replaySaveTimer->stop();
     }
+    m_clipMedia.reset();
     m_exportQueue.reset();
     m_editorController.reset();
 
+    m_clipModel.reset();
+    m_shotModel.reset();
     m_libraryModel.reset();
     if (m_database) {
         m_database->close();
@@ -656,6 +675,8 @@ bool AppCore::initialize()
         ? QStringLiteral("tr_TR")
         : QStringLiteral("en_US");
     applyTranslator(m_currentLanguage);
+    media_text::setLanguage(m_currentLanguage);
+    loadBundledFonts();
     setupApplicationTypography();
     m_lastOsdProgressStyle = m_config->osdProgressStyle();
     m_lastOsdGlassEffect = m_config->osdGlassEffect();
@@ -955,7 +976,20 @@ void AppCore::refreshSystemMetrics()
         m_captureDriveFreeText = nextDrive;
         emit metricsChanged();
     }
+    updateGameActive();
 }
+
+void AppCore::updateGameActive()
+{
+    const bool active = m_captureBackend && m_captureBackend->isAvailable() &&
+        m_captureBackend->getActiveWindow().isLikelyGame;
+    if (m_gameActive != active) {
+        m_gameActive = active;
+        emit gameActiveChanged();
+    }
+}
+
+bool AppCore::isGameActive() const { return m_gameActive; }
 
 void AppCore::updateTelemetryTimerState()
 {
@@ -1162,6 +1196,12 @@ void AppCore::setupLibrarySubsystem()
             m_config->setValue(QStringLiteral("general"), QStringLiteral("libraryTypeFilter"), f);
         }
     });
+    m_clipModel = std::make_unique<LibraryModel>(m_database.get(), m_thumbnailer.get(), this);
+    m_clipModel->setTypeFilter(QStringLiteral("video"));
+    m_clipModel->follow(m_libraryModel.get());
+    m_shotModel = std::make_unique<LibraryModel>(m_database.get(), m_thumbnailer.get(), this);
+    m_shotModel->setTypeFilter(QStringLiteral("screenshot"));
+    m_shotModel->follow(m_libraryModel.get());
     m_editorController = std::make_unique<MediaEditorController>(
         m_database.get(), m_libraryModel.get(), m_thumbnailer.get(), m_config.get(), this);
     m_exportQueue = std::make_unique<ExportQueue>(
@@ -1177,14 +1217,20 @@ void AppCore::setupLibrarySubsystem()
         m_exportQueue->setHardwareEncoderName(QStringLiteral("h264_vaapi"));
     }
 
-    connect(m_exportQueue.get(), &ExportQueue::jobCompleted, this, [this](int, const QString&) {
+    connect(m_exportQueue.get(), &ExportQueue::jobCompleted, this, [this](int jobId, const QString&) {
         enforceStorageQuota();
         refreshSystemMetrics();
-        showOsdNotification(tr("Dışa aktarma tamamlandı"), QString(), QStringLiteral("success"));
+        showOsdNotification(
+            m_clipMedia && m_clipMedia->ownsJob(jobId) ? tr("Klip panoya kopyalandı") : tr("Dışa aktarma tamamlandı"),
+            QString(),
+            QStringLiteral("success"));
     });
     connect(m_exportQueue.get(), &ExportQueue::jobFailed, this, [this](int, const QString& err) {
         showOsdNotification(tr("Dışa aktarma hatası"), err, QStringLiteral("error"));
     });
+    m_clipMedia = std::make_unique<ClipMedia>(
+        m_database.get(), m_exportQueue.get(), m_libraryModel.get(),
+        QFileInfo(thumbDir).dir().filePath(QStringLiteral("waveforms")), this);
 
     if (m_options.scanLibraryOnStartup && m_config && m_database->isOpen()) {
         m_database->scanDirectory(m_config->outputDirectory(), m_config->subfolderByGame());
@@ -1264,7 +1310,7 @@ void AppCore::setupApplicationTypography() const
     QFont appFont = guiApp->font();
     const QString configuredFamily = m_config
         ? m_config->fontFamily()
-        : QStringLiteral("Inter");
+        : QStringLiteral("Barlow");
     appFont.setFamilies({configuredFamily, QStringLiteral("Segoe UI"), QStringLiteral("Noto Sans"), QStringLiteral("Sans Serif")});
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
     appFont.setFeature(QFont::Tag("calt"), 1);
@@ -1275,15 +1321,29 @@ void AppCore::setupApplicationTypography() const
     guiApp->setFont(appFont);
 }
 
+QFont AppCore::titleFont(int pixelSize, bool medium) const
+{
+    QFont font;
+    font.setFamilies({
+        QStringLiteral("Barlow Condensed"),
+        QStringLiteral("Segoe UI"),
+        QStringLiteral("Noto Sans"),
+        QStringLiteral("Sans Serif"),
+    });
+    font.setPixelSize(std::max(8, pixelSize));
+    font.setWeight(medium ? QFont::Medium : QFont::DemiBold);
+    return font;
+}
+
 QFont AppCore::displayFont(int pixelSize, qreal letterSpacing) const
 {
     QFont font;
     const QString configuredFamily = m_config
         ? m_config->fontFamily()
-        : QStringLiteral("Inter");
+        : QStringLiteral("Barlow");
     font.setFamilies({
         configuredFamily,
-        QStringLiteral("Inter"),
+        QStringLiteral("Barlow"),
         QStringLiteral("Segoe UI"),
         QStringLiteral("Noto Sans"),
         QStringLiteral("Sans Serif"),
@@ -1880,7 +1940,10 @@ bool AppCore::recordCapturedScreenshot(
     item.filePath = filePath;
     item.fileName = QFileInfo(filePath).fileName();
     item.mediaType = QStringLiteral("screenshot");
-    item.gameName = gameName;
+    item.gameName = game_names::fromWindow(gameName, windowTitle, false);
+    if (item.gameName.isEmpty()) {
+        item.gameName = game_names::fromProcess(gameName);
+    }
     item.windowTitle = windowTitle;
     item.createdAtMs = QDateTime::currentMSecsSinceEpoch();
     item.fileSizeBytes = fileSizeBytes;
@@ -1968,10 +2031,30 @@ void AppCore::rescanLibrary()
     }
     m_database->scanDirectory(m_config->outputDirectory(), m_config->subfolderByGame());
     m_database->pruneMissingFiles();
+    applyReplayGames();
     if (m_libraryModel) {
         m_libraryModel->reload();
     }
     refreshSystemMetrics();
+}
+
+void AppCore::rememberReplayGame()
+{
+    const ActiveWindowInfo active = m_captureBackend->getActiveWindow();
+    const QString game = game_names::fromWindow(
+        QString::fromStdString(active.processName), QString::fromStdString(active.title), active.isLikelyGame);
+    constexpr qint64 kFileTimeToleranceMs = 1000;
+    m_savedReplays.append({QDateTime::currentMSecsSinceEpoch() - kFileTimeToleranceMs, game});
+}
+
+void AppCore::applyReplayGames()
+{
+    constexpr qint64 kKeepMs = 120000;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    for (auto it = m_savedReplays.crbegin(); it != m_savedReplays.crend(); ++it) {
+        m_database->assignReplayGame(it->sinceMs, it->game);
+    }
+    m_savedReplays.removeIf([now](const SavedReplay& saved) { return now - saved.sinceMs > kKeepMs; });
 }
 
 bool AppCore::toggleReplayArm()
@@ -2050,6 +2133,7 @@ bool AppCore::saveReplayClip()
     }
 
     const CaptureHealthSnapshot before = m_captureBackend->healthSnapshot();
+    rememberReplayGame();
     const bool ok = m_captureBackend->saveReplay();
     if (m_logger) {
         m_logger->info("Save replay trigger {}.", ok ? "succeeded" : "failed");
@@ -2084,8 +2168,13 @@ void AppCore::announceReplaySaved()
     constexpr int settleMs = 1200;
 #endif
     QTimer::singleShot(settleMs, this, [this]() {
+        const qint64 newestBefore = m_clipModel ? m_clipModel->idAt(0) : 0;
         rescanLibrary();
         enforceStorageQuota();
+        const qint64 newest = m_clipModel ? m_clipModel->idAt(0) : 0;
+        if (newest > 0 && newest != newestBefore) {
+            emit replayClipIndexed(newest);
+        }
     });
     const QString saveLocation = formatDisplaySaveLocation(
         m_config ? m_config->outputDirectory() : QString{});
@@ -2745,7 +2834,7 @@ void AppCore::setFontFamily(const QString& family)
         return;
     }
     const QString cleaned = family.trimmed();
-    const QString effective = cleaned.isEmpty() ? QStringLiteral("Inter") : cleaned;
+    const QString effective = cleaned.isEmpty() ? QStringLiteral("Barlow") : cleaned;
     m_config->setValue(QStringLiteral("appearance"), QStringLiteral("fontFamily"), effective);
     setupApplicationTypography();
 }
@@ -3461,7 +3550,16 @@ void AppCore::openWindow()
         QJSEngine::setObjectOwnership(m_updater.get(), QJSEngine::CppOwnership);
         engine->rootContext()->setContextProperty(QStringLiteral("updater"), m_updater.get());
     }
+    if (m_clipModel && m_shotModel && m_clipMedia) {
+        QJSEngine::setObjectOwnership(m_clipModel.get(), QJSEngine::CppOwnership);
+        QJSEngine::setObjectOwnership(m_shotModel.get(), QJSEngine::CppOwnership);
+        QJSEngine::setObjectOwnership(m_clipMedia.get(), QJSEngine::CppOwnership);
+        engine->rootContext()->setContextProperty(QStringLiteral("clipModel"), m_clipModel.get());
+        engine->rootContext()->setContextProperty(QStringLiteral("shotModel"), m_shotModel.get());
+        engine->rootContext()->setContextProperty(QStringLiteral("clipMedia"), m_clipMedia.get());
+    }
     engine->rootContext()->setContextProperty(QStringLiteral("appCore"), this);
+    engine->addImageProvider(QStringLiteral("backdrop"), new BackdropProvider);
 
     engine->loadFromModule(QStringLiteral("ClipStudio.UI"), QStringLiteral("Main"));
 
@@ -3758,6 +3856,15 @@ void AppCore::setLanguage(const QString& locale)
 
     m_currentLanguage = normalized;
     applyTranslator(m_currentLanguage);
+    media_text::setLanguage(m_currentLanguage);
+    for (LibraryModel* model : {m_libraryModel.get(), m_clipModel.get(), m_shotModel.get()}) {
+        if (model) {
+            model->refreshTexts();
+        }
+    }
+    if (m_editorController) {
+        m_editorController->refreshCurrent();
+    }
 
     if (m_config) {
         m_config->setValue(QStringLiteral("general"), QStringLiteral("language"), m_currentLanguage);

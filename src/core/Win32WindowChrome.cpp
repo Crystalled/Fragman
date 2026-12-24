@@ -76,7 +76,7 @@ bool Win32WindowChrome::attach(QQuickWindow* window)
     const COLORREF borderColor = RGB(0x28, 0x28, 0x28);
     DwmSetWindowAttribute(hwnd, kDwmwaBorderColor, &borderColor, sizeof(borderColor));
 
-    const COLORREF captionColor = RGB(0x00, 0x00, 0x00);
+    const COLORREF captionColor = RGB(0x07, 0x07, 0x08);
     DwmSetWindowAttribute(hwnd, kDwmwaCaptionColor, &captionColor, sizeof(captionColor));
 
     const MARGINS shadowMargins{0, 0, 0, 1};

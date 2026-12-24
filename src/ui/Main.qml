@@ -9,7 +9,7 @@ ApplicationWindow {
     id: root
 
     property int activeTab: 0
-    property int previousTab: 1
+    property int previousTab: 0
     property bool editorFullscreen: false
     property int _preFullscreenVisibility: Window.Windowed
     property var navHistory: [{ tab: 0, mediaId: 0 }]
@@ -18,28 +18,22 @@ ApplicationWindow {
     readonly property bool canNavigateBack: navIndex > 0 || activeTab === 4
     readonly property bool canNavigateForward: navIndex < (navHistory.length - 1)
 
+    property bool stageImmersive: false
+    property bool playWhenReady: false
+    property string settingsCategory: "replay"
+    readonly property bool canFullscreen: activeTab === 0 || activeTab === 2 || activeTab === 4
+    readonly property bool barHidden: editorFullscreen || (stageImmersive && activeTab === 0)
+
     readonly property int cornerRadiusCard: Theme.cardRadius(configManager.cornerRadiusPreset)
     readonly property int cornerRadiusControl: Theme.controlRadius(configManager.cornerRadiusPreset)
-    readonly property int contentPadding: Theme.sectionPadding(configManager.densityPreset)
-    readonly property int rowMinHeight: configManager.densityPreset === "compact" ? 48 : 58
-    readonly property int buttonHeight: Theme.controlHeight(configManager.densityPreset)
-
-    readonly property color activeStatusColor: {
-        if (appCore.statusKind === "recording")
-            return Theme.statusDanger
-        if (appCore.statusKind === "recovering")
-            return Theme.statusWarning
-        if (appCore.statusKind === "armed")
-            return Theme.statusInfo
-        return Theme.statusReady
-    }
+    readonly property int rowMinHeight: configManager.densityPreset === "compact" ? 58 : 74
 
     function openCommandPalette() {
         commandPalette.open()
     }
 
     function enterEditorFullscreen() {
-        if (root.activeTab !== 4 || root.editorFullscreen) {
+        if (!root.canFullscreen || root.editorFullscreen) {
             return
         }
         root._preFullscreenVisibility = (root.visibility === Window.Maximized)
@@ -103,13 +97,9 @@ ApplicationWindow {
                 }
                 root.activeTab = 4
             } else {
-                editorController.closeMedia()
                 root.activeTab = 1
             }
         } else {
-            if (root.activeTab === 4) {
-                editorController.closeMedia()
-            }
             root.activeTab = entry.tab
         }
         root._restoringHistory = false
@@ -150,7 +140,6 @@ ApplicationWindow {
 
     function closeEditor() {
         root.exitEditorFullscreen()
-        editorController.closeMedia()
         root.activeTab = root.previousTab
     }
 
@@ -158,7 +147,7 @@ ApplicationWindow {
     visible: true
     flags: Qt.Window | Qt.FramelessWindowHint
     onActiveTabChanged: {
-        if (root.activeTab !== 4 && root.editorFullscreen) {
+        if (!root.canFullscreen && root.editorFullscreen) {
             root.exitEditorFullscreen()
         }
         if (!root._restoringHistory && root.activeTab !== 4) {
@@ -167,10 +156,9 @@ ApplicationWindow {
         if (appCore && appCore.hotkeyCaptureActive) {
             appCore.cancelHotkeyCapture()
         }
-        if (root.activeTab === 2 && appCore) {
-            appCore.refreshAudioSources()
-        }
         if (appCore) {
+            if (root.activeTab === 3)
+                appCore.refreshAudioSources()
             appCore.requestUiMemoryTrim()
         }
     }
@@ -227,10 +215,13 @@ ApplicationWindow {
 
     function switchToTab(idx) {
         root.exitEditorFullscreen()
-        if (root.activeTab === 4) {
-            editorController.closeMedia()
-        }
         root.activeTab = idx
+    }
+
+    function openClip(mediaId, play) {
+        root.playWhenReady = play
+        if (editorController.openMedia(mediaId))
+            root.activeTab = 0
     }
 
     Shortcut {
@@ -275,230 +266,60 @@ ApplicationWindow {
 
     Shortcut {
         sequences: ["Escape"]
-        enabled: (root.editorFullscreen || root.activeTab === 4) && !commandPalette.visible && !appCore.hotkeyCaptureActive
+        enabled: (root.editorFullscreen || root.activeTab === 4 || (root.activeTab === 1 && !libraryModel.hasSelection)) && !commandPalette.visible && !appCore.hotkeyCaptureActive
         context: Qt.WindowShortcut
         onActivated: {
             if (root.editorFullscreen) {
                 root.exitEditorFullscreen()
+            } else if (root.activeTab === 1) {
+                root.activeTab = 0
             } else {
                 root.closeEditor()
             }
         }
     }
 
-    component NavGlyph: Item {
-        id: glyph
-
-        property string kind: "home"
-        property color tint: Theme.mute
-
-        width: 16
-        height: 16
-
-        Item {
-            anchors.fill: parent
-            visible: glyph.kind === "home"
-
-            Rectangle { x: 1; y: 1; width: 6; height: 6; radius: 1.5; color: glyph.tint }
-            Rectangle { x: 9; y: 1; width: 6; height: 6; radius: 1.5; color: glyph.tint }
-            Rectangle { x: 1; y: 9; width: 6; height: 6; radius: 1.5; color: glyph.tint }
-            Rectangle { x: 9; y: 9; width: 6; height: 6; radius: 1.5; color: glyph.tint }
-        }
-
-        Item {
-            anchors.fill: parent
-            visible: glyph.kind === "library"
-
-            Rectangle { x: 1; y: 2; width: 3; height: 12; radius: 1; color: glyph.tint }
-            Rectangle { x: 6; y: 4; width: 3; height: 10; radius: 1; color: glyph.tint }
-            Rectangle { x: 11; y: 1; width: 3; height: 13; radius: 1; color: glyph.tint }
-        }
-
-        Rectangle {
-            anchors.centerIn: parent
-            visible: glyph.kind === "capture"
-            width: 14
-            height: 14
-            radius: 7
-            color: "transparent"
-            border.width: 2
-            border.color: glyph.tint
-
-            Rectangle {
-                anchors.centerIn: parent
-                width: 6
-                height: 6
-                radius: 3
-                color: glyph.tint
-            }
-        }
-
-        Item {
-            anchors.fill: parent
-            visible: glyph.kind === "settings"
-
-            Rectangle { x: 1; y: 4; width: 14; height: 2; radius: 1; color: glyph.tint }
-            Rectangle { x: 4; y: 2; width: 4; height: 6; radius: 2; color: glyph.tint }
-            Rectangle { x: 1; y: 11; width: 14; height: 2; radius: 1; color: glyph.tint }
-            Rectangle { x: 9; y: 9; width: 4; height: 6; radius: 2; color: glyph.tint }
-        }
-    }
-
-    component SidebarNavItem: Rectangle {
-        id: navBtn
+    component TopTab: Item {
+        id: topTab
 
         property string text: ""
-        property string glyphKind: "home"
         property bool active: false
+        readonly property bool visualFocus: topTab.activeFocus
+        readonly property bool windowDragExclude: true
         signal clicked()
-        readonly property bool visualFocus: navBtn.activeFocus
 
+        width: tabLabel.implicitWidth
+        height: Theme.topBarHeight
         activeFocusOnTab: true
-        Keys.onReturnPressed: navBtn.clicked()
-        Keys.onEnterPressed: navBtn.clicked()
-        Keys.onSpacePressed: navBtn.clicked()
+        Keys.onReturnPressed: topTab.clicked()
+        Keys.onSpacePressed: topTab.clicked()
 
-        Layout.fillWidth: true
-        implicitHeight: 42
-        radius: 6
-        color: navBtn.active
-            ? Theme.surfaceRaised
-            : (navMouse.containsMouse ? Theme.surfaceElevated : "transparent")
-
-        Behavior on color {
-            ColorAnimation { duration: Theme.animFast }
+        Text {
+            id: tabLabel
+            anchors.centerIn: parent
+            text: topTab.text
+            font.family: Theme.fontSans
+            font.pixelSize: 15
+            font.weight: topTab.active ? Font.DemiBold : Font.Medium
+            color: topTab.active || tabMouse.containsMouse ? Theme.ink : Qt.rgba(1, 1, 1, 0.61)
         }
 
         Rectangle {
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            width: 3
-            height: 22
-            radius: 1.5
-            visible: navBtn.active
+            visible: topTab.active
+            y: tabLabel.y + tabLabel.height
+            width: parent.width
+            height: 3
             color: Theme.primary
         }
 
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 14
-            anchors.rightMargin: 12
-            spacing: 12
-
-            NavGlyph {
-                kind: navBtn.glyphKind
-                tint: navBtn.active
-                    ? Theme.primary
-                    : (navMouse.containsMouse ? Theme.ink : Theme.mute)
-            }
-
-            Text {
-                Layout.fillWidth: true
-                text: navBtn.text
-                font.family: Theme.fontSans
-                font.pixelSize: 14
-                font.weight: navBtn.active ? Font.Bold : Font.Medium
-                color: navBtn.active ? Theme.ink : (navMouse.containsMouse ? Theme.ink : Theme.mute)
-                elide: Text.ElideRight
-            }
-        }
-
         MouseArea {
-            id: navMouse
+            id: tabMouse
             anchors.fill: parent
+            anchors.leftMargin: -10
+            anchors.rightMargin: -10
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: navBtn.clicked()
-        }
-    }
-
-    component PillGhostButton: Button {
-        id: ghostBtn
-
-        implicitHeight: 32
-        leftPadding: 14
-        rightPadding: 14
-
-        HoverHandler {
-            cursorShape: Qt.PointingHandCursor
-        }
-
-        contentItem: Text {
-            text: ghostBtn.text
-            font.family: Theme.fontSans
-            font.pixelSize: 12
-            font.weight: Font.Bold
-            color: ghostBtn.hovered ? Theme.ink : Theme.mute
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-
-        background: Rectangle {
-            radius: Theme.pillRadius
-            color: ghostBtn.down
-                ? Theme.surfacePressed
-                : (ghostBtn.hovered ? Theme.surfaceRaised : Theme.surfaceElevated)
-
-            Behavior on color {
-                ColorAnimation { duration: Theme.animFast }
-            }
-        }
-    }
-
-    component HistoryButton: Button {
-        id: histBtn
-
-        property bool forward: false
-        property string tipText: ""
-
-        width: 28
-        height: 28
-        padding: 0
-        focusPolicy: Qt.NoFocus
-
-        HoverHandler {
-            cursorShape: histBtn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-        }
-
-        DarkToolTip {
-            targetHovered: histBtn.hovered
-            text: histBtn.tipText
-        }
-
-        contentItem: Item {
-            Canvas {
-                id: chevron
-
-                readonly property color tint: !histBtn.enabled
-                    ? "#4E4E4E"
-                    : (histBtn.hovered ? Theme.ink : Theme.mute)
-
-                anchors.centerIn: parent
-                width: 12
-                height: 12
-                rotation: histBtn.forward ? 180 : 0
-                onTintChanged: requestPaint()
-                onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.clearRect(0, 0, width, height)
-                    ctx.strokeStyle = String(tint)
-                    ctx.lineWidth = 1.8
-                    ctx.lineCap = "round"
-                    ctx.lineJoin = "round"
-                    ctx.beginPath()
-                    ctx.moveTo(8.0, 2.5)
-                    ctx.lineTo(3.5, 6.0)
-                    ctx.lineTo(8.0, 9.5)
-                    ctx.stroke()
-                }
-            }
-        }
-
-        background: Rectangle {
-            radius: 14
-            color: histBtn.enabled && histBtn.down
-                ? Theme.surfacePressed
-                : (histBtn.enabled && histBtn.hovered ? Theme.surfaceRaised : Theme.surfaceCard)
+            onClicked: topTab.clicked()
         }
     }
 
@@ -511,689 +332,450 @@ ApplicationWindow {
         onPressed: root.startSystemResize(resizeHandle.edges)
     }
 
-    ColumnLayout {
+    Item {
+        id: pages
         anchors.fill: parent
-        spacing: 0
 
-        Item {
-            id: customTitleBar
-            objectName: "customTitleBar"
-            visible: !root.editorFullscreen
-            Layout.fillWidth: true
-            Layout.preferredHeight: Theme.topBarHeight
+        Loader {
+            id: stageLoader
+            anchors.fill: parent
+            active: root.activeTab === 0
 
-            MouseArea {
-                anchors.fill: parent
-                z: -1
-                enabled: Qt.platform.os !== "windows"
-                onDoubleClicked: {
-                    if (root.visibility === Window.Maximized) {
-                        root.showNormal()
-                    } else {
-                        root.showMaximized()
-                    }
+            sourceComponent: StageView {
+                fullscreen: root.editorFullscreen
+                shortcutsActive: !appCore.hotkeyCaptureActive && !commandPalette.visible
+                onOpenLibraryRequested: root.activeTab = 1
+                onEditRequested: function(mediaId) { root.openInEditor(mediaId) }
+                onFullscreenRequested: root.toggleEditorFullscreen()
+                onImmersiveChanged: root.stageImmersive = immersive
+                Component.onCompleted: {
+                    root.stageImmersive = false
+                    playOnLoad = root.playWhenReady
+                    root.playWhenReady = false
                 }
+            }
+        }
 
-                DragHandler {
-                    target: null
-                    onActiveChanged: {
-                        if (active)
-                            root.startSystemMove()
-                    }
+        Loader {
+            id: libraryLoader
+            anchors.fill: parent
+            anchors.topMargin: Theme.topBarHeight
+            active: root.activeTab === 1
+
+            sourceComponent: LibraryView {
+                onOpenMediaRequested: function(mediaId, play) { root.openClip(mediaId, play) }
+                onEditRequested: function(mediaId) { root.openInEditor(mediaId) }
+            }
+        }
+
+        Loader {
+            id: shotsLoader
+            anchors.fill: parent
+            active: root.activeTab === 2
+
+            sourceComponent: StageView {
+                screenshots: true
+                fullscreen: root.editorFullscreen
+                shortcutsActive: !appCore.hotkeyCaptureActive && !commandPalette.visible
+                onEditRequested: function(mediaId) { root.openInEditor(mediaId) }
+                onFullscreenRequested: root.toggleEditorFullscreen()
+            }
+        }
+
+        Loader {
+            id: settingsLoader
+            anchors.fill: parent
+            anchors.topMargin: Theme.topBarHeight
+            active: root.activeTab === 3
+
+            sourceComponent: SettingsView {
+                cardRadius: root.cornerRadiusCard
+                controlRadius: root.cornerRadiusControl
+                rowMinHeight: root.rowMinHeight
+                Component.onCompleted: category = root.settingsCategory
+                onCategoryChanged: root.settingsCategory = category
+            }
+        }
+
+        Loader {
+            id: editorLoader
+            anchors.fill: parent
+            anchors.topMargin: root.editorFullscreen ? 0 : Theme.topBarHeight
+            active: root.activeTab === 4
+
+            sourceComponent: EditorView {
+                cardRadius: root.cornerRadiusCard
+                controlRadius: root.cornerRadiusControl
+                isFullscreen: root.editorFullscreen
+                onToggleFullscreenRequested: root.toggleEditorFullscreen()
+            }
+        }
+    }
+
+    Rectangle {
+        id: customTitleBar
+        objectName: "customTitleBar"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: Theme.topBarHeight
+        visible: !root.barHidden
+        color: Theme.canvas
+
+        MouseArea {
+            anchors.fill: parent
+            enabled: Qt.platform.os !== "windows"
+            onDoubleClicked: {
+                if (root.visibility === Window.Maximized) {
+                    root.showNormal()
+                } else {
+                    root.showMaximized()
                 }
             }
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 0
-                spacing: 8
-
-                Row {
-                    spacing: 4
-                    Layout.alignment: Qt.AlignVCenter
-
-                    HistoryButton {
-                        objectName: "navBackButton"
-                        enabled: root.canNavigateBack
-                        tipText: qsTr("Geri (Fare Geri Tuşu)")
-                        onClicked: root.navigateBack()
-                    }
-
-                    HistoryButton {
-                        objectName: "navForwardButton"
-                        forward: true
-                        enabled: root.canNavigateForward
-                        tipText: qsTr("İleri (Fare İleri Tuşu)")
-                        onClicked: root.navigateForward()
-                    }
-                }
-
-                Button {
-                    id: topCommandBtn
-                    objectName: "commandPaletteButton"
-                    visible: root.activeTab !== 4
-                    clip: true
-                    Layout.minimumWidth: 185
-                    Layout.preferredWidth: Math.min(280, Math.max(195, root.width - 690))
-                    implicitHeight: 32
-                    padding: 0
-                    onClicked: commandPalette.open()
-
-                    HoverHandler {
-                        cursorShape: Qt.PointingHandCursor
-                    }
-
-                    contentItem: RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 8
-                        spacing: 8
-
-                        Item {
-                            Layout.preferredWidth: 14
-                            Layout.preferredHeight: 14
-
-                            Rectangle {
-                                x: 1
-                                y: 1
-                                width: 9
-                                height: 9
-                                radius: 4.5
-                                color: "transparent"
-                                border.width: 1.5
-                                border.color: topCommandBtn.hovered ? Theme.ink : Theme.mute
-                            }
-                            Rectangle {
-                                x: 8.5
-                                y: 10
-                                width: 5
-                                height: 1.5
-                                radius: 0.75
-                                color: topCommandBtn.hovered ? Theme.ink : Theme.mute
-                                rotation: 45
-                            }
-                        }
-
-                        Text {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            text: qsTr("Ara veya komut çalıştır...")
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            color: topCommandBtn.hovered ? Theme.ink : Theme.mute
-                            elide: Text.ElideRight
-                        }
-
-                        Rectangle {
-                            Layout.preferredWidth: kbdText.implicitWidth + 12
-                            Layout.minimumWidth: kbdText.implicitWidth + 12
-                            Layout.preferredHeight: 20
-                            Layout.alignment: Qt.AlignVCenter
-                            radius: 6
-                            color: Theme.surfaceRaised
-
-                            Text {
-                                id: kbdText
-                                anchors.centerIn: parent
-                                text: "Ctrl+K"
-                                font: appCore.monoFont(10)
-                                color: Theme.mute
-                            }
-                        }
-                    }
-
-                    background: Rectangle {
-                        radius: Theme.pillRadius
-                        color: topCommandBtn.down
-                            ? Theme.surfacePressed
-                            : (topCommandBtn.hovered ? Theme.surfaceHover : Theme.surfaceCard)
-                        border.width: Theme.borderWidth
-                        border.color: Theme.hairline
-
-                        Behavior on color {
-                            ColorAnimation { duration: Theme.animFast }
-                        }
-                    }
-                }
-
-                RowLayout {
-                    visible: root.activeTab === 4
-                    spacing: 10
-
-                    Text {
-                        text: editorController.fileName
-                        font.family: Theme.fontSans
-                        font.pixelSize: 14
-                        font.weight: Font.Bold
-                        color: Theme.ink
-                        elide: Text.ElideMiddle
-                        Layout.maximumWidth: 460
-                    }
-                }
-
-                Item {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                }
-
-                Button {
-                    id: saveReplayBtn
-                    visible: root.activeTab !== 4 && appCore.backendAvailable && appCore.replayArmed
-                    implicitHeight: 30
-                    leftPadding: 12
-                    rightPadding: 12
-                    onClicked: appCore.saveReplayClip()
-
-                    HoverHandler {
-                        cursorShape: Qt.PointingHandCursor
-                    }
-
-                    DarkToolTip {
-                        targetHovered: saveReplayBtn.hovered
-                        text: qsTr("Son Anları Kaydet (%1)").arg(appCore.saveReplayShortcut)
-                    }
-
-                    contentItem: RowLayout {
-                        spacing: 6
-
-                        Rectangle {
-                            Layout.preferredWidth: 7
-                            Layout.preferredHeight: 7
-                            radius: 3.5
-                            color: Theme.primary
-                        }
-
-                        Text {
-                            text: qsTr("Klibi Kaydet")
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.Bold
-                            color: Theme.ink
-                        }
-                    }
-
-                    background: Rectangle {
-                        radius: Theme.pillRadius
-                        color: saveReplayBtn.down
-                            ? Theme.surfacePressed
-                            : (saveReplayBtn.hovered ? Theme.surfaceRaised : Theme.primarySubtle)
-                        border.width: Theme.borderWidth
-                        border.color: Qt.rgba(0.118, 0.843, 0.376, 0.36)
-
-                        Behavior on color {
-                            ColorAnimation { duration: Theme.animFast }
-                        }
-                    }
-                }
-
-                Button {
-                    id: recordToggleBtn
-                    objectName: "primaryActionButton"
-                    visible: root.activeTab !== 4 && appCore.backendAvailable
-                    implicitHeight: 30
-                    leftPadding: 12
-                    rightPadding: 13
-                    onClicked: appCore.toggleRecording()
-
-                    HoverHandler {
-                        cursorShape: Qt.PointingHandCursor
-                    }
-
-                    contentItem: RowLayout {
-                        spacing: 7
-
-                        Rectangle {
-                            Layout.preferredWidth: 8
-                            Layout.preferredHeight: 8
-                            radius: appCore.recordingActive ? 1.5 : 4
-                            color: appCore.recordingActive ? Theme.ink : Theme.statusDanger
-                        }
-
-                        Text {
-                            text: appCore.recordingActive ? qsTr("Kaydı Durdur") : qsTr("Kaydı Başlat")
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.Bold
-                            color: Theme.ink
-                        }
-                    }
-
-                    background: Rectangle {
-                        radius: Theme.pillRadius
-                        color: appCore.recordingActive
-                            ? Theme.statusErrorBg
-                            : (recordToggleBtn.down
-                                ? Theme.surfacePressed
-                                : (recordToggleBtn.hovered ? Theme.surfaceHover : Theme.surfaceCard))
-                        border.width: Theme.borderWidth
-                        border.color: appCore.recordingActive ? Theme.statusDanger : Theme.hairline
-
-                        Behavior on color {
-                            ColorAnimation { duration: Theme.animFast }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    visible: saveReplayBtn.visible || recordToggleBtn.visible
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 16
-                    Layout.leftMargin: 4
-                    Layout.rightMargin: 2
-                    color: Theme.hairline
-                }
-
-                Row {
-                    spacing: 0
-                    Layout.fillHeight: true
-
-                    Button {
-                        id: winMinBtn
-                        objectName: "windowMinimizeButton"
-                        width: 46
-                        height: customTitleBar.height
-                        focusPolicy: Qt.NoFocus
-                        padding: 0
-                        onClicked: root.showMinimized()
-
-                        DarkToolTip {
-                            targetHovered: winMinBtn.hovered
-                            text: qsTr("Küçült")
-                        }
-
-                        contentItem: Item {
-                            anchors.fill: parent
-
-                            Rectangle {
-                                anchors.centerIn: parent
-                                width: 10
-                                height: 1.2
-                                radius: 0.6
-                                color: winMinBtn.hovered ? Theme.ink : Theme.mute
-                            }
-                        }
-
-                        background: Rectangle {
-                            color: winMinBtn.down
-                                ? Theme.surfacePressed
-                                : (winMinBtn.hovered ? Theme.surfaceElevated : Theme.canvas)
-
-                            Behavior on color {
-                                ColorAnimation { duration: Theme.animFast }
-                            }
-                        }
-                    }
-
-                    Button {
-                        id: winMaxBtn
-                        objectName: "windowMaximizeButton"
-                        width: 46
-                        height: customTitleBar.height
-                        focusPolicy: Qt.NoFocus
-                        padding: 0
-                        onClicked: {
-                            if (root.visibility === Window.Maximized) {
-                                root.showNormal()
-                            } else {
-                                root.showMaximized()
-                            }
-                        }
-
-                        DarkToolTip {
-                            targetHovered: winMaxBtn.hovered
-                            text: root.visibility === Window.Maximized
-                                ? qsTr("Önceki boyut")
-                                : qsTr("Ekranı kapla")
-                        }
-
-                        contentItem: Item {
-                            anchors.fill: parent
-
-                            readonly property color iconColor: winMaxBtn.hovered ? Theme.ink : Theme.mute
-
-                            Rectangle {
-                                anchors.centerIn: parent
-                                visible: root.visibility !== Window.Maximized
-                                width: 10
-                                height: 10
-                                radius: 1.5
-                                color: "transparent"
-                                border.width: 1.2
-                                border.color: parent.iconColor
-                                antialiasing: true
-                            }
-
-                            Item {
-                                anchors.centerIn: parent
-                                visible: root.visibility === Window.Maximized
-                                width: 10
-                                height: 10
-
-                                Rectangle {
-                                    x: 2
-                                    y: 0
-                                    width: 8
-                                    height: 8
-                                    radius: 1
-                                    color: "transparent"
-                                    border.width: 1.1
-                                    border.color: winMaxBtn.hovered ? Theme.ink : Theme.mute
-                                    antialiasing: true
-                                }
-
-                                Rectangle {
-                                    x: 0
-                                    y: 2
-                                    width: 8
-                                    height: 8
-                                    radius: 1
-                                    color: winMaxBg.color
-                                    border.width: 1.1
-                                    border.color: winMaxBtn.hovered ? Theme.ink : Theme.mute
-                                    antialiasing: true
-                                }
-                            }
-                        }
-
-                        background: Rectangle {
-                            id: winMaxBg
-                            color: winMaxBtn.down
-                                ? Theme.surfacePressed
-                                : (winMaxBtn.hovered ? Theme.surfaceElevated : Theme.canvas)
-
-                            Behavior on color {
-                                ColorAnimation { duration: Theme.animFast }
-                            }
-                        }
-                    }
-
-                    Button {
-                        id: winCloseBtn
-                        objectName: "windowCloseButton"
-                        width: 46
-                        height: customTitleBar.height
-                        focusPolicy: Qt.NoFocus
-                        padding: 0
-                        onClicked: root.close()
-
-                        DarkToolTip {
-                            targetHovered: winCloseBtn.hovered
-                            text: qsTr("Kapat (Tepsiye küçült)")
-                        }
-
-                        contentItem: Item {
-                            anchors.fill: parent
-
-                            readonly property color closeTint: (winCloseBtn.hovered || winCloseBtn.down)
-                                ? "#FFFFFF"
-                                : Theme.mute
-
-                            Rectangle {
-                                anchors.centerIn: parent
-                                width: 12
-                                height: 1.3
-                                radius: 0.65
-                                rotation: 45
-                                antialiasing: true
-                                color: parent.closeTint
-                            }
-
-                            Rectangle {
-                                anchors.centerIn: parent
-                                width: 12
-                                height: 1.3
-                                radius: 0.65
-                                rotation: -45
-                                antialiasing: true
-                                color: parent.closeTint
-                            }
-                        }
-
-                        background: Rectangle {
-                            color: winCloseBtn.down
-                                ? "#B80E1C"
-                                : (winCloseBtn.hovered ? "#E81123" : Theme.canvas)
-
-                            Behavior on color {
-                                ColorAnimation { duration: Theme.animFast }
-                            }
-                        }
-                    }
+            DragHandler {
+                target: null
+                onActiveChanged: {
+                    if (active)
+                        root.startSystemMove()
                 }
             }
         }
 
         RowLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.leftMargin: root.editorFullscreen ? 0 : 8
-            Layout.rightMargin: root.editorFullscreen ? 0 : 8
-            Layout.bottomMargin: root.editorFullscreen ? 0 : 8
-            Layout.topMargin: 0
-            spacing: root.editorFullscreen ? 0 : 8
+            anchors.fill: parent
+            anchors.leftMargin: 28
+            spacing: 0
 
-            Rectangle {
+            StageButton {
+                visible: root.activeTab === 4
+                Layout.rightMargin: 14
+                Layout.leftMargin: -8
+                implicitHeight: 32
+                glyph: "back"
+                tip: qsTr("Geri")
+                onClicked: root.closeEditor()
+            }
+
+            Row {
                 visible: root.activeTab !== 4
-                Layout.preferredWidth: Theme.sidebarWidth
-                Layout.fillHeight: true
-                radius: root.cornerRadiusCard
-                color: Theme.surface
-                clip: true
+                spacing: 26
 
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 6
-
-                    SidebarNavItem {
-                        objectName: "homeTabButton"
-                        text: qsTr("Ana Sayfa")
-                        glyphKind: "home"
-                        active: root.activeTab === 0
-                        onClicked: root.activeTab = 0
-                    }
-
-                    SidebarNavItem {
-                        objectName: "libraryTabButton"
-                        text: qsTr("Kütüphane")
-                        glyphKind: "library"
-                        active: root.activeTab === 1
-                        onClicked: root.activeTab = 1
-                    }
-
-                    SidebarNavItem {
-                        objectName: "captureTabButton"
-                        text: qsTr("Yakalama ve Ses")
-                        glyphKind: "capture"
-                        active: root.activeTab === 2
-                        onClicked: root.activeTab = 2
-                    }
-
-                    SidebarNavItem {
-                        objectName: "settingsTabButton"
-                        text: qsTr("Ayarlar")
-                        glyphKind: "settings"
-                        active: root.activeTab === 3
-                        onClicked: root.activeTab = 3
-                    }
-
-                    Item {
-                        Layout.fillHeight: true
-                    }
-
-                    Rectangle {
-                        id: sideUtilCard
-                        Layout.fillWidth: true
-                        implicitHeight: sideUtilCol.implicitHeight + 24
-                        radius: root.cornerRadiusCard
-                        color: Theme.surfaceCard
-
-                        readonly property real quotaFraction: (configManager.quotaEnabled && configManager.quotaMaxGb > 0)
-                            ? Math.min(1.0, libraryModel.totalSizeBytes / (configManager.quotaMaxGb * 1073741824.0))
-                            : 0.0
-
-                        ColumnLayout {
-                            id: sideUtilCol
-                            anchors.fill: parent
-                            anchors.margins: 12
-                            spacing: 8
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 6
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: (configManager.quotaEnabled && configManager.quotaMaxGb > 0)
-                                        ? qsTr("Depolama Kotası")
-                                        : qsTr("%1 öğe · %2").arg(libraryModel.totalCount).arg(libraryModel.formattedTotalSize)
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 12
-                                    font.weight: Font.Bold
-                                    color: Theme.ink
-                                    elide: Text.ElideRight
-                                }
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: (configManager.quotaEnabled && configManager.quotaMaxGb > 0)
-                                    ? qsTr("%1 / %2 GB").arg(libraryModel.formattedTotalSize).arg(configManager.quotaMaxGb)
-                                    : qsTr("Boş: %1").arg(appCore.captureDriveFreeText)
-                                font.family: Theme.fontSans
-                                font.pixelSize: 11
-                                color: Theme.mute
-                                elide: Text.ElideRight
-                            }
-
-                            Rectangle {
-                                visible: configManager.quotaEnabled && configManager.quotaMaxGb > 0
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 4
-                                radius: 2
-                                color: Theme.hairlineStrong
-
-                                Rectangle {
-                                    width: parent.width * Math.max(sideUtilCard.quotaFraction, libraryModel.totalSizeBytes > 0 ? 0.04 : 0.0)
-                                    height: parent.height
-                                    radius: 2
-                                    color: sideUtilCard.quotaFraction >= 0.85 ? Theme.statusWarning : Theme.primary
-                                }
-                            }
-
-                            PillGhostButton {
-                                id: trayMinBtn
-                                Layout.fillWidth: true
-                                implicitHeight: 30
-                                text: qsTr("Tepsiye Küçült")
-                                onClicked: appCore.requestUiTeardown()
-
-                                DarkToolTip {
-                                    targetHovered: trayMinBtn.hovered
-                                    preferAbove: true
-                                    text: qsTr("Pencereyi kapatır ve düşük bellekli bekleme moduna geçer")
-                                }
-                            }
-                        }
-                    }
+                TopTab {
+                    objectName: "clipsTabButton"
+                    text: qsTr("Klipler")
+                    active: root.activeTab === 0 || root.activeTab === 1
+                    onClicked: root.switchToTab(0)
+                }
+                TopTab {
+                    objectName: "shotsTabButton"
+                    text: qsTr("Görüntüler")
+                    active: root.activeTab === 2
+                    onClicked: root.switchToTab(2)
+                }
+                TopTab {
+                    objectName: "settingsTabButton"
+                    text: qsTr("Ayarlar")
+                    active: root.activeTab === 3
+                    onClicked: root.switchToTab(3)
                 }
             }
 
-            Rectangle {
+            Text {
+                visible: root.activeTab === 4
+                Layout.maximumWidth: 460
+                text: editorController.title
+                font.family: Theme.fontSans
+                font.pixelSize: 15
+                font.weight: Font.DemiBold
+                color: Theme.ink
+                elide: Text.ElideRight
+            }
+
+            Item {
                 Layout.fillWidth: true
+            }
+
+            Button {
+                id: recordToggleBtn
+                objectName: "primaryActionButton"
+                visible: root.activeTab !== 4 && appCore.backendAvailable
+                implicitHeight: 32
+                leftPadding: 11
+                rightPadding: 11
+                onClicked: appCore.toggleRecording()
+
+                HoverHandler {
+                    cursorShape: Qt.PointingHandCursor
+                }
+
+                DarkToolTip {
+                    targetHovered: recordToggleBtn.hovered
+                    text: appCore.recordingActive ? qsTr("Kaydı durdur") : qsTr("Kaydı başlat")
+                }
+
+                contentItem: Row {
+                    spacing: 9
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 9
+                        height: 9
+                        radius: appCore.recordingActive ? 1.5 : 4.5
+                        color: appCore.recordingActive ? Theme.ink : Theme.statusDanger
+                    }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: appCore.recordingActive ? qsTr("Durdur") : qsTr("Kayıt")
+                        font.family: Theme.fontSans
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                        color: Theme.ink
+                    }
+                }
+
+                background: Rectangle {
+                    radius: Theme.pillRadius
+                    color: appCore.recordingActive
+                        ? Theme.statusErrorBg
+                        : (recordToggleBtn.hovered ? Theme.chip : "transparent")
+                }
+            }
+
+            Button {
+                id: replayBtn
+                objectName: "replayStatusButton"
+                visible: root.activeTab !== 4 && appCore.backendAvailable
+                Layout.leftMargin: 14
+                Layout.rightMargin: 18
+                implicitHeight: 30
+                leftPadding: 11
+                rightPadding: 11
+                onClicked: appCore.replayArmed ? appCore.saveReplayClip() : appCore.toggleReplayArm()
+
+                HoverHandler {
+                    cursorShape: Qt.PointingHandCursor
+                }
+
+                DarkToolTip {
+                    targetHovered: replayBtn.hovered
+                    text: appCore.replayArmed ? qsTr("Son anları şimdi kaydet") : qsTr("Anlık tekrarı aç")
+                }
+
+                contentItem: Row {
+                    spacing: 10
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 8
+                        height: 8
+                        radius: 4
+                        color: appCore.replayArmed ? Theme.primary : Theme.faint
+                    }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: appCore.replayArmed
+                            ? qsTr("Son %1 sn hazır").arg(configManager.replayDurationSec)
+                            : qsTr("Anlık tekrar kapalı")
+                        font.family: Theme.fontSans
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                        color: appCore.replayArmed ? "#FFE48A" : Theme.mute
+                    }
+
+                    Text {
+                        visible: appCore.replayArmed
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: appCore.saveReplayShortcut
+                        font.family: Theme.fontSans
+                        font.pixelSize: 15
+                        font.weight: Font.Medium
+                        color: Qt.rgba(1.0, 0.894, 0.541, 0.6)
+                    }
+                }
+
+                background: Rectangle {
+                    radius: Theme.pillRadius
+                    color: appCore.replayArmed
+                        ? Qt.rgba(1.0, 0.847, 0.290, replayBtn.hovered ? 0.22 : 0.12)
+                        : (replayBtn.hovered ? Theme.glass : Theme.chip)
+                }
+            }
+
+            Row {
+                spacing: 0
                 Layout.fillHeight: true
-                radius: root.editorFullscreen ? 0 : root.cornerRadiusCard
-                color: Theme.surface
-                clip: true
 
-                StackLayout {
-                    anchors.fill: parent
-                    currentIndex: root.activeTab
+                Button {
+                    id: winMinBtn
+                    objectName: "windowMinimizeButton"
+                    width: 46
+                    height: customTitleBar.height
+                    focusPolicy: Qt.NoFocus
+                    padding: 0
+                    onClicked: root.showMinimized()
 
-                    Loader {
-                        id: homeTabLoader
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        asynchronous: false
-                        active: root.activeTab === 0
+                    DarkToolTip {
+                        targetHovered: winMinBtn.hovered
+                        text: qsTr("Küçült")
+                    }
 
-                        sourceComponent: HomeView {
-                            anchors.fill: parent
-                            cardRadius: root.cornerRadiusCard
-                            controlRadius: root.cornerRadiusControl
-                            contentPadding: root.contentPadding
-                            onOpenLibraryRequested: root.activeTab = 1
-                            onOpenSettingsRequested: root.activeTab = 3
-                            onOpenMediaRequested: function(mediaId) {
-                                root.openInEditor(mediaId)
+                    contentItem: Item {
+                        anchors.fill: parent
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 10
+                            height: 1.2
+                            radius: 0.6
+                            color: winMinBtn.hovered ? Theme.ink : Theme.mute
+                        }
+                    }
+
+                    background: Rectangle {
+                        color: winMinBtn.down
+                            ? Theme.surfacePressed
+                            : (winMinBtn.hovered ? Theme.surfaceElevated : Theme.canvas)
+
+                        Behavior on color {
+                            ColorAnimation { duration: Theme.animFast }
+                        }
+                    }
+                }
+
+                Button {
+                    id: winMaxBtn
+                    objectName: "windowMaximizeButton"
+                    width: 46
+                    height: customTitleBar.height
+                    focusPolicy: Qt.NoFocus
+                    padding: 0
+                    onClicked: {
+                        if (root.visibility === Window.Maximized) {
+                            root.showNormal()
+                        } else {
+                            root.showMaximized()
+                        }
+                    }
+
+                    DarkToolTip {
+                        targetHovered: winMaxBtn.hovered
+                        text: root.visibility === Window.Maximized
+                            ? qsTr("Önceki boyut")
+                            : qsTr("Ekranı kapla")
+                    }
+
+                    contentItem: Item {
+                        anchors.fill: parent
+
+                        readonly property color iconColor: winMaxBtn.hovered ? Theme.ink : Theme.mute
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            visible: root.visibility !== Window.Maximized
+                            width: 10
+                            height: 10
+                            radius: 1.5
+                            color: "transparent"
+                            border.width: 1.2
+                            border.color: parent.iconColor
+                            antialiasing: true
+                        }
+
+                        Item {
+                            anchors.centerIn: parent
+                            visible: root.visibility === Window.Maximized
+                            width: 10
+                            height: 10
+
+                            Rectangle {
+                                x: 2
+                                y: 0
+                                width: 8
+                                height: 8
+                                radius: 1
+                                color: "transparent"
+                                border.width: 1.1
+                                border.color: winMaxBtn.hovered ? Theme.ink : Theme.mute
+                                antialiasing: true
+                            }
+
+                            Rectangle {
+                                x: 0
+                                y: 2
+                                width: 8
+                                height: 8
+                                radius: 1
+                                color: winMaxBg.color
+                                border.width: 1.1
+                                border.color: winMaxBtn.hovered ? Theme.ink : Theme.mute
+                                antialiasing: true
                             }
                         }
                     }
 
-                    Loader {
-                        id: libraryTabLoader
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        asynchronous: false
-                        active: root.activeTab === 1
+                    background: Rectangle {
+                        id: winMaxBg
+                        color: winMaxBtn.down
+                            ? Theme.surfacePressed
+                            : (winMaxBtn.hovered ? Theme.surfaceElevated : Theme.canvas)
 
-                        sourceComponent: LibraryView {
-                            anchors.fill: parent
-                            cardRadius: root.cornerRadiusCard
-                            controlRadius: root.cornerRadiusControl
-                            contentPadding: root.contentPadding
-                            onOpenMediaRequested: function(mediaId) {
-                                root.openInEditor(mediaId)
-                            }
+                        Behavior on color {
+                            ColorAnimation { duration: Theme.animFast }
+                        }
+                    }
+                }
+
+                Button {
+                    id: winCloseBtn
+                    objectName: "windowCloseButton"
+                    width: 46
+                    height: customTitleBar.height
+                    focusPolicy: Qt.NoFocus
+                    padding: 0
+                    onClicked: root.close()
+
+                    DarkToolTip {
+                        targetHovered: winCloseBtn.hovered
+                        text: qsTr("Kapat (Tepsiye küçült)")
+                    }
+
+                    contentItem: Item {
+                        anchors.fill: parent
+
+                        readonly property color closeTint: (winCloseBtn.hovered || winCloseBtn.down)
+                            ? "#FFFFFF"
+                            : Theme.mute
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 12
+                            height: 1.3
+                            radius: 0.65
+                            rotation: 45
+                            antialiasing: true
+                            color: parent.closeTint
+                        }
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 12
+                            height: 1.3
+                            radius: 0.65
+                            rotation: -45
+                            antialiasing: true
+                            color: parent.closeTint
                         }
                     }
 
-                    Loader {
-                        id: captureTabLoader
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        asynchronous: false
-                        active: root.activeTab === 2
+                    background: Rectangle {
+                        color: winCloseBtn.down
+                            ? "#B80E1C"
+                            : (winCloseBtn.hovered ? "#E81123" : Theme.canvas)
 
-                        sourceComponent: CaptureView {
-                            anchors.fill: parent
-                            cardRadius: root.cornerRadiusCard
-                            controlRadius: root.cornerRadiusControl
-                            contentPadding: root.contentPadding
-                            rowMinHeight: root.rowMinHeight
-                        }
-                    }
-
-                    Loader {
-                        id: settingsTabLoader
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        asynchronous: false
-                        active: root.activeTab === 3
-
-                        sourceComponent: SettingsView {
-                            anchors.fill: parent
-                            cardRadius: root.cornerRadiusCard
-                            controlRadius: root.cornerRadiusControl
-                            contentPadding: root.contentPadding
-                            rowMinHeight: root.rowMinHeight
-                        }
-                    }
-
-                    Loader {
-                        id: editorTabLoader
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        asynchronous: false
-                        active: root.activeTab === 4
-
-                        sourceComponent: EditorView {
-                            anchors.fill: parent
-                            cardRadius: root.cornerRadiusCard
-                            controlRadius: root.cornerRadiusControl
-                            isFullscreen: root.editorFullscreen
-                            onToggleFullscreenRequested: root.toggleEditorFullscreen()
+                        Behavior on color {
+                            ColorAnimation { duration: Theme.animFast }
                         }
                     }
                 }
@@ -1209,11 +791,15 @@ ApplicationWindow {
         onNavigateTab: function(tabIndex) {
             root.switchToTab(tabIndex)
         }
+        onOpenSettings: function(category) {
+            root.settingsCategory = category
+            root.switchToTab(3)
+        }
     }
 
     OsdToast {
         z: 90
-        topInset: root.editorFullscreen ? 0 : Theme.topBarHeight
+        topInset: root.barHidden ? 0 : Theme.topBarHeight
     }
 
     Rectangle {

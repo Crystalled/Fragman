@@ -153,7 +153,8 @@ QJsonObject ConfigManager::defaultConfigObject()
     QJsonObject appearance{
         {QStringLiteral("cornerRadius"), QStringLiteral("balanced")},
         {QStringLiteral("density"), QStringLiteral("comfortable")},
-        {QStringLiteral("fontFamily"), QStringLiteral("Inter")},
+        {QStringLiteral("interfaceVersion"), 2},
+        {QStringLiteral("fontFamily"), QStringLiteral("Barlow")},
         {QStringLiteral("osdEnabled"), true},
         {QStringLiteral("osdPosition"), QStringLiteral("top_right")},
         {QStringLiteral("osdDurationMs"), 2500},
@@ -258,6 +259,13 @@ bool ConfigManager::load()
 
     const QJsonObject loaded = doc.object();
     m_root = mergeDefaults(loaded, defaults);
+    QJsonObject appearance = m_root.value(QStringLiteral("appearance")).toObject();
+    const QJsonObject loadedAppearance = loaded.value(QStringLiteral("appearance")).toObject();
+    if (!loadedAppearance.contains(QStringLiteral("interfaceVersion")) &&
+        appearance.value(QStringLiteral("fontFamily")).toString() == QStringLiteral("Inter")) {
+        appearance.insert(QStringLiteral("fontFamily"), QStringLiteral("Barlow"));
+        m_root.insert(QStringLiteral("appearance"), appearance);
+    }
     m_root.insert(QStringLiteral("schemaVersion"), kSchemaVersion);
 
     if (m_root != loaded) {
@@ -370,10 +378,10 @@ QString ConfigManager::densityPreset() const
 
 QString ConfigManager::fontFamily() const
 {
-    const QString family = value(QStringLiteral("appearance"), QStringLiteral("fontFamily"), QStringLiteral("Inter"))
+    const QString family = value(QStringLiteral("appearance"), QStringLiteral("fontFamily"), QStringLiteral("Barlow"))
                                .toString()
                                .trimmed();
-    return family.isEmpty() ? QStringLiteral("Inter") : family;
+    return family.isEmpty() ? QStringLiteral("Barlow") : family;
 }
 
 bool ConfigManager::osdEnabled() const
