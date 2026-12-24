@@ -10,10 +10,11 @@ Button {
     property string glyph: ""
     property bool primary: false
     property bool solid: false
+    property bool danger: false
     property string tip: ""
     readonly property color contentColor: !control.enabled
         ? Theme.faint
-        : (control.primary ? Theme.textOnPrimary : Theme.ink)
+        : (control.primary ? Theme.textOnPrimary : (control.danger ? Theme.statusDanger : Theme.ink))
 
     implicitHeight: 42
     implicitWidth: control.text.length > 0 ? Math.ceil(contentRow.implicitWidth) + 34 : implicitHeight
@@ -48,7 +49,7 @@ Button {
                 anchors.verticalCenter: parent.verticalCenter
                 text: control.text
                 font.family: Theme.fontSans
-                font.pixelSize: control.height < 40 ? 14 : 15
+                font.pixelSize: control.height < 30 ? 13 : (control.height < 40 ? 14 : 15)
                 font.weight: Font.DemiBold
                 color: control.contentColor
             }

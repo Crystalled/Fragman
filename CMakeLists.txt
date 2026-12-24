@@ -74,6 +74,14 @@ set_source_files_properties(src/ui/components/StageButton.qml
     PROPERTIES
         QT_RESOURCE_ALIAS StageButton.qml
 )
+set_source_files_properties(src/ui/components/DeleteButton.qml
+    PROPERTIES
+        QT_RESOURCE_ALIAS DeleteButton.qml
+)
+set_source_files_properties(src/ui/components/MediaCard.qml
+    PROPERTIES
+        QT_RESOURCE_ALIAS MediaCard.qml
+)
 set_source_files_properties(src/ui/components/StageMenu.qml
     PROPERTIES
         QT_RESOURCE_ALIAS StageMenu.qml
@@ -130,9 +138,9 @@ set_source_files_properties(src/ui/components/SmoothWheelHandler.qml
     PROPERTIES
         QT_RESOURCE_ALIAS SmoothWheelHandler.qml
 )
-set_source_files_properties(src/ui/views/StageView.qml
+set_source_files_properties(src/ui/views/FocusView.qml
     PROPERTIES
-        QT_RESOURCE_ALIAS StageView.qml
+        QT_RESOURCE_ALIAS FocusView.qml
 )
 set_source_files_properties(src/ui/views/LibraryView.qml
     PROPERTIES
@@ -163,6 +171,8 @@ qt_add_qml_module(clipstudio_ui
         src/ui/components/ToggleSwitch.qml
         src/ui/components/SegmentedControl.qml
         src/ui/components/StageButton.qml
+        src/ui/components/DeleteButton.qml
+        src/ui/components/MediaCard.qml
         src/ui/components/StageMenu.qml
         src/ui/components/TrimBar.qml
         src/ui/components/GlyphIcon.qml
@@ -177,7 +187,7 @@ qt_add_qml_module(clipstudio_ui
         src/ui/components/DarkComboBox.qml
         src/ui/components/DarkSlider.qml
         src/ui/components/SmoothWheelHandler.qml
-        src/ui/views/StageView.qml
+        src/ui/views/FocusView.qml
         src/ui/views/LibraryView.qml
         src/ui/views/SettingsView.qml
         src/ui/views/EditorView.qml

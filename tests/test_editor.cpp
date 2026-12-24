@@ -254,11 +254,6 @@ void TestEditor::testMpvAudioMixFilterAndLiveMultiTrackPlayback()
     QCOMPARE(levels.size(), 360);
     QVERIFY(std::any_of(levels.cbegin(), levels.cend(), [](char level) { return static_cast<uchar>(level) > 20; }));
 
-    const QString stripPath = tempDir.filePath(QStringLiteral("strip.jpg"));
-    QVERIFY(ClipMedia::renderFilmstrip(mp4Path, 2000, stripPath));
-    QCOMPARE(QImage(stripPath).size(), QSize(14 * 160, 90));
-    QVERIFY(!ClipMedia::renderFilmstrip(tempDir.filePath(QStringLiteral("missing.mp4")), 2000, stripPath + QStringLiteral(".no.jpg")));
-
     QQuickWindow hostWindow;
     hostWindow.resize(640, 360);
     hostWindow.show();
@@ -614,18 +609,11 @@ void TestEditor::testHomeMetricsAndEditorUiPreview()
         core.mainWindow()->setProperty("activeTab", 1);
         QCoreApplication::processEvents();
         QTest::qWait(150);
-        const QImage libSnap = core.mainWindow()->grabWindow();
-        QVERIFY(!libSnap.isNull());
-        QVERIFY(libSnap.save(previewDir + QStringLiteral("/library_view_v2.png")));
-
-        core.mainWindow()->setProperty("activeTab", 2);
-        QCoreApplication::processEvents();
-        QTest::qWait(150);
         const QImage capSnap = core.mainWindow()->grabWindow();
         QVERIFY(!capSnap.isNull());
         QVERIFY(capSnap.save(previewDir + QStringLiteral("/capture_view.png")));
 
-        core.mainWindow()->setProperty("activeTab", 3);
+        core.mainWindow()->setProperty("activeTab", 2);
         QCoreApplication::processEvents();
         QTest::qWait(150);
         const QImage setSnap = core.mainWindow()->grabWindow();
@@ -637,7 +625,7 @@ void TestEditor::testHomeMetricsAndEditorUiPreview()
         core.mainWindow(),
         "openInEditor",
         Q_ARG(QVariant, QVariant::fromValue(valorantId))));
-    QCOMPARE(core.mainWindow()->property("activeTab").toInt(), 4);
+    QCOMPARE(core.mainWindow()->property("activeTab").toInt(), 3);
     QVERIFY(core.editorController()->isVideo());
     core.editorController()->addBookmark(900, QStringLiteral("\u0130lk Kill"));
     core.editorController()->addBookmark(2100, QStringLiteral("Clutch"));
@@ -669,7 +657,7 @@ void TestEditor::testHomeMetricsAndEditorUiPreview()
         core.mainWindow(),
         "openInEditor",
         Q_ARG(QVariant, QVariant::fromValue(eldenId))));
-    QCOMPARE(core.mainWindow()->property("activeTab").toInt(), 4);
+    QCOMPARE(core.mainWindow()->property("activeTab").toInt(), 3);
     QVERIFY(core.editorController()->isScreenshot());
     QCOMPARE(core.editorController()->currentPlaybackMs(), static_cast<qint64>(0));
     QTRY_VERIFY_WITH_TIMEOUT(core.mainWindow()->findChild<MpvItem*>() == nullptr, 3000);

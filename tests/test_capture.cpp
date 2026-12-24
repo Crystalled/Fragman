@@ -563,14 +563,14 @@ void TestCapture::testAppCoreCaptureLifecycleAndUiTeardown()
 
     if (qEnvironmentVariableIsSet("CLIPSTUDIO_CAPTURE_PREVIEW_DIR")) {
         const QString previewDir = qEnvironmentVariable("CLIPSTUDIO_CAPTURE_PREVIEW_DIR");
-        core.mainWindow()->setProperty("activeTab", 2);
+        core.mainWindow()->setProperty("activeTab", 1);
         QCoreApplication::processEvents();
         QTest::qWait(100);
         const QImage captureSnap = core.mainWindow()->grabWindow();
         QVERIFY(!captureSnap.isNull());
         QVERIFY(captureSnap.save(previewDir + QStringLiteral("/capture_view.png")));
 
-        core.mainWindow()->setProperty("activeTab", 3);
+        core.mainWindow()->setProperty("activeTab", 2);
         QCoreApplication::processEvents();
         QTest::qWait(100);
         const QImage settingsSnap = core.mainWindow()->grabWindow();

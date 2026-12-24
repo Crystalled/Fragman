@@ -15,14 +15,14 @@ ApplicationWindow {
     property var navHistory: [{ tab: 0, mediaId: 0 }]
     property int navIndex: 0
     property bool _restoringHistory: false
-    readonly property bool canNavigateBack: navIndex > 0 || activeTab === 4
+    readonly property bool canNavigateBack: navIndex > 0 || activeTab === 3
     readonly property bool canNavigateForward: navIndex < (navHistory.length - 1)
 
-    property bool stageImmersive: false
-    property bool playWhenReady: false
+    property bool viewerOpen: false
+    property bool viewerMarking: false
+    property int copyLimitMb: 0
     property string settingsCategory: "replay"
-    readonly property bool canFullscreen: activeTab === 0 || activeTab === 2 || activeTab === 4
-    readonly property bool barHidden: editorFullscreen || (stageImmersive && activeTab === 0)
+    readonly property bool canFullscreen: activeTab === 3 || (viewerOpen && activeTab < 2)
 
     readonly property int cornerRadiusCard: Theme.cardRadius(configManager.cornerRadiusPreset)
     readonly property int cornerRadiusControl: Theme.controlRadius(configManager.cornerRadiusPreset)
@@ -87,19 +87,21 @@ ApplicationWindow {
             return
         }
         root._restoringHistory = true
-        if (root.editorFullscreen && entry.tab !== 4) {
+        if (root.editorFullscreen && entry.tab !== 3) {
             root.exitEditorFullscreen()
         }
-        if (entry.tab === 4 && entry.mediaId > 0) {
+        if (entry.tab === 3 && entry.mediaId > 0) {
             if (editorController.openMedia(entry.mediaId)) {
-                if (root.activeTab !== 4) {
+                if (root.activeTab !== 3) {
                     root.previousTab = root.activeTab
                 }
-                root.activeTab = 4
+                root.activeTab = 3
             } else {
-                root.activeTab = 1
+                root.activeTab = 0
             }
         } else {
+            if (entry.tab !== root.previousTab)
+                root.closeViewer()
             root.activeTab = entry.tab
         }
         root._restoringHistory = false
@@ -110,12 +112,16 @@ ApplicationWindow {
             root.exitEditorFullscreen()
             return
         }
+        if (root.viewerOpen && root.activeTab !== 3) {
+            root.closeViewer()
+            return
+        }
         if (root.navIndex > 0) {
             root.navIndex = root.navIndex - 1
             root.applyHistoryEntry(root.navHistory[root.navIndex])
             return
         }
-        if (root.activeTab === 4) {
+        if (root.activeTab === 3) {
             root.closeEditor()
         }
     }
@@ -129,12 +135,13 @@ ApplicationWindow {
     }
 
     function openInEditor(mediaId) {
-        if (editorController.openMedia(mediaId)) {
-            if (root.activeTab !== 4) {
+        // Keeps the trim range when the clip is already open in the viewer.
+        if (editorController.mediaId === mediaId || editorController.openMedia(mediaId)) {
+            if (root.activeTab !== 3) {
                 root.previousTab = root.activeTab
             }
-            root.activeTab = 4
-            root.pushHistory(4, mediaId)
+            root.activeTab = 3
+            root.pushHistory(3, mediaId)
         }
     }
 
@@ -150,14 +157,14 @@ ApplicationWindow {
         if (!root.canFullscreen && root.editorFullscreen) {
             root.exitEditorFullscreen()
         }
-        if (!root._restoringHistory && root.activeTab !== 4) {
+        if (!root._restoringHistory && root.activeTab !== 3) {
             root.pushHistory(root.activeTab, 0)
         }
         if (appCore && appCore.hotkeyCaptureActive) {
             appCore.cancelHotkeyCapture()
         }
         if (appCore) {
-            if (root.activeTab === 3)
+            if (root.activeTab === 2)
                 appCore.refreshAudioSources()
             appCore.requestUiMemoryTrim()
         }
@@ -196,8 +203,8 @@ ApplicationWindow {
     Connections {
         target: editorController
         function onMediaChanged() {
-            if (!root._restoringHistory && root.activeTab === 4 && editorController.mediaId > 0) {
-                root.pushHistory(4, editorController.mediaId)
+            if (!root._restoringHistory && root.activeTab === 3 && editorController.mediaId > 0) {
+                root.pushHistory(3, editorController.mediaId)
             }
         }
     }
@@ -214,14 +221,23 @@ ApplicationWindow {
     }
 
     function switchToTab(idx) {
+        root.closeViewer()
         root.exitEditorFullscreen()
         root.activeTab = idx
     }
 
-    function openClip(mediaId, play) {
-        root.playWhenReady = play
+    function openViewer(mediaId) {
         if (editorController.openMedia(mediaId))
-            root.activeTab = 0
+            root.viewerOpen = true
+    }
+
+    function closeViewer() {
+        if (!root.viewerOpen)
+            return
+        root.exitEditorFullscreen()
+        root.viewerOpen = false
+        editorController.closeMedia()
+        appCore.requestUiMemoryTrim()
     }
 
     Shortcut {
@@ -258,23 +274,16 @@ ApplicationWindow {
     }
 
     Shortcut {
-        sequences: ["Ctrl+4"]
-        enabled: !appCore.hotkeyCaptureActive
-        context: Qt.WindowShortcut
-        onActivated: root.switchToTab(3)
-    }
-
-    Shortcut {
         sequences: ["Escape"]
-        enabled: (root.editorFullscreen || root.activeTab === 4 || (root.activeTab === 1 && !libraryModel.hasSelection)) && !commandPalette.visible && !appCore.hotkeyCaptureActive
+        enabled: (root.editorFullscreen || root.viewerOpen || root.activeTab === 3) && !root.viewerMarking && !commandPalette.visible && !appCore.hotkeyCaptureActive
         context: Qt.WindowShortcut
         onActivated: {
             if (root.editorFullscreen) {
                 root.exitEditorFullscreen()
-            } else if (root.activeTab === 1) {
-                root.activeTab = 0
-            } else {
+            } else if (root.activeTab === 3) {
                 root.closeEditor()
+            } else {
+                root.closeViewer()
             }
         }
     }
@@ -337,48 +346,48 @@ ApplicationWindow {
         anchors.fill: parent
 
         Loader {
-            id: stageLoader
             anchors.fill: parent
+            anchors.topMargin: Theme.topBarHeight
             active: root.activeTab === 0
+            visible: !root.editorFullscreen
 
-            sourceComponent: StageView {
-                fullscreen: root.editorFullscreen
-                shortcutsActive: !appCore.hotkeyCaptureActive && !commandPalette.visible
-                onOpenLibraryRequested: root.activeTab = 1
+            sourceComponent: LibraryView {
+                viewerOpen: root.viewerOpen
+                onOpenRequested: function(mediaId) { root.openViewer(mediaId) }
                 onEditRequested: function(mediaId) { root.openInEditor(mediaId) }
-                onFullscreenRequested: root.toggleEditorFullscreen()
-                onImmersiveChanged: root.stageImmersive = immersive
-                Component.onCompleted: {
-                    root.stageImmersive = false
-                    playOnLoad = root.playWhenReady
-                    root.playWhenReady = false
-                }
             }
         }
 
         Loader {
-            id: libraryLoader
             anchors.fill: parent
             anchors.topMargin: Theme.topBarHeight
             active: root.activeTab === 1
+            visible: !root.editorFullscreen
 
             sourceComponent: LibraryView {
-                onOpenMediaRequested: function(mediaId, play) { root.openClip(mediaId, play) }
+                screenshots: true
+                viewerOpen: root.viewerOpen
+                onOpenRequested: function(mediaId) { root.openViewer(mediaId) }
                 onEditRequested: function(mediaId) { root.openInEditor(mediaId) }
             }
         }
 
         Loader {
-            id: shotsLoader
             anchors.fill: parent
-            active: root.activeTab === 2
+            anchors.topMargin: root.editorFullscreen ? 0 : Theme.topBarHeight
+            active: root.viewerOpen && root.activeTab < 2
 
-            sourceComponent: StageView {
-                screenshots: true
+            sourceComponent: FocusView {
+                screenshots: root.activeTab === 1
                 fullscreen: root.editorFullscreen
                 shortcutsActive: !appCore.hotkeyCaptureActive && !commandPalette.visible
+                copyLimitMb: root.copyLimitMb
+                onCloseRequested: root.closeViewer()
                 onEditRequested: function(mediaId) { root.openInEditor(mediaId) }
                 onFullscreenRequested: root.toggleEditorFullscreen()
+                onCopyLimitPicked: function(megabytes) { root.copyLimitMb = megabytes }
+                onMarkingChanged: root.viewerMarking = marking
+                Component.onDestruction: root.viewerMarking = false
             }
         }
 
@@ -386,7 +395,7 @@ ApplicationWindow {
             id: settingsLoader
             anchors.fill: parent
             anchors.topMargin: Theme.topBarHeight
-            active: root.activeTab === 3
+            active: root.activeTab === 2
 
             sourceComponent: SettingsView {
                 cardRadius: root.cornerRadiusCard
@@ -401,7 +410,7 @@ ApplicationWindow {
             id: editorLoader
             anchors.fill: parent
             anchors.topMargin: root.editorFullscreen ? 0 : Theme.topBarHeight
-            active: root.activeTab === 4
+            active: root.activeTab === 3
 
             sourceComponent: EditorView {
                 cardRadius: root.cornerRadiusCard
@@ -418,7 +427,7 @@ ApplicationWindow {
         anchors.left: parent.left
         anchors.right: parent.right
         height: Theme.topBarHeight
-        visible: !root.barHidden
+        visible: !root.editorFullscreen
         color: Theme.canvas
 
         MouseArea {
@@ -447,7 +456,7 @@ ApplicationWindow {
             spacing: 0
 
             StageButton {
-                visible: root.activeTab === 4
+                visible: root.activeTab === 3
                 Layout.rightMargin: 14
                 Layout.leftMargin: -8
                 implicitHeight: 32
@@ -457,31 +466,31 @@ ApplicationWindow {
             }
 
             Row {
-                visible: root.activeTab !== 4
+                visible: root.activeTab !== 3
                 spacing: 26
 
                 TopTab {
                     objectName: "clipsTabButton"
                     text: qsTr("Klipler")
-                    active: root.activeTab === 0 || root.activeTab === 1
+                    active: root.activeTab === 0
                     onClicked: root.switchToTab(0)
                 }
                 TopTab {
                     objectName: "shotsTabButton"
                     text: qsTr("Görüntüler")
-                    active: root.activeTab === 2
-                    onClicked: root.switchToTab(2)
+                    active: root.activeTab === 1
+                    onClicked: root.switchToTab(1)
                 }
                 TopTab {
                     objectName: "settingsTabButton"
                     text: qsTr("Ayarlar")
-                    active: root.activeTab === 3
-                    onClicked: root.switchToTab(3)
+                    active: root.activeTab === 2
+                    onClicked: root.switchToTab(2)
                 }
             }
 
             Text {
-                visible: root.activeTab === 4
+                visible: root.activeTab === 3
                 Layout.maximumWidth: 460
                 text: editorController.title
                 font.family: Theme.fontSans
@@ -498,7 +507,7 @@ ApplicationWindow {
             Button {
                 id: recordToggleBtn
                 objectName: "primaryActionButton"
-                visible: root.activeTab !== 4 && appCore.backendAvailable
+                visible: root.activeTab !== 3 && appCore.backendAvailable
                 implicitHeight: 32
                 leftPadding: 11
                 rightPadding: 11
@@ -545,7 +554,7 @@ ApplicationWindow {
             Button {
                 id: replayBtn
                 objectName: "replayStatusButton"
-                visible: root.activeTab !== 4 && appCore.backendAvailable
+                visible: root.activeTab !== 3 && appCore.backendAvailable
                 Layout.leftMargin: 14
                 Layout.rightMargin: 18
                 implicitHeight: 30
@@ -793,13 +802,13 @@ ApplicationWindow {
         }
         onOpenSettings: function(category) {
             root.settingsCategory = category
-            root.switchToTab(3)
+            root.switchToTab(2)
         }
     }
 
     OsdToast {
         z: 90
-        topInset: root.barHidden ? 0 : Theme.topBarHeight
+        topInset: root.editorFullscreen ? 0 : Theme.topBarHeight
     }
 
     Rectangle {

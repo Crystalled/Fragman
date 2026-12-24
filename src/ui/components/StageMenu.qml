@@ -17,7 +17,6 @@ Menu {
 
     signal editRequested()
     signal renameRequested()
-    signal sizedCopyRequested(int megabytes)
     signal selectRequested()
     signal deleteRequested()
 
@@ -91,24 +90,6 @@ Menu {
         onTriggered: menu.selectRequested()
     }
     Line {}
-    Entry {
-        visible: menu.isVideo && !menu.selectable
-        enabled: !clipMedia.copying
-        text: qsTr("%1 MB altında kopyala").arg(50)
-        onTriggered: menu.sizedCopyRequested(50)
-    }
-    Entry {
-        visible: menu.isVideo && !menu.selectable
-        enabled: !clipMedia.copying
-        text: qsTr("%1 MB altında kopyala").arg(20)
-        onTriggered: menu.sizedCopyRequested(20)
-    }
-    Entry {
-        visible: menu.isVideo && !menu.selectable
-        enabled: !clipMedia.copying
-        text: qsTr("%1 MB altında kopyala").arg(10)
-        onTriggered: menu.sizedCopyRequested(10)
-    }
     Entry {
         text: qsTr("Dosya adını kopyala")
         onTriggered: clipMedia.copyText(menu.filePath.slice(menu.filePath.lastIndexOf("/") + 1))

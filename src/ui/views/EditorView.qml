@@ -207,7 +207,6 @@ Item {
         view.resetZoom()
         view.syncResize(1)
         clipMedia.loadWaveform(view.isVideo ? editorController.mediaId : 0)
-        clipMedia.loadFilmstrip(view.isVideo ? editorController.mediaId : 0)
     }
 
     Component.onCompleted: view.mediaOpened()
@@ -1241,7 +1240,7 @@ Item {
                     id: trimBar
                     objectName: "editorTimeline"
                     Layout.fillWidth: true
-                    detailed: true
+                    implicitHeight: 64
                     durationMs: editorController.durationMs
                     positionMs: editorController.currentPlaybackMs
                     startMs: editorController.trimStartMs

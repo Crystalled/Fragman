@@ -11,7 +11,6 @@ Item {
     property double startMs: 0
     property double endMs: 0
     property bool hasRange: false
-    property bool detailed: false
     property var bookmarks: []
     readonly property bool dragging: area.pressed
 
@@ -21,10 +20,8 @@ Item {
 
     readonly property real startX: bar.durationMs > 0 ? bar.startMs / bar.durationMs * bar.width : 0
     readonly property real endX: bar.durationMs > 0 ? bar.endMs / bar.durationMs * bar.width : bar.width
-    readonly property real filmHeight: bar.detailed ? Math.round(bar.height * 0.64) : 0
-    readonly property int gripWidth: bar.detailed ? 13 : 4
 
-    implicitHeight: bar.detailed ? 84 : 50
+    implicitHeight: 50
 
     function msAt(xPos) {
         return Math.max(0, Math.min(1, xPos / Math.max(1, bar.width))) * bar.durationMs
@@ -38,39 +35,7 @@ Item {
     }
 
     Rectangle {
-        visible: bar.detailed
-        anchors.fill: parent
-        radius: 4
-        color: Theme.surfaceCard
-    }
-
-    Row {
-        id: film
-
-        readonly property int cells: Math.max(1, Math.min(14, Math.round(width / Math.max(1, bar.filmHeight * 16 / 9))))
-
-        visible: bar.detailed && String(clipMedia.filmstrip).length > 0
-        width: parent.width
-        height: bar.filmHeight
-
-        Repeater {
-            model: film.visible ? film.cells : 0
-
-            Image {
-                required property int index
-                width: film.width / film.cells
-                height: film.height
-                source: clipMedia.filmstrip
-                sourceClipRect: Qt.rect(Math.floor((index + 0.5) * 14 / film.cells) * 160, 0, 160, 90)
-                fillMode: Image.PreserveAspectCrop
-                clip: true
-                asynchronous: true
-            }
-        }
-    }
-
-    Rectangle {
-        visible: bar.hasRange && !bar.detailed
+        visible: bar.hasRange
         x: bar.startX
         width: Math.max(0, bar.endX - bar.startX)
         height: parent.height
@@ -89,40 +54,14 @@ Item {
     WaveformItem {
         id: wave
         x: 0
-        y: bar.detailed ? bar.filmHeight + 4 : 8
+        y: 6
         width: parent.width
-        height: parent.height - y - (bar.detailed ? 4 : 8)
+        height: parent.height - 12
         levels: clipMedia.waveform
         color: Qt.rgba(1, 1, 1, 0.4)
         rangeColor: Theme.primary
         rangeStart: bar.hasRange ? bar.startX / bar.width : 2
         rangeEnd: bar.hasRange ? bar.endX / bar.width : 2
-    }
-
-    Rectangle {
-        visible: bar.detailed && bar.hasRange
-        width: Math.max(0, bar.startX)
-        height: parent.height
-        color: Qt.rgba(0.027, 0.027, 0.031, 0.72)
-    }
-
-    Rectangle {
-        visible: bar.detailed && bar.hasRange
-        x: bar.endX
-        width: Math.max(0, bar.width - bar.endX)
-        height: parent.height
-        color: Qt.rgba(0.027, 0.027, 0.031, 0.72)
-    }
-
-    Rectangle {
-        visible: bar.detailed && bar.hasRange
-        x: bar.startX
-        width: Math.max(0, bar.endX - bar.startX)
-        height: parent.height
-        radius: 4
-        color: "transparent"
-        border.width: 2
-        border.color: Theme.primary
     }
 
     Repeater {
@@ -132,19 +71,10 @@ Item {
             id: grip
             required property int index
             x: grip.index === 0 ? bar.startX : bar.endX - width
-            width: bar.gripWidth
+            width: 5
             height: bar.height
-            radius: bar.detailed ? 4 : 2
+            radius: 2
             color: Theme.primary
-
-            Rectangle {
-                visible: bar.detailed
-                anchors.centerIn: parent
-                width: 2
-                height: 22
-                radius: 1
-                color: Theme.textOnPrimary
-            }
         }
     }
 
@@ -179,7 +109,7 @@ Item {
         visible: bar.durationMs > 0
         x: Math.round(Math.max(0, Math.min(1, bar.positionMs / Math.max(1, bar.durationMs))) * (bar.width - width))
         y: -5
-        width: bar.detailed ? 3 : 2
+        width: 2
         height: parent.height + 10
         color: Theme.ink
     }
@@ -216,7 +146,7 @@ Item {
         property real slideLength: 0
 
         function partAt(xPos) {
-            const reach = Math.max(12, bar.gripWidth + 4)
+            const reach = 12
             const toStart = Math.abs(xPos - bar.startX)
             const toEnd = Math.abs(xPos - bar.endX)
             if (Math.min(toStart, toEnd) > reach)

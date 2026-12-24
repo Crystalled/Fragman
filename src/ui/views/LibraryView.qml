@@ -8,20 +8,24 @@ import ClipStudio.UI
 Item {
     id: view
 
+    property bool screenshots: false
+    property bool viewerOpen: false
     property bool confirmBulkDelete: false
-    property real focusId: 0
+    property real currentId: 0
+    readonly property var library: view.screenshots ? shotModel : clipModel
+    readonly property bool compact: view.width < 1000
     readonly property int sideMargin: 28
 
-    signal openMediaRequested(real mediaId, bool play)
+    signal openRequested(real mediaId)
     signal editRequested(real mediaId)
 
-    readonly property var chips: {
-        const list = [{ type: "video", game: "", label: qsTr("Hepsi") }]
-        const games = libraryModel.videoGames
-        for (let i = 0; i < games.length; ++i)
-            list.push({ type: "video", game: games[i], label: games[i] })
-        list.push({ type: "favorite_videos", game: "", label: qsTr("Favoriler") })
-        list.push({ type: "trimmed", game: "", label: qsTr("Kırpılanlar") })
+    readonly property var sections: {
+        const list = [
+            { value: "all", label: qsTr("Tümü") },
+            { value: "favorites", label: qsTr("Favoriler") }
+        ]
+        if (!view.screenshots)
+            list.push({ value: "trimmed", label: qsTr("Kırpılanlar") })
         return list
     }
 
@@ -35,50 +39,103 @@ Item {
     function clearSearch() {
         searchDebounce.stop()
         searchInput.text = ""
-        libraryModel.searchQuery = ""
+        view.library.searchQuery = ""
     }
 
-    function showBackdrop(mediaId, thumbnailUrl) {
-        view.focusId = mediaId
-        backdropTimer.pending = clipMedia.backdropUrl(thumbnailUrl)
-        backdropTimer.restart()
+    function clearFilters() {
+        view.clearSearch()
+        view.library.section = "all"
+        view.library.source = "*"
     }
 
-    Component.onCompleted: {
-        const known = view.chips.some(function(chip) {
-            return chip.type === libraryModel.typeFilter && chip.game === libraryModel.gameFilter
-        })
-        if (!known) {
-            libraryModel.gameFilter = ""
-            libraryModel.typeFilter = "video"
+    function openRow(row) {
+        const id = view.library.idAt(row)
+        if (id > 0) {
+            view.currentId = id
+            view.openRequested(id)
         }
-        const start = Math.max(0, libraryModel.rowOf(editorController.mediaId))
-        view.focusId = libraryModel.idAt(start)
-        backdrop.source = clipMedia.backdropUrl(libraryModel.thumbnailAt(start))
-        if (start > 0)
-            Qt.callLater(function() { grid.positionViewAtIndex(start, GridView.Center) })
     }
 
-    Component.onDestruction: libraryModel.clearSelection()
+    function moveTo(row) {
+        if (row < 0 || row >= grid.cells.length)
+            return
+        view.currentId = view.library.idAt(row)
+        grid.reveal(row)
+    }
+
+    function moveVertically(direction) {
+        const from = view.library.rowOf(view.currentId)
+        const cell = grid.cells[from]
+        if (!cell) {
+            view.moveTo(0)
+            return
+        }
+        const center = cell.x + cell.width / 2
+        let lineY = -1
+        let best = -1
+        let bestDistance = 0
+        for (let row = from + direction; row >= 0 && row < grid.cells.length; row += direction) {
+            const other = grid.cells[row]
+            if (other.y === cell.y)
+                continue
+            if (lineY < 0)
+                lineY = other.y
+            if (other.y !== lineY)
+                break
+            const distance = Math.abs(other.x + other.width / 2 - center)
+            if (best < 0 || distance < bestDistance) {
+                best = row
+                bestDistance = distance
+            }
+        }
+        view.moveTo(best)
+    }
+
+    focus: true
+    Keys.onLeftPressed: view.moveTo(Math.max(0, view.library.rowOf(view.currentId) - 1))
+    Keys.onRightPressed: view.moveTo(view.library.rowOf(view.currentId) + 1)
+    Keys.onUpPressed: view.moveVertically(-1)
+    Keys.onDownPressed: view.moveVertically(1)
+    Keys.onReturnPressed: view.openRow(view.library.rowOf(view.currentId))
+    Keys.onEnterPressed: view.openRow(view.library.rowOf(view.currentId))
+
+    onViewerOpenChanged: {
+        if (view.viewerOpen)
+            return
+        view.forceActiveFocus()
+        grid.reveal(view.library.rowOf(view.currentId))
+    }
+    Component.onCompleted: {
+        if (editorController.hasMedia)
+            view.currentId = editorController.mediaId
+        view.forceActiveFocus()
+        Qt.callLater(function() { grid.reveal(view.library.rowOf(view.currentId)) })
+    }
+    Component.onDestruction: view.library.clearSelection()
 
     Shortcut {
         sequences: [StandardKey.Find]
+        enabled: !view.viewerOpen
         onActivated: {
             searchInput.forceActiveFocus()
             searchInput.selectAll()
         }
     }
-
+    Shortcut {
+        sequences: [StandardKey.SelectAll]
+        enabled: !view.viewerOpen && !searchInput.activeFocus
+        onActivated: view.library.selectAll()
+    }
     Shortcut {
         sequences: ["Escape"]
-        enabled: libraryModel.hasSelection
-        onActivated: libraryModel.clearSelection()
+        enabled: !view.viewerOpen && view.library.hasSelection
+        onActivated: view.library.clearSelection()
     }
 
     Timer {
         id: searchDebounce
         interval: 150
-        onTriggered: libraryModel.searchQuery = searchInput.text
+        onTriggered: view.library.searchQuery = searchInput.text
     }
 
     Timer {
@@ -87,423 +144,465 @@ Item {
         onTriggered: view.confirmBulkDelete = false
     }
 
-    Timer {
-        id: backdropTimer
-        property string pending: ""
-        interval: 140
-        onTriggered: if (backdropTimer.pending.length > 0) backdrop.source = backdropTimer.pending
-    }
-
     Connections {
-        target: libraryModel
-        function onFilterChanged() {
-            if (!searchDebounce.running && searchInput.text !== libraryModel.searchQuery)
-                searchInput.text = libraryModel.searchQuery
-        }
+        target: view.library
         function onSelectionChanged() {
             view.confirmBulkDelete = false
             bulkDeleteReset.stop()
         }
+        function onFilterChanged() {
+            grid.contentY = 0
+        }
     }
 
-    Image {
-        id: backdrop
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        height: Math.min(parent.height, width * 9 / 16)
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: true
-        retainWhileLoading: true
+    Connections {
+        target: editorController
+        function onMediaChanged() {
+            if (view.viewerOpen && editorController.mediaId > 0)
+                view.currentId = editorController.mediaId
+        }
+    }
+
+    component SideEntry: Item {
+        id: entry
+
+        property string label: ""
+        property int count: 0
+        property bool active: false
+        property bool large: false
+        readonly property bool visualFocus: entry.activeFocus
+
+        signal chosen()
+
+        width: parent ? parent.width : 0
+        height: entry.large ? 40 : 30
+        activeFocusOnTab: true
+        Keys.onReturnPressed: entry.chosen()
+        Keys.onSpacePressed: entry.chosen()
+
+        Text {
+            id: entryText
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, parent.width - countText.implicitWidth - 10)
+            text: entry.label
+            font: entry.large
+                ? appCore.titleFont(26, !entry.active)
+                : Qt.font({ family: Theme.fontSans, pixelSize: 15, weight: entry.active ? Font.DemiBold : Font.Medium })
+            color: entry.active || entryMouse.containsMouse ? Theme.ink : Theme.mute
+            elide: Text.ElideRight
+        }
+
+        Rectangle {
+            visible: entry.active && entry.large
+            y: entryText.y + entryText.height
+            width: Math.min(44, entryText.width)
+            height: 3
+            color: Theme.primary
+        }
+
+        Text {
+            id: countText
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            text: entry.count
+            font.family: Theme.fontSans
+            font.pixelSize: 14
+            color: entry.active ? Theme.primary : Theme.faint
+        }
+
+        MouseArea {
+            id: entryMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: entry.chosen()
+        }
     }
 
     Rectangle {
         anchors.fill: parent
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(0.027, 0.027, 0.031, 0.50) }
-            GradientStop { position: 0.26; color: Qt.rgba(0.027, 0.027, 0.031, 0.79) }
-            GradientStop { position: 0.58; color: Theme.canvas }
-        }
+        color: Theme.canvas
     }
 
     ColumnLayout {
-        id: header
+        id: side
         anchors.left: parent.left
-        anchors.right: parent.right
         anchors.top: parent.top
+        anchors.bottom: parent.bottom
         anchors.leftMargin: view.sideMargin
-        anchors.rightMargin: view.sideMargin
-        anchors.topMargin: 30
-        spacing: 20
+        anchors.topMargin: 14
+        anchors.bottomMargin: 20
+        width: view.compact ? 150 : 190
+        enabled: !view.viewerOpen
+        spacing: 0
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 10
+        Repeater {
+            model: view.sections
 
-            Text {
+            SideEntry {
+                required property var modelData
+                objectName: "librarySection_" + modelData.value
                 Layout.fillWidth: true
-                text: qsTr("Tüm klipler")
-                font: appCore.titleFont(view.width < 1120 ? 50 : 72)
-                lineHeight: 0.9
-                color: Theme.ink
-                elide: Text.ElideRight
+                Layout.preferredHeight: height
+                large: true
+                label: modelData.label
+                count: view.library.sectionCounts[modelData.value] || 0
+                active: view.library.section === modelData.value
+                onChosen: view.library.section = modelData.value
             }
+        }
 
-            DarkComboBox {
-                Layout.alignment: Qt.AlignBottom
-                Layout.bottomMargin: 6
-                implicitWidth: 130
-                implicitHeight: 42
-                boldDisplay: true
-                model: view.sortOptions
-                textRole: "label"
-                valueRole: "value"
-                currentIndex: Math.max(0, view.sortOptions.findIndex(function(option) {
-                    return option.value === libraryModel.sortOrder
-                }))
-                onActivated: function(idx) {
-                    libraryModel.sortOrder = view.sortOptions[idx].value
-                }
-            }
-
-            Rectangle {
-                Layout.alignment: Qt.AlignBottom
-                Layout.bottomMargin: 6
-                Layout.preferredWidth: view.width < 1000 ? 230 : 320
-                Layout.preferredHeight: 42
-                radius: Theme.pillRadius
-                color: Qt.rgba(1, 1, 1, 0.12)
-                border.width: searchInput.activeFocus ? 1 : 0
-                border.color: Theme.primary
-
-                GlyphIcon {
-                    anchors.left: parent.left
-                    anchors.leftMargin: 14
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: "search"
-                    tint: Theme.mute
-                }
-
-                TextField {
-                    id: searchInput
-                    anchors.fill: parent
-                    anchors.leftMargin: 34
-                    anchors.rightMargin: 10
-                    placeholderText: qsTr("Oyun veya tarih ara")
-                    placeholderTextColor: Theme.mute
-                    color: Theme.ink
-                    font.family: Theme.fontSans
-                    font.pixelSize: 15
-                    font.weight: Font.Medium
-                    verticalAlignment: TextInput.AlignVCenter
-                    background: Item {}
-                    text: libraryModel.searchQuery
-                    Keys.onShortcutOverride: function(event) { event.accepted = event.key === Qt.Key_Escape }
-                    Keys.onEscapePressed: {
-                        view.clearSearch()
-                        searchInput.focus = false
-                    }
-                    onTextEdited: searchDebounce.restart()
-                    onAccepted: {
-                        searchDebounce.stop()
-                        libraryModel.searchQuery = text
-                    }
-                }
-            }
+        Text {
+            visible: sourceList.visible
+            Layout.topMargin: 22
+            Layout.bottomMargin: 4
+            text: view.screenshots ? qsTr("Uygulamalar") : qsTr("Oyunlar")
+            font.family: Theme.fontSans
+            font.pixelSize: 13
+            color: Theme.faint
         }
 
         ListView {
-            id: chipList
+            id: sourceList
+            visible: view.library.sources.some(source => source.name.length > 0)
             Layout.fillWidth: true
-            Layout.preferredHeight: 36
-            orientation: ListView.Horizontal
-            spacing: 8
-            boundsBehavior: Flickable.StopAtBounds
+            Layout.fillHeight: true
             clip: true
-            model: view.chips
+            boundsBehavior: Flickable.StopAtBounds
+            model: view.library.sources
 
-            delegate: Rectangle {
-                id: chip
-
+            delegate: SideEntry {
                 required property var modelData
-                readonly property bool active: libraryModel.typeFilter === chip.modelData.type
-                    && libraryModel.gameFilter === chip.modelData.game
-                readonly property bool visualFocus: chip.activeFocus
-
-                function choose() {
-                    libraryModel.gameFilter = chip.modelData.game
-                    libraryModel.typeFilter = chip.modelData.type
-                }
-
-                width: chipText.implicitWidth + 30
-                height: 36
-                radius: Theme.pillRadius
-                color: chip.active ? Theme.primary : (chipMouse.containsMouse ? Theme.glassHover : Theme.chip)
-                activeFocusOnTab: true
-                Keys.onReturnPressed: chip.choose()
-                Keys.onSpacePressed: chip.choose()
-
-                Text {
-                    id: chipText
-                    anchors.centerIn: parent
-                    text: chip.modelData.label
-                    font.family: Theme.fontSans
-                    font.pixelSize: 15
-                    font.weight: Font.DemiBold
-                    color: chip.active ? Theme.textOnPrimary : Theme.ink
-                }
-
-                MouseArea {
-                    id: chipMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: chip.choose()
-                }
+                width: sourceList.width
+                label: modelData.name.length > 0 ? modelData.name : qsTr("Diğer")
+                count: modelData.count
+                active: view.library.source === modelData.name
+                onChosen: view.library.source = active ? "*" : modelData.name
             }
+        }
+
+        Item {
+            visible: !sourceList.visible
+            Layout.fillHeight: true
+        }
+
+        Text {
+            Layout.topMargin: 14
+            text: view.library.formattedScopeSize
+            font: appCore.titleFont(26)
+            color: Theme.ink
+        }
+        Text {
+            text: (view.screenshots ? qsTr("%1 görüntü diskte") : qsTr("%1 klip diskte")).arg(view.library.sectionCounts.all || 0)
+            font.family: Theme.fontSans
+            font.pixelSize: 13
+            color: Theme.faint
         }
     }
 
-    GridView {
+    RowLayout {
+        id: toolbar
+        anchors.left: side.right
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.leftMargin: 28
+        anchors.rightMargin: view.sideMargin
+        anchors.topMargin: 10
+        height: 38
+        enabled: !view.viewerOpen
+        spacing: 8
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.maximumWidth: 320
+            Layout.fillHeight: true
+            radius: Theme.pillRadius
+            color: Theme.surfaceElevated
+            border.width: searchInput.activeFocus ? 1 : 0
+            border.color: Theme.primary
+
+            GlyphIcon {
+                anchors.left: parent.left
+                anchors.leftMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                name: "search"
+                tint: Theme.mute
+            }
+
+            TextField {
+                id: searchInput
+                objectName: "librarySearch"
+                anchors.fill: parent
+                anchors.leftMargin: 32
+                anchors.rightMargin: 8
+                placeholderText: view.screenshots ? qsTr("Uygulama veya tarih ara") : qsTr("Oyun veya tarih ara")
+                placeholderTextColor: Theme.faint
+                color: Theme.ink
+                font.family: Theme.fontSans
+                font.pixelSize: 15
+                font.weight: Font.Medium
+                verticalAlignment: TextInput.AlignVCenter
+                background: Item {}
+                text: view.library.searchQuery
+                Keys.onShortcutOverride: function(event) { event.accepted = event.key === Qt.Key_Escape }
+                Keys.onEscapePressed: {
+                    view.clearSearch()
+                    view.forceActiveFocus()
+                }
+                Keys.onDownPressed: {
+                    view.forceActiveFocus()
+                    view.moveTo(0)
+                }
+                onTextEdited: searchDebounce.restart()
+                onAccepted: {
+                    searchDebounce.stop()
+                    view.library.searchQuery = text
+                    view.forceActiveFocus()
+                }
+            }
+        }
+
+        Item {
+            Layout.fillWidth: true
+        }
+
+        DarkComboBox {
+            Layout.preferredWidth: 130
+            Layout.fillHeight: true
+            boldDisplay: true
+            model: view.sortOptions
+            textRole: "label"
+            valueRole: "value"
+            currentIndex: Math.max(0, view.sortOptions.findIndex(option => option.value === view.library.sortOrder))
+            onActivated: function(idx) {
+                view.library.sortOrder = view.sortOptions[idx].value
+            }
+        }
+
+        SegmentedControl {
+            objectName: "libraryCardSize"
+            options: [{ value: 0, label: "S" }, { value: 1, label: "M" }, { value: 2, label: "L" }]
+            horizontalPad: 24
+            currentValue: configManager.libraryCardSize
+            onSelected: function(value) { appCore.setLibraryCardSize(value) }
+        }
+    }
+
+    // Only the cards on screen exist; each one is reused for the row that scrolls into its place.
+    Flickable {
         id: grid
 
-        readonly property int gap: 12
-        readonly property int labelHeight: 38
-        readonly property int columns: Math.max(1, width < 960 ? 2 : (width < 1720 ? 3 : 4))
-        readonly property int imageHeight: Math.round((cellWidth - gap) * 9 / 16)
+        readonly property int gap: 10
+        readonly property int captionHeight: 58
+        readonly property real innerWidth: Math.max(100, grid.width - 14)
+        readonly property int cardSize: configManager.libraryCardSize
+        readonly property var cells: {
+            const revision = view.library.revision
+            return view.screenshots
+                ? grid.arrangeWhole(view.library.aspectRatios(), grid.innerWidth, [100, 150, 220][grid.cardSize])
+                : grid.arrangeEven(view.library.count, grid.innerWidth, [190, 270, 370][grid.cardSize])
+        }
+        readonly property int firstRow: grid.rowAtOrAfter(grid.contentY - 4)
+        readonly property int neededCards: Math.max(0, grid.rowAtOrAfter(grid.contentY + grid.height, true) - grid.firstRow)
+        property int pool: 0
 
-        objectName: "clipGrid"
-        anchors.left: parent.left
+        function arrangeEven(count, width, wanted) {
+            const columns = Math.max(2, Math.round((width + grid.gap) / (wanted + grid.gap)))
+            const cardWidth = Math.floor((width - (columns - 1) * grid.gap) / columns)
+            const imageHeight = Math.round(cardWidth * 9 / 16)
+            const result = []
+            for (let i = 0; i < count; ++i) {
+                result.push({
+                    x: (i % columns) * (cardWidth + grid.gap),
+                    y: Math.floor(i / columns) * (imageHeight + grid.captionHeight),
+                    width: cardWidth,
+                    height: imageHeight
+                })
+            }
+            return result
+        }
+
+        // Fills every line edge to edge while keeping the shape of each picture.
+        function arrangeWhole(ratios, width, wanted) {
+            const result = []
+            let line = []
+            let lineWidth = 0
+            let y = 0
+            const flush = function(last) {
+                const free = width - (line.length - 1) * grid.gap
+                const scale = last ? Math.min(1, free / lineWidth) : free / lineWidth
+                const imageHeight = Math.round(wanted * Math.min(scale, 1.25))
+                let x = 0
+                for (const cardWidth of line) {
+                    result.push({ x: Math.round(x), y: y, width: Math.floor(cardWidth * scale), height: imageHeight })
+                    x += cardWidth * scale + grid.gap
+                }
+                y += imageHeight + grid.captionHeight
+                line = []
+                lineWidth = 0
+            }
+            for (const ratio of ratios) {
+                const cardWidth = wanted * Math.max(0.9, Math.min(2.6, ratio))
+                if (line.length > 0 && lineWidth + cardWidth + line.length * grid.gap > width)
+                    flush(false)
+                line.push(cardWidth)
+                lineWidth += cardWidth
+            }
+            if (line.length > 0)
+                flush(true)
+            return result
+        }
+
+        function rowAtOrAfter(y, byTop) {
+            let low = 0
+            let high = grid.cells.length
+            while (low < high) {
+                const middle = (low + high) >> 1
+                const cell = grid.cells[middle]
+                if (cell.y + (byTop ? 0 : cell.height + grid.captionHeight) <= y)
+                    low = middle + 1
+                else
+                    high = middle
+            }
+            return low
+        }
+
+        function reveal(row) {
+            const cell = grid.cells[row]
+            if (!cell)
+                return
+            const bottom = cell.y + cell.height + grid.captionHeight
+            if (cell.y < grid.contentY)
+                grid.contentY = Math.max(0, cell.y - 4)
+            else if (bottom > grid.contentY + grid.height)
+                grid.contentY = bottom - grid.height
+        }
+
+        function fitPool() {
+            if (grid.neededCards > grid.pool)
+                grid.pool = Math.ceil(grid.neededCards / 8) * 8 + 8
+        }
+
+        objectName: "libraryGrid"
+        anchors.left: side.right
         anchors.right: parent.right
-        anchors.top: header.bottom
+        anchors.top: toolbar.bottom
         anchors.bottom: parent.bottom
-        anchors.leftMargin: view.sideMargin - 4
-        anchors.rightMargin: view.sideMargin - gap - 4
-        anchors.topMargin: 10
-        leftMargin: 4
-        bottomMargin: 24
+        anchors.leftMargin: 24
+        anchors.rightMargin: view.sideMargin - 10
+        anchors.topMargin: 8
+        enabled: !view.viewerOpen
         clip: true
-        cellWidth: Math.floor((width - 4) / columns)
-        cellHeight: imageHeight + labelHeight
+        contentWidth: width
+        contentHeight: {
+            const last = grid.cells[grid.cells.length - 1]
+            return last ? last.y + last.height + grid.captionHeight + (view.library.hasSelection ? 90 : 12) : 0
+        }
         boundsBehavior: Flickable.StopAtBounds
-        pixelAligned: true
         maximumFlickVelocity: 4500
         flickDeceleration: 3200
-        cacheBuffer: 0
-        reuseItems: true
-        model: libraryModel
+        onNeededCardsChanged: grid.fitPool()
+        onCardSizeChanged: {
+            grid.pool = 0
+            Qt.callLater(function() {
+                grid.fitPool()
+                grid.reveal(view.library.rowOf(view.currentId))
+            })
+        }
+        Component.onCompleted: grid.fitPool()
 
         ScrollBar.vertical: DarkScrollBar {}
 
         SmoothWheelHandler {
             flickable: grid
-            pixelsPerNotch: 150
+            pixelsPerNotch: 170
         }
 
-        delegate: Item {
-            id: cell
+        Repeater {
+            model: grid.pool
 
-            required property real mediaId
-            required property string filePath
-            required property string mediaType
-            required property string thumbnailUrl
-            required property string formattedDuration
-            required property string dayLabel
-            required property string title
-            required property string subtitle
-            required property bool favorite
-            required property bool selected
-            readonly property bool hovered: cellHover.hovered
-            readonly property bool focused: view.focusId === cell.mediaId
+            MediaCard {
+                id: card
 
-            width: grid.cellWidth
-            height: grid.cellHeight
+                required property int index
+                readonly property int row: grid.firstRow + ((card.index - grid.firstRow) % grid.pool + grid.pool) % grid.pool
+                readonly property var cell: grid.cells[card.row]
 
-            Text {
-                width: frame.width
-                height: 28
-                text: cell.dayLabel
-                font: appCore.titleFont(21)
-                color: Theme.ink
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-            }
-
-            Rectangle {
-                id: frame
-                y: 32
-                width: grid.cellWidth - grid.gap
-                height: grid.imageHeight
-                color: Theme.surfaceElevated
-
-                HoverHandler {
-                    id: cellHover
-                    onHoveredChanged: if (hovered) view.showBackdrop(cell.mediaId, cell.thumbnailUrl)
+                visible: card.cell !== undefined && card.mediaId > 0
+                x: card.cell ? card.cell.x + 4 : 0
+                y: card.cell ? card.cell.y + 4 : 0
+                width: card.cell ? card.cell.width : 0
+                height: imageHeight + 44
+                imageHeight: card.cell ? card.cell.height : 0
+                whole: view.screenshots
+                current: view.currentId === card.mediaId
+                selecting: view.library.hasSelection
+                item: {
+                    const revision = view.library.revision
+                    return card.cell ? view.library.itemAt(card.row) : {}
                 }
 
-                Image {
-                    anchors.fill: parent
-                    source: cell.thumbnailUrl
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                }
-
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: 64
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: "transparent" }
-                        GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.62) }
-                    }
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.margins: -3
-                    visible: cell.focused || cell.selected
-                    radius: 5
-                    color: "transparent"
-                    border.width: 2
-                    border.color: Theme.primary
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: function(mouse) {
-                        if (mouse.button === Qt.RightButton) {
-                            cellMenu.mediaId = cell.mediaId
-                            cellMenu.filePath = cell.filePath
-                            cellMenu.mediaType = cell.mediaType
-                            cellMenu.favorite = cell.favorite
-                            cellMenu.popup()
-                        } else if (libraryModel.hasSelection || (mouse.modifiers & Qt.ControlModifier)) {
-                            libraryModel.toggleSelection(cell.mediaId)
-                        } else {
-                            view.openMediaRequested(cell.mediaId, false)
-                        }
-                    }
-                }
-
-                Text {
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.rightMargin: 12
-                    anchors.bottomMargin: 10
-                    text: cell.formattedDuration
-                    font: appCore.titleFont(18)
-                    color: Theme.ink
-                }
-
-                Text {
-                    visible: !cell.hovered && cell.title.length > 0 && cell.subtitle.length > 0
-                    anchors.left: parent.left
-                    anchors.bottom: parent.bottom
-                    anchors.leftMargin: 12
-                    anchors.bottomMargin: 10
-                    width: parent.width - 90
-                    text: cell.title
-                    font.family: Theme.fontSans
-                    font.pixelSize: 14
-                    font.weight: Font.DemiBold
-                    color: Theme.ink
-                    elide: Text.ElideRight
-                }
-
-                GlyphIcon {
-                    visible: cell.favorite
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 12
-                    name: "starFilled"
-                    tint: Theme.primary
-                }
-
-                Rectangle {
-                    visible: cell.selected
-                    x: 12
-                    y: 12
-                    width: 26
-                    height: 26
-                    radius: 4
-                    color: Theme.primary
-
-                    GlyphIcon {
-                        anchors.centerIn: parent
-                        name: "check"
-                        tint: Theme.textOnPrimary
-                    }
-                }
-
-                Loader {
-                    active: cell.hovered && !libraryModel.hasSelection
-                    x: 12
-                    y: parent.height - 52
-
-                    sourceComponent: Row {
-                        spacing: 6
-
-                        StageButton {
-                            implicitHeight: 40
-                            primary: true
-                            glyph: "play"
-                            tip: qsTr("Oynat")
-                            onClicked: view.openMediaRequested(cell.mediaId, true)
-                        }
-                        StageButton {
-                            implicitHeight: 40
-                            solid: true
-                            glyph: "copy"
-                            tip: qsTr("Klibi kopyala")
-                            onClicked: clipMedia.copyMedia(cell.mediaId)
-                        }
-                        StageButton {
-                            implicitHeight: 40
-                            solid: true
-                            glyph: cell.favorite ? "starFilled" : "star"
-                            tip: cell.favorite ? qsTr("Favorilerden çıkar") : qsTr("Favorilere ekle")
-                            onClicked: cell.mediaId === editorController.mediaId
-                                ? editorController.toggleFavorite()
-                                : libraryModel.toggleFavorite(cell.mediaId)
-                        }
-                    }
+                onOpened: view.openRow(card.row)
+                onSelectionToggled: view.library.toggleSelection(card.mediaId)
+                onFavoriteToggled: libraryModel.toggleFavorite(card.mediaId)
+                onCopyRequested: clipMedia.copyMedia(card.mediaId)
+                onDeleteRequested: view.library.deleteItem(card.mediaId, true)
+                onMenuRequested: {
+                    cardMenu.mediaId = card.mediaId
+                    cardMenu.filePath = card.item.filePath
+                    cardMenu.mediaType = card.item.mediaType
+                    cardMenu.favorite = card.favorite
+                    cardMenu.popup()
                 }
             }
         }
     }
 
     Column {
-        anchors.centerIn: parent
-        visible: libraryModel.count === 0
+        id: emptyNote
+
+        readonly property bool nothingYet: (view.library.sectionCounts.all || 0) === 0
+
+        anchors.centerIn: grid
+        visible: view.library.count === 0
         spacing: 14
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: clipModel.count === 0 ? qsTr("Henüz klip yok") : qsTr("Eşleşen klip yok")
+            text: {
+                if (!emptyNote.nothingYet)
+                    return qsTr("Eşleşen bir şey yok")
+                return view.screenshots ? qsTr("Henüz ekran görüntüsü yok") : qsTr("Henüz klip yok")
+            }
             font: appCore.titleFont(44)
             color: Theme.ink
         }
 
+        Text {
+            visible: emptyNote.nothingYet
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: view.screenshots
+                ? qsTr("Aldığın ekran görüntüleri burada durur.")
+                : qsTr("Oyundayken %1 tuşlarına bas, son %2 saniye buraya gelir.")
+                    .arg(appCore.saveReplayShortcut).arg(configManager.replayDurationSec)
+            font.family: Theme.fontSans
+            font.pixelSize: 16
+            color: Theme.mute
+        }
+
         StageButton {
-            visible: clipModel.count > 0
+            visible: !emptyNote.nothingYet
             anchors.horizontalCenter: parent.horizontalCenter
             text: qsTr("Filtreleri temizle")
-            onClicked: {
-                view.clearSearch()
-                libraryModel.gameFilter = ""
-                libraryModel.typeFilter = "video"
-            }
+            onClicked: view.clearFilters()
         }
     }
 
     Rectangle {
-        visible: libraryModel.hasSelection
-        anchors.horizontalCenter: parent.horizontalCenter
+        visible: view.library.hasSelection && !view.viewerOpen
+        anchors.horizontalCenter: grid.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 24
+        anchors.bottomMargin: 20
         width: selectionRow.implicitWidth + 28
         height: 58
         radius: 6
@@ -523,7 +622,7 @@ Item {
             Text {
                 Layout.leftMargin: 6
                 Layout.rightMargin: 10
-                text: qsTr("%1 öğe seçildi").arg(libraryModel.selectedCount)
+                text: qsTr("%1 öğe seçildi").arg(view.library.selectedCount)
                 font.family: Theme.fontSans
                 font.pixelSize: 15
                 font.weight: Font.DemiBold
@@ -533,20 +632,20 @@ Item {
             StageButton {
                 implicitHeight: 38
                 text: qsTr("Tümünü seç")
-                onClicked: libraryModel.selectAll()
+                onClicked: view.library.selectAll()
             }
 
             StageButton {
                 implicitHeight: 38
                 text: qsTr("Seçimi temizle")
-                onClicked: libraryModel.clearSelection()
+                onClicked: view.library.clearSelection()
             }
 
             StageButton {
                 implicitHeight: 38
-                primary: view.confirmBulkDelete
+                danger: view.confirmBulkDelete
                 text: view.confirmBulkDelete
-                    ? qsTr("Onayla (%1)").arg(libraryModel.selectedCount)
+                    ? qsTr("Onayla (%1)").arg(view.library.selectedCount)
                     : qsTr("Seçilenleri sil")
                 onClicked: {
                     if (configManager.confirmBeforeDelete && !view.confirmBulkDelete) {
@@ -556,23 +655,17 @@ Item {
                     }
                     view.confirmBulkDelete = false
                     bulkDeleteReset.stop()
-                    if (libraryModel.isSelected(editorController.mediaId))
-                        editorController.closeMedia()
-                    libraryModel.deleteSelected(true)
+                    view.library.deleteSelected(true)
                 }
             }
         }
     }
 
     StageMenu {
-        id: cellMenu
+        id: cardMenu
         selectable: true
-        onEditRequested: view.editRequested(cellMenu.mediaId)
-        onSelectRequested: libraryModel.toggleSelection(cellMenu.mediaId)
-        onDeleteRequested: {
-            if (cellMenu.mediaId === editorController.mediaId)
-                editorController.closeMedia()
-            libraryModel.deleteItem(cellMenu.mediaId, true)
-        }
+        onEditRequested: view.editRequested(cardMenu.mediaId)
+        onSelectRequested: view.library.toggleSelection(cardMenu.mediaId)
+        onDeleteRequested: view.library.deleteItem(cardMenu.mediaId, true)
     }
 }

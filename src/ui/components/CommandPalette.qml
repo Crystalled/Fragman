@@ -20,10 +20,9 @@ Item {
         if (!palette.visible)
             return []
         var list = [
-            { id: "tab_clip", label: qsTr("Son klibi aç"), hint: qsTr("Klip ekranı"), shortcut: "Ctrl+1" },
-            { id: "tab_library", label: qsTr("Tüm klipler"), hint: qsTr("Bütün klipler bir arada"), shortcut: "Ctrl+2" },
-            { id: "tab_shots", label: qsTr("Görüntüler"), hint: qsTr("Ekran görüntüleri"), shortcut: "Ctrl+3" },
-            { id: "tab_settings", label: qsTr("Ayarlar"), hint: qsTr("Dil, görünüm, depolama ve kısayollar"), shortcut: "Ctrl+4" },
+            { id: "tab_clips", label: qsTr("Klipler"), hint: qsTr("Bütün klipler bir arada"), shortcut: "Ctrl+1" },
+            { id: "tab_shots", label: qsTr("Görüntüler"), hint: qsTr("Ekran görüntüleri"), shortcut: "Ctrl+2" },
+            { id: "tab_settings", label: qsTr("Ayarlar"), hint: qsTr("Dil, görünüm, depolama ve kısayollar"), shortcut: "Ctrl+3" },
             { id: "set_video", label: qsTr("Görüntü ayarları"), hint: qsTr("Çözünürlük, kare hızı ve codec"), shortcut: "" },
             { id: "set_audio", label: qsTr("Ses ayarları"), hint: qsTr("Oyun, sohbet ve mikrofon kanalları"), shortcut: "" },
             { id: "ss_region", label: qsTr("Seçili Alanı Yakala"), hint: qsTr("Ekranda seçtiğiniz alanı kaydeder"), shortcut: "" },
@@ -99,14 +98,12 @@ Item {
 
     function runCommand(cmdId) {
         palette.close()
-        if (cmdId === "tab_clip") {
+        if (cmdId === "tab_clips") {
             palette.navigateTab(0)
-        } else if (cmdId === "tab_library") {
-            palette.navigateTab(1)
         } else if (cmdId === "tab_shots") {
-            palette.navigateTab(2)
+            palette.navigateTab(1)
         } else if (cmdId === "tab_settings") {
-            palette.navigateTab(3)
+            palette.navigateTab(2)
         } else if (cmdId === "set_video") {
             palette.openSettings("video")
         } else if (cmdId === "set_audio") {
@@ -120,9 +117,10 @@ Item {
         } else if (cmdId === "toggle_record") {
             appCore.toggleRecording()
         } else if (cmdId === "filter_favorites") {
-            libraryModel.gameFilter = ""
-            libraryModel.typeFilter = "favorite_videos"
-            palette.navigateTab(1)
+            clipModel.searchQuery = ""
+            clipModel.source = "*"
+            clipModel.section = "favorites"
+            palette.navigateTab(0)
         } else if (cmdId === "rescan") {
             appCore.rescanLibrary()
         } else if (cmdId === "open_out") {

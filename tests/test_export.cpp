@@ -858,6 +858,133 @@ void TestExport::testAppCoreSettingsOsdAndPreviews()
         QCoreApplication::processEvents();
     }
 
+    {
+        QQuickWindow* window = core.mainWindow();
+        const auto find = [window](const QString& name) -> QQuickItem* {
+            QList<QQuickItem*> open{window->contentItem()};
+            while (!open.isEmpty()) {
+                QQuickItem* item = open.takeLast();
+                if (item->objectName() == name && item->isVisible()) {
+                    return item;
+                }
+                open += item->childItems();
+            }
+            return nullptr;
+        };
+        const auto click = [window](QQuickItem* item, QPointF offset = {}) {
+            const QPointF at = offset.isNull() ? item->boundingRect().center() : offset;
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, item->mapToScene(at).toPoint());
+        };
+        MediaEditorController* editor = core.editorController();
+
+        const QString extraPath = QDir(capRoot).filePath(QStringLiteral("elden_run.mp4"));
+        QVERIFY(QFile::copy(realClipPath, extraPath));
+        MediaItem extra = clip;
+        extra.filePath = extraPath;
+        extra.fileName = QStringLiteral("elden_run.mp4");
+        extra.gameName = QStringLiteral("Elden Ring");
+        extra.createdAtMs = clip.createdAtMs - 120000;
+        const qint64 extraId = core.database()->upsertMedia(extra);
+        QVERIFY(extraId > 0);
+        core.libraryModel()->reload();
+        window->resize(1400, 860);
+        QTest::qWait(300);
+
+        // Grid: cards, sections and the focus view.
+        QQuickItem* grid = find(QStringLiteral("libraryGrid"));
+        QVERIFY(grid);
+        QVERIFY(!find(QStringLiteral("focusPicture")));
+        QVERIFY(find(QStringLiteral("librarySection_favorites")));
+        click(find(QStringLiteral("librarySection_favorites")));
+        QTest::qWait(100);
+        click(grid, {60, 80});
+        QVERIFY(!window->property("viewerOpen").toBool());
+        QVERIFY(find(QStringLiteral("librarySection_all")));
+        click(find(QStringLiteral("librarySection_all")));
+        QTest::qWait(100);
+        click(grid, {60, 80});
+        QTRY_VERIFY(find(QStringLiteral("focusPicture")));
+        QCOMPARE(editor->mediaId(), clipId);
+        QTRY_VERIFY_WITH_TIMEOUT(window->findChild<MpvItem*>() && window->findChild<MpvItem*>()->isLoaded(), 5000);
+        QTRY_VERIFY(editor->durationMs() > 2000);
+
+        // Trimming on the waveform bar, then copying only that part.
+        QQuickItem* bar = find(QStringLiteral("focusTrimBar"));
+        QVERIFY(bar);
+        const QPointF from = bar->mapToScene({2, bar->height() / 2});
+        const QPointF to = bar->mapToScene({2 + bar->width() / 2, bar->height() / 2});
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, from.toPoint());
+        for (int i = 1; i <= 4; ++i) {
+            QTest::mouseMove(window, (from + (to - from) * i / 4.0).toPoint(), 20);
+        }
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, to.toPoint());
+        QVERIFY(editor->hasTrimRange());
+        QVERIFY(std::abs(editor->trimStartMs() - editor->durationMs() / 2) < 60);
+        QSignalSpy copied(core.findChild<ClipMedia*>(), &ClipMedia::copied);
+        QVERIFY(find(QStringLiteral("focusCopyButton")));
+        click(find(QStringLiteral("focusCopyButton")));
+        QTRY_COMPARE_WITH_TIMEOUT(copied.count(), 1, 20000);
+
+        // The copied part is a new clip in the trimmed section.
+        const QList<MediaItem> afterCopy = core.database()->queryMedia();
+        const auto part = std::find_if(afterCopy.cbegin(), afterCopy.cend(), [&](const MediaItem& item) {
+            return item.mediaType == QStringLiteral("clip") && item.id != clipId && item.id != extraId;
+        });
+        QVERIFY(part != afterCopy.cend());
+        QVERIFY(std::abs(part->durationMs - editor->trimmedDurationMs()) < 200);
+        QVERIFY(core.libraryModel()->deleteItem(part->id, true));
+        QCOMPARE(editor->mediaId(), clipId);
+
+        // The trim range follows the clip into the editor and back.
+        const qint64 trimStart = editor->trimStartMs();
+        QVERIFY(find(QStringLiteral("focusEditButton")));
+        click(find(QStringLiteral("focusEditButton")));
+        QCOMPARE(window->property("activeTab").toInt(), 3);
+        QCOMPARE(editor->trimStartMs(), trimStart);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(window->property("activeTab").toInt(), 0);
+        QTRY_VERIFY(find(QStringLiteral("focusPicture")));
+        QCOMPARE(editor->mediaId(), clipId);
+
+        // Neighbours, deleting and closing.
+        QVERIFY(!find(QStringLiteral("focusPrevious"))->isEnabled());
+        QVERIFY(find(QStringLiteral("focusNext")));
+        click(find(QStringLiteral("focusNext")));
+        QTRY_COMPARE(editor->mediaId(), extraId);
+        QTest::keyClick(window, Qt::Key_Left);
+        QTRY_COMPARE(editor->mediaId(), clipId);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_COMPARE(editor->mediaId(), extraId);
+        QVERIFY(find(QStringLiteral("focusDeleteButton")));
+        click(find(QStringLiteral("focusDeleteButton")));
+        QTest::qWait(100);
+        QVERIFY(QFileInfo::exists(extraPath));
+        QVERIFY(find(QStringLiteral("focusDeleteButton")));
+        click(find(QStringLiteral("focusDeleteButton")));
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(extraPath), 5000);
+        QCOMPARE(editor->mediaId(), clipId);
+        QVERIFY(QFileInfo::exists(realClipPath));
+        QVERIFY(find(QStringLiteral("focusBackground")));
+        click(find(QStringLiteral("focusBackground")), {10, 200});
+        QTRY_VERIFY(!find(QStringLiteral("focusPicture")));
+        QVERIFY(!editor->hasMedia());
+
+        // Screenshots use the same view without the trim bar.
+        QVERIFY(find(QStringLiteral("shotsTabButton")));
+        click(find(QStringLiteral("shotsTabButton")));
+        QTest::qWait(300);
+        QVERIFY(find(QStringLiteral("libraryGrid")));
+        click(find(QStringLiteral("libraryGrid")), {60, 80});
+        QTRY_VERIFY(find(QStringLiteral("focusPicture")));
+        QCOMPARE(editor->mediaId(), shotId);
+        QVERIFY(!find(QStringLiteral("focusTrimBar")));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!find(QStringLiteral("focusPicture")));
+        QVERIFY(find(QStringLiteral("clipsTabButton")));
+        click(find(QStringLiteral("clipsTabButton")));
+        QCOMPARE(window->property("activeTab").toInt(), 0);
+    }
+
     core.showOsdNotification(
         QStringLiteral("Klip kaydedildi"),
         QStringLiteral("Son 60 sn başarıyla diske yazıldı."),
@@ -882,19 +1009,12 @@ void TestExport::testAppCoreSettingsOsdAndPreviews()
         core.mainWindow()->setProperty("activeTab", 1);
         QCoreApplication::processEvents();
         QTest::qWait(140);
-        const QImage libSnap = core.mainWindow()->grabWindow();
-        QVERIFY(!libSnap.isNull());
-        QVERIFY(libSnap.save(previewDir + QStringLiteral("/library_saas.png")));
-
-        core.mainWindow()->setProperty("activeTab", 2);
-        QCoreApplication::processEvents();
-        QTest::qWait(140);
         const QImage capSnap = core.mainWindow()->grabWindow();
         QVERIFY(!capSnap.isNull());
         QVERIFY(capSnap.save(previewDir + QStringLiteral("/capture_saas.png")));
     }
 
-    core.mainWindow()->setProperty("activeTab", 3);
+    core.mainWindow()->setProperty("activeTab", 2);
     QCoreApplication::processEvents();
     QTest::qWait(150);
     if (savePreviews) {
@@ -915,7 +1035,7 @@ void TestExport::testAppCoreSettingsOsdAndPreviews()
         core.mainWindow(),
         "openInEditor",
         Q_ARG(QVariant, QVariant::fromValue(clipId))));
-    QCOMPARE(core.mainWindow()->property("activeTab").toInt(), 4);
+    QCOMPARE(core.mainWindow()->property("activeTab").toInt(), 3);
 
     QTRY_VERIFY_WITH_TIMEOUT(core.mainWindow()->findChild<MpvItem*>() != nullptr, 3000);
     auto* editorMpv = core.mainWindow()->findChild<MpvItem*>();

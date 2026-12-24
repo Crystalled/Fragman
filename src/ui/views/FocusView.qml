@@ -1,0 +1,713 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import ClipStudio.UI
+
+// One clip or screenshot in front of the library, with its trim bar and neighbours.
+Item {
+    id: view
+
+    property bool screenshots: false
+    property bool fullscreen: false
+    property bool shortcutsActive: true
+    property bool editingTitle: false
+    property bool marking: false
+    property bool immersive: false
+    property bool closing: false
+    property int copyLimitMb: 0
+
+    readonly property var strip: view.screenshots ? shotModel : clipModel
+    readonly property bool hasItem: editorController.hasMedia && editorController.isScreenshot === view.screenshots
+    readonly property var player: playerLoader.item
+    readonly property bool playing: view.player !== null && view.player.playing
+    readonly property bool compact: view.width < 1280
+    readonly property bool narrow: view.width < 1000
+    readonly property int sideMargin: 28
+    readonly property int row: {
+        const revision = view.strip.revision
+        return view.strip.rowOf(editorController.mediaId)
+    }
+    readonly property bool keysEnabled: view.shortcutsActive && view.hasItem && !view.editingTitle && !view.marking
+        && !itemMenu.visible
+
+    readonly property var copyLimits: [
+        { value: 0, label: qsTr("Boyut sınırı yok") },
+        { value: 10, label: qsTr("En fazla %1 MB").arg(10) },
+        { value: 20, label: qsTr("En fazla %1 MB").arg(20) },
+        { value: 50, label: qsTr("En fazla %1 MB").arg(50) }
+    ]
+
+    signal closeRequested()
+    signal editRequested(real mediaId)
+    signal fullscreenRequested()
+    signal copyLimitPicked(int megabytes)
+
+    function wake() {
+        view.immersive = false
+        if (view.fullscreen && view.playing)
+            idleTimer.restart()
+    }
+
+    function openRow(row) {
+        const id = view.strip.idAt(row)
+        if (id > 0 && id !== editorController.mediaId)
+            editorController.openMedia(id)
+    }
+
+    function step(delta) {
+        view.openRow(view.row < 0 ? 0 : view.row + delta)
+    }
+
+    function copyCurrent() {
+        const trimmed = !view.screenshots && editorController.hasTrimRange
+        const limited = !view.screenshots && view.copyLimitMb > 0
+            && (trimmed || editorController.fileSizeBytes > view.copyLimitMb * 1048576)
+        if (trimmed || limited)
+            clipMedia.copyRange(editorController.mediaId, editorController.trimStartMs, editorController.trimEndMs,
+                                limited ? view.copyLimitMb : 0)
+        else
+            clipMedia.copyMedia(editorController.mediaId)
+    }
+
+    function removeCurrent() {
+        const id = editorController.mediaId
+        const next = view.strip.idAt(view.row + 1) || view.strip.idAt(view.row - 1)
+        view.closing = !(next > 0)
+        if (view.closing)
+            editorController.closeMedia()
+        else
+            editorController.openMedia(next)
+        deleteTimer.mediaId = id
+        deleteTimer.attempts = 0
+        deleteTimer.restart()
+    }
+
+    Component.onCompleted: clipMedia.loadWaveform(view.screenshots ? 0 : editorController.mediaId)
+    onPlayingChanged: view.wake()
+    onFullscreenChanged: view.wake()
+
+    Timer {
+        id: idleTimer
+        interval: 2500
+        onTriggered: view.immersive = view.fullscreen && view.playing && !deckHover.hovered && !trimBar.dragging
+            && !itemMenu.visible && !view.editingTitle
+        onRunningChanged: if (!running && !view.immersive && view.fullscreen && view.playing) idleTimer.restart()
+    }
+
+    // The player lets go of the file a moment after the next one opens.
+    Timer {
+        id: deleteTimer
+        property real mediaId: 0
+        property int attempts: 0
+        interval: 200
+        onTriggered: {
+            deleteTimer.attempts += 1
+            if (!view.strip.deleteItem(deleteTimer.mediaId, true) && deleteTimer.attempts < 10)
+                deleteTimer.restart()
+            else if (view.closing)
+                view.closeRequested()
+        }
+    }
+
+    Timer {
+        id: copiedTimer
+        interval: 1800
+    }
+
+    Connections {
+        target: clipMedia
+        function onCopied() { copiedTimer.restart() }
+    }
+
+    Connections {
+        target: editorController
+        function onMediaChanged() {
+            clipMedia.loadWaveform(view.screenshots ? 0 : editorController.mediaId)
+            stripList.follow()
+        }
+    }
+
+    Connections {
+        target: appCore
+        function onGameActiveChanged() {
+            if (appCore.gameActive && view.playing)
+                view.player.pause()
+        }
+    }
+
+    Shortcut {
+        sequences: ["Space"]
+        enabled: view.keysEnabled && !view.screenshots
+        onActivated: if (view.player) view.player.togglePlayPause()
+    }
+    Shortcut {
+        sequences: ["Left"]
+        enabled: view.keysEnabled
+        onActivated: view.step(-1)
+    }
+    Shortcut {
+        sequences: ["Right"]
+        enabled: view.keysEnabled
+        onActivated: view.step(1)
+    }
+    Shortcut {
+        sequences: ["Shift+Left"]
+        enabled: view.keysEnabled && !view.screenshots
+        onActivated: if (view.player) view.player.seekRelative(-5)
+    }
+    Shortcut {
+        sequences: ["Shift+Right"]
+        enabled: view.keysEnabled && !view.screenshots
+        onActivated: if (view.player) view.player.seekRelative(5)
+    }
+    Shortcut {
+        sequences: ["I"]
+        enabled: view.keysEnabled && !view.screenshots
+        onActivated: if (view.player) editorController.setTrimStartMs(Math.round(view.player.position * 1000))
+    }
+    Shortcut {
+        sequences: ["O"]
+        enabled: view.keysEnabled && !view.screenshots
+        onActivated: if (view.player) editorController.setTrimEndMs(Math.round(view.player.position * 1000))
+    }
+    Shortcut {
+        sequences: ["B"]
+        enabled: view.keysEnabled && !view.screenshots
+        onActivated: editorController.addBookmark(editorController.currentPlaybackMs)
+    }
+    Shortcut {
+        sequences: ["M"]
+        enabled: view.keysEnabled && !view.screenshots
+        onActivated: if (view.player) view.player.muted = !view.player.muted
+    }
+    Shortcut {
+        sequences: [StandardKey.Copy]
+        enabled: view.keysEnabled && !clipMedia.copying
+        onActivated: view.copyCurrent()
+    }
+    Shortcut {
+        sequences: ["F"]
+        enabled: view.keysEnabled
+        onActivated: view.fullscreenRequested()
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: view.fullscreen ? "#000000" : Qt.rgba(0.016, 0.016, 0.02, 0.8)
+    }
+
+    MouseArea {
+        objectName: "focusBackground"
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: view.immersive ? Qt.BlankCursor : Qt.ArrowCursor
+        onPositionChanged: view.wake()
+        onWheel: function(wheel) { wheel.accepted = true }
+        onClicked: {
+            if (view.editingTitle)
+                titleField.finish(true)
+            else if (!view.fullscreen && !view.marking)
+                view.closeRequested()
+        }
+    }
+
+    Item {
+        id: stage
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: view.fullscreen ? parent.bottom : deck.top
+        anchors.leftMargin: view.fullscreen ? 0 : 84
+        anchors.rightMargin: anchors.leftMargin
+        anchors.topMargin: view.fullscreen ? 0 : 16
+        anchors.bottomMargin: anchors.topMargin
+
+        Item {
+            id: picture
+
+            readonly property real sourceW: Math.max(1, editorController.width)
+            readonly property real sourceH: Math.max(1, editorController.height)
+            readonly property real fit: Math.min(stage.width / sourceW, stage.height / sourceH)
+            readonly property real shown: view.screenshots ? Math.min(1, fit) : fit
+
+            objectName: "focusPicture"
+            anchors.centerIn: parent
+            width: Math.round(sourceW * shown)
+            height: Math.round(sourceH * shown)
+            visible: view.hasItem
+
+            Rectangle {
+                anchors.fill: parent
+                color: Theme.surfaceCard
+            }
+
+            Image {
+                anchors.fill: parent
+                visible: !view.screenshots && (view.player === null || !view.player.loaded)
+                source: view.hasItem && !view.screenshots && view.row >= 0 ? view.strip.thumbnailAt(view.row) : ""
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+            }
+
+            Loader {
+                id: playerLoader
+                anchors.fill: parent
+                active: view.hasItem && !view.screenshots
+
+                sourceComponent: MpvItem {
+                    hwdecDisabled: appCore.shouldDisableHwDecode
+                    source: editorController.fileUrl
+                    trimRangeActive: editorController.hasTrimRange
+                    trimStartSec: editorController.trimStartMs / 1000.0
+                    trimEndSec: editorController.trimEndMs / 1000.0
+                    onDurationChanged: editorController.syncDurationMs(Math.round(duration * 1000))
+                    onPositionChanged: editorController.setCurrentPlaybackMs(Math.round(position * 1000))
+                }
+            }
+
+            Image {
+                anchors.fill: parent
+                visible: view.screenshots
+                source: view.screenshots && view.hasItem ? editorController.fileUrl : ""
+                sourceSize.width: Math.min(picture.sourceW, Math.ceil(view.width * Screen.devicePixelRatio))
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                cache: false
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                cursorShape: view.immersive ? Qt.BlankCursor : Qt.ArrowCursor
+                onPositionChanged: view.wake()
+                onClicked: function(mouse) {
+                    if (view.editingTitle)
+                        titleField.finish(true)
+                    else if (mouse.button === Qt.RightButton)
+                        itemMenu.popup()
+                    else if (view.player)
+                        view.player.togglePlayPause()
+                }
+                onDoubleClicked: function(mouse) {
+                    if (mouse.button === Qt.LeftButton)
+                        view.fullscreenRequested()
+                }
+            }
+
+            Loader {
+                anchors.fill: parent
+                active: view.marking
+                sourceComponent: MarkupLayer {
+                    onFinished: function(saved) {
+                        view.marking = false
+                        if (saved)
+                            view.openRow(0)
+                    }
+                }
+            }
+        }
+    }
+
+    component SideArrow: StageButton {
+        visible: !view.fullscreen && !view.marking
+        solid: true
+        implicitWidth: 44
+        implicitHeight: 72
+        anchors.verticalCenter: stage.verticalCenter
+    }
+
+    SideArrow {
+        objectName: "focusPrevious"
+        anchors.left: parent.left
+        anchors.leftMargin: Math.max(20, stage.x + picture.x - width - 18)
+        enabled: view.row > 0
+        glyph: "back"
+        tip: qsTr("Önceki (←)")
+        onClicked: view.step(-1)
+    }
+
+    SideArrow {
+        objectName: "focusNext"
+        anchors.right: parent.right
+        anchors.rightMargin: Math.max(20, view.width - stage.x - picture.x - picture.width - width - 18)
+        enabled: view.row >= 0 && view.row < view.strip.count - 1
+        glyph: "forward"
+        tip: qsTr("Sonraki (→)")
+        onClicked: view.step(1)
+    }
+
+    StageButton {
+        objectName: "focusClose"
+        visible: !view.fullscreen && !view.marking
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.rightMargin: 20
+        anchors.topMargin: 16
+        implicitHeight: 38
+        solid: true
+        glyph: "close"
+        tip: qsTr("Kapat (Esc)")
+        onClicked: view.closeRequested()
+    }
+
+    Rectangle {
+        id: deck
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: deckColumn.height + 30
+        color: view.fullscreen ? Qt.rgba(0.027, 0.027, 0.031, 0.86) : Theme.canvas
+        visible: opacity > 0 && view.hasItem
+        opacity: view.immersive ? 0 : 1
+
+        Behavior on opacity { NumberAnimation { duration: 180 } }
+
+        HoverHandler {
+            id: deckHover
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: titleField.finish(true)
+            onWheel: function(wheel) { wheel.accepted = true }
+        }
+
+        Column {
+            id: deckColumn
+            x: view.sideMargin
+            y: 14
+            width: parent.width - view.sideMargin * 2
+            spacing: 14
+
+            RowLayout {
+                width: parent.width
+                height: 42
+                spacing: 8
+
+                StageButton {
+                    objectName: "focusPlayButton"
+                    visible: !view.screenshots
+                    glyph: view.playing ? "pause" : "play"
+                    tip: view.playing ? qsTr("Duraklat") : qsTr("Oynat")
+                    onClicked: if (view.player) view.player.togglePlayPause()
+                }
+
+                Text {
+                    visible: !view.screenshots
+                    Layout.leftMargin: 6
+                    Layout.rightMargin: 10
+                    text: trimBar.timeText(editorController.currentPlaybackMs) + " / " + trimBar.timeText(editorController.durationMs)
+                    font.family: Theme.fontSans
+                    font.pixelSize: 15
+                    font.weight: Font.DemiBold
+                    font.features: ({ "tnum": 1 })
+                    color: Theme.body
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 90
+                    implicitHeight: titleText.implicitHeight
+
+                    Text {
+                        id: titleText
+                        visible: !view.editingTitle
+                        width: Math.min(implicitWidth, parent.width)
+                        text: editorController.title
+                        font: appCore.titleFont(view.narrow ? 24 : 30)
+                        color: Theme.ink
+                        elide: Text.ElideRight
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.IBeamCursor
+                            hoverEnabled: true
+                            onPositionChanged: view.wake()
+                            onClicked: titleField.begin()
+                        }
+                    }
+
+                    Text {
+                        visible: !view.editingTitle && width > 60
+                        anchors.left: titleText.right
+                        anchors.leftMargin: 12
+                        anchors.right: parent.right
+                        anchors.baseline: titleText.baseline
+                        text: {
+                            const revision = view.strip.revision
+                            return view.row >= 0 ? view.strip.itemAt(view.row).details : editorController.subtitle
+                        }
+                        font.family: Theme.fontSans
+                        font.pixelSize: 14
+                        color: Theme.mute
+                        elide: Text.ElideRight
+                    }
+
+                    TextInput {
+                        id: titleField
+
+                        function begin() {
+                            text = editorController.title
+                            view.editingTitle = true
+                            forceActiveFocus()
+                            selectAll()
+                        }
+
+                        function finish(save) {
+                            if (!view.editingTitle)
+                                return
+                            view.editingTitle = false
+                            if (save && text !== editorController.title)
+                                editorController.setTitle(text)
+                            focus = false
+                        }
+
+                        objectName: "clipTitleField"
+                        visible: view.editingTitle
+                        width: parent.width
+                        clip: true
+                        font: titleText.font
+                        color: Theme.ink
+                        selectionColor: Theme.primary
+                        selectedTextColor: Theme.textOnPrimary
+                        maximumLength: 120
+                        onAccepted: titleField.finish(true)
+                        onActiveFocusChanged: if (!activeFocus) titleField.finish(true)
+                        Keys.onShortcutOverride: function(event) { event.accepted = event.key === Qt.Key_Escape }
+                        Keys.onEscapePressed: titleField.finish(false)
+
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            height: 2
+                            color: Theme.primary
+                        }
+                    }
+                }
+
+                StageButton {
+                    visible: !view.screenshots
+                    glyph: view.player && view.player.muted ? "muted" : "volume"
+                    tip: view.player && view.player.muted ? qsTr("Sesi aç") : qsTr("Sesi kapat, tekerlekle ayarla")
+                    onClicked: if (view.player) view.player.muted = !view.player.muted
+
+                    WheelHandler {
+                        onWheel: function(event) {
+                            if (view.player)
+                                view.player.volume = Math.max(0, Math.min(100, view.player.volume + event.angleDelta.y / 24))
+                        }
+                    }
+                }
+                StageButton {
+                    objectName: "focusBookmarkButton"
+                    visible: !view.screenshots && !view.compact
+                    glyph: "bookmark"
+                    tip: qsTr("Anı işaretle (B)")
+                    onClicked: editorController.addBookmark(editorController.currentPlaybackMs)
+                }
+                StageButton {
+                    visible: !view.compact || view.fullscreen
+                    glyph: view.fullscreen ? "window" : "full"
+                    tip: view.fullscreen ? qsTr("Tam ekrandan çık (F)") : qsTr("Tam ekran (F)")
+                    onClicked: view.fullscreenRequested()
+                }
+                StageButton {
+                    visible: !view.narrow
+                    glyph: editorController.favorite ? "starFilled" : "star"
+                    tip: editorController.favorite ? qsTr("Favorilerden çıkar") : qsTr("Favorilere ekle")
+                    onClicked: editorController.toggleFavorite()
+                }
+                StageButton {
+                    visible: !view.compact
+                    glyph: "folder"
+                    tip: qsTr("Klasörde göster")
+                    onClicked: libraryModel.revealInFolder(editorController.filePath)
+                }
+                DeleteButton {
+                    objectName: "focusDeleteButton"
+                    visible: !view.compact
+                    onConfirmed: view.removeCurrent()
+                }
+                StageButton {
+                    id: moreButton
+                    visible: view.compact
+                    glyph: "more"
+                    tip: qsTr("Diğer işlemler")
+                    onClicked: itemMenu.popup(moreButton, 0, -itemMenu.implicitHeight - 6)
+                }
+                StageButton {
+                    objectName: "focusEditButton"
+                    glyph: "crop"
+                    text: view.compact ? "" : (view.screenshots ? qsTr("Kırp") : qsTr("Düzenle"))
+                    tip: view.compact ? (view.screenshots ? qsTr("Kırp") : qsTr("Düzenle")) : ""
+                    onClicked: view.editRequested(editorController.mediaId)
+                }
+                StageButton {
+                    visible: view.screenshots
+                    glyph: "pen"
+                    text: qsTr("İşaretle")
+                    enabled: !view.marking
+                    onClicked: view.marking = true
+                }
+                DarkComboBox {
+                    objectName: "focusCopyLimit"
+                    visible: !view.screenshots
+                    Layout.preferredWidth: view.narrow ? 146 : 164
+                    Layout.preferredHeight: 42
+                    boldDisplay: true
+                    model: view.copyLimits
+                    textRole: "label"
+                    valueRole: "value"
+                    currentIndex: Math.max(0, view.copyLimits.findIndex(limit => limit.value === view.copyLimitMb))
+                    onActivated: function(idx) { view.copyLimitPicked(view.copyLimits[idx].value) }
+                }
+                StageButton {
+                    objectName: "focusCopyButton"
+                    primary: true
+                    enabled: !clipMedia.copying
+                    glyph: copiedTimer.running ? "check" : "copy"
+                    text: {
+                        if (clipMedia.copying)
+                            return qsTr("Hazırlanıyor…")
+                        if (copiedTimer.running)
+                            return qsTr("Kopyalandı")
+                        if (view.screenshots)
+                            return qsTr("Kopyala")
+                        return editorController.hasTrimRange
+                            ? qsTr("%1 saniyeyi kopyala").arg((editorController.trimmedDurationMs / 1000).toLocaleString(Qt.locale(appCore.currentLanguage), "f", 1))
+                            : qsTr("Klibi kopyala")
+                    }
+                    onClicked: view.copyCurrent()
+                }
+            }
+
+            TrimBar {
+                id: trimBar
+                objectName: "focusTrimBar"
+                visible: !view.screenshots
+                width: parent.width
+                durationMs: editorController.durationMs
+                positionMs: editorController.currentPlaybackMs
+                startMs: editorController.trimStartMs
+                endMs: editorController.trimEndMs
+                hasRange: editorController.hasTrimRange
+                bookmarks: editorController.bookmarks
+                onSeekRequested: function(ms, settled) {
+                    if (view.player && (settled || !seekLimiter.running)) {
+                        view.player.seek(ms / 1000)
+                        seekLimiter.restart()
+                    }
+                }
+                onRangeRequested: function(startMs, endMs) {
+                    editorController.setTrimRangeMs(Math.round(startMs), Math.round(endMs))
+                }
+                onRangeCleared: editorController.resetTrim()
+
+                Timer {
+                    id: seekLimiter
+                    interval: 45
+                }
+            }
+
+            ListView {
+                id: stripList
+
+                function follow() {
+                    stripList.currentIndex = view.strip.rowOf(editorController.mediaId)
+                    if (stripList.currentIndex >= 0)
+                        stripList.positionViewAtIndex(stripList.currentIndex, ListView.Center)
+                }
+
+                objectName: "focusStrip"
+                visible: view.height >= 600 && view.strip.count > 1
+                width: parent.width
+                height: 64
+                orientation: ListView.Horizontal
+                spacing: 9
+                model: view.strip
+                reuseItems: true
+                cacheBuffer: 0
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                onCountChanged: Qt.callLater(stripList.follow)
+                onWidthChanged: Qt.callLater(stripList.follow)
+
+                WheelHandler {
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: function(event) {
+                        const delta = event.angleDelta.x !== 0 ? event.angleDelta.x : event.angleDelta.y
+                        const limit = Math.max(0, stripList.contentWidth - stripList.width)
+                        stripList.contentX = Math.max(0, Math.min(limit, stripList.contentX - delta * 1.5))
+                    }
+                }
+
+                delegate: Item {
+                    id: cell
+
+                    required property real mediaId
+                    required property string thumbnailUrl
+                    required property string title
+                    readonly property bool current: cell.mediaId === editorController.mediaId
+
+                    width: 114
+                    height: stripList.height
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: Theme.surfaceCard
+                    }
+
+                    Image {
+                        anchors.fill: parent
+                        source: cell.thumbnailUrl
+                        sourceSize.width: 260
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        opacity: cell.current || cellMouse.containsMouse ? 1 : 0.6
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: cell.current
+                        color: "transparent"
+                        border.width: 2
+                        border.color: Theme.primary
+                    }
+
+                    DarkToolTip {
+                        targetHovered: cellMouse.containsMouse
+                        preferAbove: true
+                        text: cell.title
+                    }
+
+                    MouseArea {
+                        id: cellMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onPositionChanged: view.wake()
+                        onClicked: {
+                            if (!cell.current)
+                                editorController.openMedia(cell.mediaId)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    StageMenu {
+        id: itemMenu
+        mediaId: editorController.mediaId
+        filePath: editorController.filePath
+        mediaType: editorController.mediaType
+        favorite: editorController.favorite
+        onEditRequested: view.editRequested(editorController.mediaId)
+        onRenameRequested: Qt.callLater(titleField.begin)
+        onDeleteRequested: view.removeCurrent()
+    }
+}
