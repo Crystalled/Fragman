@@ -1,4 +1,5 @@
 #include "library/Database.h"
+#include "library/GameNames.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -49,16 +50,13 @@ QString inferGameName(const QFileInfo& info, const QDir& rootDir, bool subfolder
                 !topDir.startsWith(QLatin1Char('.')) &&
                 topDir.compare(QStringLiteral("Screenshots"), Qt::CaseInsensitive) != 0 &&
                 topDir.compare(QStringLiteral("Exports"), Qt::CaseInsensitive) != 0) {
-                return topDir;
+                return game_names::fromProcess(topDir);
             }
         }
     }
     const QString stem = info.completeBaseName();
     const int sep = stem.indexOf(QLatin1Char('_'));
-    if (sep > 0) {
-        return stem.left(sep);
-    }
-    return QStringLiteral("Desktop");
+    return sep > 0 ? game_names::fromProcess(stem.left(sep)) : QString();
 }
 
 QString nearestExistingDir(const QString& filePath)
@@ -295,7 +293,67 @@ bool Database::initSchema()
         ) WITHOUT ROWID;
     )SQL";
 
-    return executeSql(ddl);
+    return executeSql(ddl) && migrateSchema();
+}
+
+bool Database::migrateSchema()
+{
+    sqlite3_stmt* stmt = nullptr;
+    bool hasTitle = false;
+    if (sqlite3_prepare_v2(m_db, "PRAGMA table_info(media_items);", -1, &stmt, nullptr) != SQLITE_OK) {
+        return false;
+    }
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        const unsigned char* name = sqlite3_column_text(stmt, 1);
+        hasTitle = hasTitle || (name && qstrcmp(reinterpret_cast<const char*>(name), "title") == 0);
+    }
+    sqlite3_finalize(stmt);
+    if (!hasTitle && !executeSql("ALTER TABLE media_items ADD COLUMN title TEXT NOT NULL DEFAULT '';")) {
+        return false;
+    }
+
+    int version = 0;
+    if (sqlite3_prepare_v2(m_db, "PRAGMA user_version;", -1, &stmt, nullptr) == SQLITE_OK) {
+        if (sqlite3_step(stmt) == SQLITE_ROW) {
+            version = sqlite3_column_int(stmt, 0);
+        }
+        sqlite3_finalize(stmt);
+    }
+    constexpr int kGameNamesVersion = 1;
+    if (version >= kGameNamesVersion) {
+        return true;
+    }
+
+    QStringList stored;
+    if (sqlite3_prepare_v2(m_db, "SELECT DISTINCT game_name FROM media_items WHERE game_name <> '';", -1, &stmt, nullptr) != SQLITE_OK) {
+        return false;
+    }
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        const unsigned char* txt = sqlite3_column_text(stmt, 0);
+        stored.append(QString::fromUtf8(reinterpret_cast<const char*>(txt)));
+    }
+    sqlite3_finalize(stmt);
+
+    if (!executeSql("BEGIN IMMEDIATE TRANSACTION;")) {
+        return false;
+    }
+    bool ok = sqlite3_prepare_v2(m_db, "UPDATE media_items SET game_name = ?1 WHERE game_name = ?2;", -1, &stmt, nullptr) == SQLITE_OK;
+    for (const QString& name : std::as_const(stored)) {
+        const QString resolved = game_names::fromProcess(name);
+        if (!ok || resolved == name) {
+            continue;
+        }
+        const QByteArray next = resolved.toUtf8();
+        const QByteArray previous = name.toUtf8();
+        sqlite3_reset(stmt);
+        sqlite3_bind_text(stmt, 1, next.constData(), next.size(), SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 2, previous.constData(), previous.size(), SQLITE_TRANSIENT);
+        ok = sqlite3_step(stmt) == SQLITE_DONE;
+    }
+    sqlite3_finalize(stmt);
+    ok = ok && executeSql("PRAGMA user_version = 1;");
+    executeSql(ok ? "COMMIT;" : "ROLLBACK;");
+    return ok;
 }
 
 MediaItem Database::readRow(sqlite3_stmt* stmt)
@@ -320,6 +378,7 @@ MediaItem Database::readRow(sqlite3_stmt* stmt)
     item.height = sqlite3_column_int(stmt, 11);
     item.favorite = sqlite3_column_int(stmt, 12) != 0;
     item.tags = textCol(13);
+    item.title = textCol(14);
     return item;
 }
 
@@ -419,6 +478,40 @@ bool Database::setFavorite(qint64 mediaId, bool favorite)
     return ok;
 }
 
+bool Database::setTitle(qint64 mediaId, const QString& title)
+{
+    QMutexLocker locker(&m_mutex);
+    sqlite3_stmt* stmt = nullptr;
+    if (!m_db || mediaId <= 0 ||
+        sqlite3_prepare_v2(m_db, "UPDATE media_items SET title = ?1 WHERE id = ?2;", -1, &stmt, nullptr) != SQLITE_OK) {
+        return false;
+    }
+    const QByteArray utf8 = title.trimmed().left(120).toUtf8();
+    sqlite3_bind_text(stmt, 1, utf8.constData(), utf8.size(), SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 2, mediaId);
+    const bool ok = sqlite3_step(stmt) == SQLITE_DONE && sqlite3_changes(m_db) > 0;
+    sqlite3_finalize(stmt);
+    return ok;
+}
+
+int Database::assignReplayGame(qint64 sinceMs, const QString& gameName)
+{
+    QMutexLocker locker(&m_mutex);
+    sqlite3_stmt* stmt = nullptr;
+    if (!m_db || gameName.isEmpty() ||
+        sqlite3_prepare_v2(m_db,
+            "UPDATE media_items SET game_name = ?1 WHERE game_name = '' AND media_type = 'clip' "
+            "AND file_name LIKE 'ClipStudio\\_%' ESCAPE '\\' AND created_at_ms >= ?2;", -1, &stmt, nullptr) != SQLITE_OK) {
+        return 0;
+    }
+    const QByteArray utf8 = gameName.toUtf8();
+    sqlite3_bind_text(stmt, 1, utf8.constData(), utf8.size(), SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 2, sinceMs);
+    const int changed = sqlite3_step(stmt) == SQLITE_DONE ? sqlite3_changes(m_db) : 0;
+    sqlite3_finalize(stmt);
+    return changed;
+}
+
 bool Database::deleteMedia(qint64 mediaId)
 {
     QMutexLocker locker(&m_mutex);
@@ -476,7 +569,7 @@ std::optional<MediaItem> Database::getById(qint64 mediaId) const
 
     const char* sql =
         "SELECT id, file_path, file_name, media_type, game_name, window_title, "
-        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags "
+        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title "
         "FROM media_items WHERE id = ?1;";
 
     sqlite3_stmt* stmt = nullptr;
@@ -502,7 +595,7 @@ std::optional<MediaItem> Database::getByPath(const QString& filePath) const
 
     const char* sql =
         "SELECT id, file_path, file_name, media_type, game_name, window_title, "
-        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags "
+        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title "
         "FROM media_items WHERE file_path = ?1;";
 
     sqlite3_stmt* stmt = nullptr;
@@ -537,13 +630,17 @@ QList<MediaItem> Database::queryMedia(const MediaQuery& query) const
         conditions << QStringLiteral("media_type = ?1");
     } else if (query.typeFilter == QStringLiteral("favorites")) {
         conditions << QStringLiteral("favorite = 1");
+    } else if (query.typeFilter == QStringLiteral("favorite_videos")) {
+        conditions << QStringLiteral("(favorite = 1 AND media_type IN ('clip', 'recording'))");
+    } else if (query.typeFilter == QStringLiteral("trimmed")) {
+        conditions << QStringLiteral("(media_type IN ('clip', 'recording') AND file_path LIKE '%/Exports/%')");
     }
 
     if (!query.gameFilter.isEmpty()) {
         conditions << QStringLiteral("game_name = ?2");
     }
     if (!query.searchText.trimmed().isEmpty()) {
-        conditions << QStringLiteral("(file_name LIKE ?3 ESCAPE '\\' OR game_name LIKE ?3 ESCAPE '\\' OR window_title LIKE ?3 ESCAPE '\\')");
+        conditions << QStringLiteral("(file_name LIKE ?3 ESCAPE '\\' OR game_name LIKE ?3 ESCAPE '\\' OR window_title LIKE ?3 ESCAPE '\\' OR title LIKE ?3 ESCAPE '\\')");
     }
 
     QString orderClause = QStringLiteral("created_at_ms DESC, id DESC");
@@ -559,7 +656,7 @@ QList<MediaItem> Database::queryMedia(const MediaQuery& query) const
 
     QString sql = QStringLiteral(
         "SELECT id, file_path, file_name, media_type, game_name, window_title, "
-        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags "
+        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title "
         "FROM media_items");
     if (!conditions.isEmpty()) {
         sql += QStringLiteral(" WHERE ") + conditions.join(QStringLiteral(" AND "));
@@ -610,7 +707,7 @@ QList<MediaItem> Database::recentMedia(int limit) const
     const int clampedLimit = std::clamp(limit, 1, 100);
     const char* sql =
         "SELECT id, file_path, file_name, media_type, game_name, window_title, "
-        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags "
+        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title "
         "FROM media_items ORDER BY created_at_ms DESC, id DESC LIMIT ?1;";
     sqlite3_stmt* stmt = nullptr;
     if (sqlite3_prepare_v2(m_db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
@@ -634,7 +731,7 @@ QList<MediaItem> Database::oldestNonFavoriteMedia() const
 
     const char* sql =
         "SELECT id, file_path, file_name, media_type, game_name, window_title, "
-        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags "
+        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title "
         "FROM media_items WHERE favorite = 0 ORDER BY created_at_ms ASC, id ASC;";
     sqlite3_stmt* stmt = nullptr;
     if (sqlite3_prepare_v2(m_db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
@@ -648,7 +745,7 @@ QList<MediaItem> Database::oldestNonFavoriteMedia() const
     return items;
 }
 
-QStringList Database::distinctGames() const
+QStringList Database::distinctGames(bool videosOnly) const
 {
     QMutexLocker locker(&m_mutex);
     QStringList games;
@@ -657,7 +754,9 @@ QStringList Database::distinctGames() const
     }
 
     sqlite3_stmt* stmt = nullptr;
-    if (sqlite3_prepare_v2(m_db, "SELECT DISTINCT game_name FROM media_items WHERE game_name <> '' ORDER BY game_name COLLATE NOCASE ASC;", -1, &stmt, nullptr) != SQLITE_OK) {
+    if (sqlite3_prepare_v2(m_db, videosOnly
+            ? "SELECT DISTINCT game_name FROM media_items WHERE game_name <> '' AND media_type IN ('clip', 'recording') ORDER BY game_name COLLATE NOCASE ASC;"
+            : "SELECT DISTINCT game_name FROM media_items WHERE game_name <> '' ORDER BY game_name COLLATE NOCASE ASC;", -1, &stmt, nullptr) != SQLITE_OK) {
         return games;
     }
     while (sqlite3_step(stmt) == SQLITE_ROW) {

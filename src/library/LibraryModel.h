@@ -23,6 +23,7 @@ class LibraryModel : public QAbstractListModel {
     Q_PROPERTY(QString gameFilter READ gameFilter WRITE setGameFilter NOTIFY filterChanged)
     Q_PROPERTY(QString searchQuery READ searchQuery WRITE setSearchQuery NOTIFY filterChanged)
     Q_PROPERTY(QString sortOrder READ sortOrder WRITE setSortOrder NOTIFY filterChanged)
+    Q_PROPERTY(QStringList videoGames READ videoGames NOTIFY statsChanged)
     Q_PROPERTY(QStringList availableGames READ availableGames NOTIFY statsChanged)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
@@ -47,10 +48,22 @@ public:
         HeightRole,
         ResolutionTextRole,
         FavoriteRole,
+        TitleRole,
+        SubtitleRole,
+        DayLabelRole,
         SelectedRole
     };
 
     explicit LibraryModel(Database* db, Thumbnailer* thumbnailer = nullptr, QObject* parent = nullptr);
+
+    void follow(LibraryModel* source);
+    void refreshTexts();
+
+    Q_INVOKABLE int rowOf(qint64 mediaId) const;
+    Q_INVOKABLE qint64 idAt(int row) const;
+    Q_INVOKABLE QString thumbnailAt(int row) const;
+    Q_INVOKABLE QString filePathAt(int row) const;
+    Q_INVOKABLE double recentBytesPerSecond() const;
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
@@ -65,6 +78,7 @@ public:
     QString searchQuery() const;
     QString sortOrder() const;
     QStringList availableGames() const;
+    QStringList videoGames() const;
     int selectedCount() const;
     bool hasSelection() const;
     QVariantList recentItems() const;
@@ -92,6 +106,7 @@ public slots:
 
 signals:
     void countChanged();
+    void contentChanged();
     void statsChanged();
     void filterChanged();
     void selectionChanged();
@@ -110,6 +125,8 @@ private:
     QList<MediaItem> m_items;
     QSet<qint64> m_selectedIds;
     QStringList m_availableGames;
+    QStringList m_videoGames;
+    bool m_follower = false;
     QVariantList m_recentItems;
     int m_totalCount = 0;
     bool m_orphansChecked = false;

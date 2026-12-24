@@ -3,8 +3,11 @@
 #include "core/AppCore.h"
 #include "core/ConfigManager.h"
 #include "core/HotkeyManager.h"
+#include "library/ClipMedia.h"
 #include "library/Database.h"
+#include "library/GameNames.h"
 #include "library/LibraryModel.h"
+#include "library/MediaText.h"
 #include "library/Thumbnailer.h"
 
 #include <QApplication>
@@ -24,6 +27,8 @@
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QtTest>
+
+#include <sqlite3.h>
 
 #include <memory>
 
@@ -93,6 +98,11 @@ private slots:
     void testRescanKeepsMetadataAndPruneSparesDetachedDrives();
     void testLibraryReloadIsIncremental();
     void testChildEnvironmentStripsAppImagePaths();
+    void testGameNames();
+    void testTitlesAndDates();
+    void testOldLibraryGameNamesAreCleaned();
+    void testTrimmedFavoriteAndDayLabels();
+    void testBackdropIsSmallAndOpaque();
 };
 
 void TestLibrary::initTestCase()
@@ -615,6 +625,123 @@ void TestLibrary::testChildEnvironmentStripsAppImagePaths()
 #else
     QSKIP("AppImage only");
 #endif
+}
+
+void TestLibrary::testGameNames()
+{
+    QCOMPARE(game_names::fromProcess(QStringLiteral("LeagueClientUx")), QStringLiteral("League of Legends"));
+    QCOMPARE(game_names::fromProcess(QStringLiteral("VALORANT-Win64-Shipping.exe")), QStringLiteral("VALORANT"));
+    QCOMPARE(game_names::fromProcess(QStringLiteral("steamwebhelper")), QString());
+    QCOMPARE(game_names::fromProcess(QStringLiteral("ClipStudio")), QString());
+}
+
+void TestLibrary::testTitlesAndDates()
+{
+    MediaItem item;
+    item.createdAtMs = QDateTime(QDate(2020, 12, 17), QTime(14, 7)).toMSecsSinceEpoch();
+    media_text::setLanguage(QStringLiteral("tr_TR"));
+    QCOMPARE(media_text::title(item), QStringLiteral("17 Aralık 2020 Perşembe"));
+    QCOMPARE(media_text::subtitle(item), QString());
+    item.gameName = QStringLiteral("VALORANT");
+    QCOMPARE(media_text::title(item), QStringLiteral("VALORANT"));
+    QCOMPARE(media_text::subtitle(item), QStringLiteral("17 Aralık 2020"));
+    item.title = QStringLiteral("Son raund");
+    QCOMPARE(media_text::title(item), QStringLiteral("Son raund"));
+    QVERIFY(media_text::matches(item, QStringLiteral("aralik")));
+    QVERIFY(media_text::matches(item, QStringLiteral("valorant")));
+    QVERIFY(media_text::matches(item, QStringLiteral("SON")));
+    QVERIFY(!media_text::matches(item, QStringLiteral("ocak")));
+    media_text::setLanguage(QStringLiteral("en_US"));
+    QCOMPARE(media_text::subtitle(item), QStringLiteral("December 17, 2020"));
+}
+
+void TestLibrary::testOldLibraryGameNamesAreCleaned()
+{
+    QTemporaryDir tempDir;
+    const QString path = tempDir.filePath(QStringLiteral("old.db"));
+    const auto item = [](const QString& name, const QString& game) {
+        MediaItem out;
+        out.filePath = QStringLiteral("Z:/none/") + name;
+        out.fileName = name;
+        out.mediaType = QStringLiteral("clip");
+        out.gameName = game;
+        out.createdAtMs = 1700000000000LL;
+        return out;
+    };
+    qint64 own = 0;
+    qint64 league = 0;
+    {
+        Database db;
+        QVERIFY(db.open(path));
+        own = db.upsertMedia(item(QStringLiteral("ClipStudio_1.mp4"), QStringLiteral("ClipStudio")));
+        league = db.upsertMedia(item(QStringLiteral("b.mp4"), QStringLiteral("LeagueClientUx")));
+        QVERIFY(own > 0 && league > 0);
+    }
+    sqlite3* raw = nullptr;
+    QCOMPARE(sqlite3_open(path.toUtf8().constData(), &raw), SQLITE_OK);
+    QCOMPARE(sqlite3_exec(raw, "ALTER TABLE media_items DROP COLUMN title; PRAGMA user_version = 0;", nullptr, nullptr, nullptr), SQLITE_OK);
+    sqlite3_close(raw);
+
+    Database db;
+    QVERIFY(db.open(path));
+    QCOMPARE(db.getById(own)->gameName, QString());
+    QCOMPARE(db.getById(league)->gameName, QStringLiteral("League of Legends"));
+    QVERIFY(db.setTitle(own, QStringLiteral("Benim klibim")));
+    QCOMPARE(db.getById(own)->title, QStringLiteral("Benim klibim"));
+
+    QCOMPARE(db.assignReplayGame(1800000000000LL, QStringLiteral("VALORANT")), 0);
+    QCOMPARE(db.assignReplayGame(1600000000000LL, QStringLiteral("VALORANT")), 1);
+    QCOMPARE(db.getById(own)->gameName, QStringLiteral("VALORANT"));
+    QCOMPARE(db.getById(league)->gameName, QStringLiteral("League of Legends"));
+}
+
+void TestLibrary::testTrimmedFavoriteAndDayLabels()
+{
+    QTemporaryDir tempDir;
+    Database db;
+    QVERIFY(db.open(tempDir.filePath(QStringLiteral("filters.db"))));
+    const qint64 now = QDateTime(QDate::currentDate(), QTime(12, 0)).toMSecsSinceEpoch();
+    const qint64 day = 86400000LL;
+    const auto add = [&db](const QString& path, const QString& type, qint64 when, bool favorite) {
+        MediaItem out;
+        out.filePath = path;
+        out.fileName = QFileInfo(path).fileName();
+        out.mediaType = type;
+        out.gameName = QStringLiteral("VALORANT");
+        out.createdAtMs = when;
+        const qint64 id = db.upsertMedia(out);
+        if (favorite) {
+            db.setFavorite(id, true);
+        }
+        return id;
+    };
+    add(QStringLiteral("Z:/c/a.mp4"), QStringLiteral("clip"), now, false);
+    add(QStringLiteral("Z:/c/b.mp4"), QStringLiteral("clip"), now - 1000, true);
+    const qint64 cut = add(QStringLiteral("Z:/c/Exports/c.mp4"), QStringLiteral("clip"), now - day, false);
+    add(QStringLiteral("Z:/c/s.png"), QStringLiteral("screenshot"), now, true);
+
+    LibraryModel model(&db);
+    model.setTypeFilter(QStringLiteral("video"));
+    QCOMPARE(model.rowCount(), 3);
+    media_text::setLanguage(QStringLiteral("en_US"));
+    const auto label = [&model](int row) {
+        return model.data(model.index(row, 0), model.roleNames().key("dayLabel")).toString();
+    };
+    QVERIFY(!label(0).isEmpty());
+    QCOMPARE(label(1), QString());
+    QVERIFY(!label(2).isEmpty());
+    model.setTypeFilter(QStringLiteral("favorite_videos"));
+    QCOMPARE(model.rowCount(), 1);
+    model.setTypeFilter(QStringLiteral("trimmed"));
+    QCOMPARE(model.rowCount(), 1);
+    QCOMPARE(model.idAt(0), cut);
+}
+
+void TestLibrary::testBackdropIsSmallAndOpaque()
+{
+    const QImage blurred = BackdropProvider::blurred(makeArtwork(1920, 1080, Qt::red, Qt::blue));
+    QCOMPARE(blurred.size(), QSize(192, 108));
+    QCOMPARE(qAlpha(blurred.pixel(0, 0)), 255);
 }
 
 QTEST_MAIN(TestLibrary)

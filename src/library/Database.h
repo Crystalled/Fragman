@@ -28,6 +28,7 @@ struct MediaItem {
     int height = 0;
     bool favorite = false;
     QString tags;
+    QString title;
 };
 
 struct BookmarkItem {
@@ -68,6 +69,8 @@ public:
     bool updateThumbnailPath(qint64 mediaId, const QString& thumbnailPath);
     bool updateVideoInfo(qint64 mediaId, qint64 durationMs, int width, int height);
     bool setFavorite(qint64 mediaId, bool favorite);
+    bool setTitle(qint64 mediaId, const QString& title);
+    int assignReplayGame(qint64 sinceMs, const QString& gameName);
     bool deleteMedia(qint64 mediaId);
     int deleteMediaBatch(const QList<qint64>& mediaIds);
 
@@ -77,7 +80,7 @@ public:
     QList<MediaItem> recentMedia(int limit = 4) const;
     QList<MediaItem> oldestNonFavoriteMedia() const;
 
-    QStringList distinctGames() const;
+    QStringList distinctGames(bool videosOnly = false) const;
     LibraryStats libraryStats() const;
     int totalCount() const;
     qint64 totalSizeBytes() const;
@@ -93,6 +96,7 @@ public:
 private:
     bool executeSql(const char* sql) const;
     bool initSchema();
+    bool migrateSchema();
     void rememberMounts(const QStringList& mountRoots);
     static MediaItem readRow(sqlite3_stmt* stmt);
 

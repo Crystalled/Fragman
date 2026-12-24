@@ -27,8 +27,8 @@
 namespace clipstudio {
 
 namespace {
-constexpr int kTargetWidth = 320;
-constexpr int kTargetHeight = 180;
+constexpr int kTargetWidth = 640;
+constexpr int kTargetHeight = 360;
 constexpr int kWebpQuality = 82;
 constexpr int kFfmpegTimeoutMs = 8000;
 
@@ -53,6 +53,15 @@ Thumbnailer::Thumbnailer(QString cacheDir, QObject* parent)
 {
     m_pool.setMaxThreadCount(2);
     QDir().mkpath(m_cacheDir);
+
+    // Thumbnails from before the larger size are dropped once and made again on demand.
+    QFile marker(QDir(m_cacheDir).filePath(QStringLiteral(".size-640")));
+    if (!marker.exists() && marker.open(QIODevice::WriteOnly)) {
+        QDir cache(m_cacheDir);
+        for (const QString& name : cache.entryList({QStringLiteral("*.webp")}, QDir::Files)) {
+            cache.remove(name);
+        }
+    }
 }
 
 Thumbnailer::~Thumbnailer()
