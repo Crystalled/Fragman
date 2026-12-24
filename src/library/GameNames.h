@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace clipstudio::game_names {
+namespace fragman::game_names {
 
 QString fromKnownProcess(const QString& processName);
 QString fromProcess(const QString& processName);

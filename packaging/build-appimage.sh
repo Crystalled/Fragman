@@ -72,14 +72,14 @@ if [[ ${CONTAINER} -eq 1 ]]; then
     [[ ${RUN_SMOKE} -eq 1 ]] || INNER+=(--skip-smoke)
     [[ ${KEEP_APPDIR} -eq 0 ]] || INNER+=(--keep-appdir)
     step "Preparing the build container"
-    "${ENGINE}" build -t clipstudio-appimage-build - < "${SCRIPT_DIR}/Dockerfile.appimage"
-    exec "${ENGINE}" run --rm "${USER_ARGS[@]}" -e HOME=/tmp/clipstudio-home \
-        -v "${REPO_ROOT}:/clipstudio-src:ro" \
-        -v "${BUILD_DIR}:/clipstudio-build" \
-        -v "${DIST_DIR}:/clipstudio-dist" \
-        clipstudio-appimage-build /clipstudio-src/packaging/build-appimage.sh \
-        --build-dir /clipstudio-build --dist-dir /clipstudio-dist \
-        --libobs-dir /clipstudio-build/libobs "${INNER[@]}"
+    "${ENGINE}" build -t fragman-appimage-build - < "${SCRIPT_DIR}/Dockerfile.appimage"
+    exec "${ENGINE}" run --rm "${USER_ARGS[@]}" -e HOME=/tmp/fragman-home \
+        -v "${REPO_ROOT}:/fragman-src:ro" \
+        -v "${BUILD_DIR}:/fragman-build" \
+        -v "${DIST_DIR}:/fragman-dist" \
+        fragman-appimage-build /fragman-src/packaging/build-appimage.sh \
+        --build-dir /fragman-build --dist-dir /fragman-dist \
+        --libobs-dir /fragman-build/libobs "${INNER[@]}"
 fi
 
 for tool in cmake ninja python3 readelf objdump strip ldd curl sha256sum mksquashfs; do
@@ -98,7 +98,7 @@ our_pids() {
     local link exe
     for link in /proc/[0-9]*/exe; do
         exe="$(readlink "${link}" 2>/dev/null)" || continue
-        if [[ "${exe}" == "${SCRATCH}"/*/usr/bin/ClipStudio || "${exe}" == "${BIN}/ClipStudio" ]]; then
+        if [[ "${exe}" == "${SCRATCH}"/*/usr/bin/Fragman || "${exe}" == "${BIN}/Fragman" ]]; then
             link="${link#/proc/}"
             echo "${link%/exe}"
         fi
@@ -173,8 +173,8 @@ cmake -S "${REPO_ROOT}" -B "${BUILD_DIR}" -G Ninja \
     -DBUILD_TESTING=ON \
     -DCMAKE_INSTALL_BINDIR=bin \
     -DCMAKE_INSTALL_DATADIR=share \
-    -DCLIPSTUDIO_LIBOBS_DIR="${LIBOBS_DIR}" \
-    -DCLIPSTUDIO_EMBED_LIBOBS_DIR=OFF
+    -DFRAGMAN_LIBOBS_DIR="${LIBOBS_DIR}" \
+    -DFRAGMAN_EMBED_LIBOBS_DIR=OFF
 cmake --build "${BUILD_DIR}" -j"${JOBS}"
 VERSION="$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' "${BUILD_DIR}/CMakeCache.txt")"
 [[ -n "${VERSION}" ]] || die "Could not read the project version."
@@ -184,7 +184,7 @@ if [[ ${RUN_TESTS} -eq 1 ]]; then
     isolated ctest ctest --test-dir "${BUILD_DIR}" --output-on-failure
 fi
 
-step "Staging ClipStudio ${VERSION}"
+step "Staging Fragman ${VERSION}"
 rm -rf "${APPDIR}"
 cmake --install "${BUILD_DIR}" --prefix "${APPDIR}/usr" --strip >/dev/null
 rm -f "${LIB}/libobs.so" "${LIB}/libobs.so.0"
@@ -240,7 +240,7 @@ add_plugin optional kf6/kwindowsystem/KF6WindowSystemX11Plugin.so
 python3 -I - "${SCRATCH}/qml-imports.json" "${BIN}/qml" <<'EOF'
 import json, os, shutil, sys
 for module in json.load(open(sys.argv[1])):
-    if module.get("type") != "module" or module["name"].startswith("ClipStudio"):
+    if module.get("type") != "module" or module["name"].startswith("Fragman"):
         continue
     if "path" not in module:
         sys.exit("QML module not found: " + module["name"])
@@ -271,7 +271,7 @@ elf_files() {
     done
 }
 
-SDL2="$(ldd "${BIN}/ClipStudio" | awk '$1 ~ /^libSDL2-/ {print $3}')"
+SDL2="$(ldd "${BIN}/Fragman" | awk '$1 ~ /^libSDL2-/ {print $3}')"
 if [[ -n "${SDL2}" ]] && grep -q 'libSDL3\.so\.0' "${SDL2}"; then
     install -Dm755 "$(dirname "${SDL2}")/libSDL3.so.0" "${LIB}/libSDL3.so.0"
 fi
@@ -314,18 +314,18 @@ done
 
 for f in "${LIB}"/libavutil.so.*; do
     if objdump -T "${f}" | grep 'UND.*vaMapBuffer2' >/dev/null; then
-        cc -shared -fPIC -O2 -s -Wl,-soname,libclipstudio-va.so \
-            -o "${LIB}/libclipstudio-va.so" "${SCRIPT_DIR}/va_compat.c" -ldl
-        "${PATCHELF}" --add-needed libclipstudio-va.so "${f}"
+        cc -shared -fPIC -O2 -s -Wl,-soname,libfragman-va.so \
+            -o "${LIB}/libfragman-va.so" "${SCRIPT_DIR}/va_compat.c" -ldl
+        "${PATCHELF}" --add-needed libfragman-va.so "${f}"
     fi
 done
 
 if [[ -e "${LIB}/libSPIRV-Tools.so" ]]; then
-    mv "${LIB}/libSPIRV-Tools.so" "${LIB}/libSPIRV-Tools-clipstudio.so"
-    "${PATCHELF}" --set-soname libSPIRV-Tools-clipstudio.so "${LIB}/libSPIRV-Tools-clipstudio.so"
+    mv "${LIB}/libSPIRV-Tools.so" "${LIB}/libSPIRV-Tools-fragman.so"
+    "${PATCHELF}" --set-soname libSPIRV-Tools-fragman.so "${LIB}/libSPIRV-Tools-fragman.so"
     for f in "${LIB}"/*.so*; do
         if readelf -dW "${f}" | grep 'NEEDED.*\[libSPIRV-Tools\.so\]' >/dev/null; then
-            "${PATCHELF}" --replace-needed libSPIRV-Tools.so libSPIRV-Tools-clipstudio.so "${f}"
+            "${PATCHELF}" --replace-needed libSPIRV-Tools.so libSPIRV-Tools-fragman.so "${f}"
         fi
     done
 fi
@@ -348,16 +348,16 @@ if command -v pacman >/dev/null 2>&1; then
 fi
 sed -e "s/@NEED_GLIBC@/${NEED_GLIBC}/" -e "s/@NEED_AVX2@/${NEED_AVX2}/" "${SCRIPT_DIR}/AppRun" > "${APPDIR}/AppRun"
 chmod 755 "${APPDIR}/AppRun"
-cp "${APPDIR}/usr/share/applications/clipstudio.desktop" "${APPDIR}/clipstudio.desktop"
-sed -i "s/^Version=1.0$/&\nX-AppImage-Version=${VERSION}/" "${APPDIR}/clipstudio.desktop"
-cp "${REPO_ROOT}/assets/icons/clipstudio_256.png" "${APPDIR}/clipstudio.png"
-ln -s clipstudio.png "${APPDIR}/.DirIcon"
+cp "${APPDIR}/usr/share/applications/fragman.desktop" "${APPDIR}/fragman.desktop"
+sed -i "s/^Version=1.0$/&\nX-AppImage-Version=${VERSION}/" "${APPDIR}/fragman.desktop"
+cp "${REPO_ROOT}/assets/icons/fragman_256.png" "${APPDIR}/fragman.png"
+ln -s fragman.png "${APPDIR}/.DirIcon"
 if command -v desktop-file-validate >/dev/null 2>&1; then
-    desktop-file-validate "${APPDIR}/clipstudio.desktop"
+    desktop-file-validate "${APPDIR}/fragman.desktop"
 fi
 
 step "Checking the bundle"
-for required in ClipStudio ffmpeg obs-ffmpeg-mux qt.conf lib/libobs.so.30 lib/libobs-opengl.so \
+for required in Fragman ffmpeg obs-ffmpeg-mux qt.conf lib/libobs.so.30 lib/libobs-opengl.so \
         obs-plugins/linux-pipewire.so obs-plugins/linux-pulseaudio.so obs-plugins/obs-ffmpeg.so \
         obs-plugins/obs-x264.so lib/libssl.so.3 lib/libcrypto.so.3 data/libobs/default.effect translations/qt_tr.qm; do
     [[ -e "${BIN}/${required}" ]] || die "Staged bundle is missing ${required}"
@@ -386,9 +386,9 @@ smoke() {
     shift
     log="${SCRATCH}/${label}.log"
     out="$(isolated "${label}" "$@" --version)" || die "${label}: --version failed: ${out}"
-    [[ "${out}" == ClipStudio* ]] || die "${label}: unexpected --version output: ${out}"
+    [[ "${out}" == Fragman* ]] || die "${label}: unexpected --version output: ${out}"
     echo "  ${label}: ${out}"
-    [[ "${out}" == "ClipStudio ${VERSION}" ]] || echo "  WARNING: --version does not report ${VERSION}" >&2
+    [[ "${out}" == "Fragman ${VERSION}" ]] || echo "  WARNING: --version does not report ${VERSION}" >&2
     isolated "${label}" "$@" --help >/dev/null || die "${label}: --help failed"
 
     isolated "${label}" "$@" --show >"${log}" 2>&1 &
@@ -401,7 +401,7 @@ smoke() {
     sleep 4
     if [[ -z "${pid}" || ! -d "/proc/${pid}" ]]; then
         cat "${log}" >&2
-        die "${label}: ClipStudio is not running"
+        die "${label}: Fragman is not running"
     fi
     maps="$(awk '$6 ~ /^\// {print $6}' "/proc/${pid}/maps" | sort -u)"
     kill -TERM "${pid}"
@@ -410,7 +410,7 @@ smoke() {
     wait "${launcher}" || code=$?
     [[ ${code} -eq 0 ]] || { cat "${log}" >&2; die "${label}: exit code ${code}"; }
 
-    if grep -nE 'is not installed|Cannot load library|failed to load component|Failed to load ClipStudio.UI|Could not (find|load) the Qt|ReferenceError|TypeError|failed to open plugin|obs_init_module failed' "${log}"; then
+    if grep -nE 'is not installed|Cannot load library|failed to load component|Failed to load Fragman.UI|Could not (find|load) the Qt|ReferenceError|TypeError|failed to open plugin|obs_init_module failed' "${log}"; then
         die "${label}: load errors in the log above"
     fi
     local needed path name
@@ -454,7 +454,7 @@ echo "  largest libraries:"
 
 step "Creating the AppImage"
 mkdir -p "${DIST_DIR}"
-OUTPUT="${DIST_DIR}/ClipStudio-${VERSION}-x86_64.AppImage"
+OUTPUT="${DIST_DIR}/Fragman-${VERSION}-x86_64.AppImage"
 mksquashfs "${APPDIR}" "${SCRATCH}/app.squashfs" -root-owned -noappend -no-xattrs -no-progress \
     -b 1M -comp zstd -Xcompression-level 19 >"${SCRATCH}/mksquashfs.log" 2>&1 \
     || { cat "${SCRATCH}/mksquashfs.log" >&2; die "mksquashfs failed"; }

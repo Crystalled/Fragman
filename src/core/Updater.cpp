@@ -23,7 +23,7 @@
 #include <unistd.h>
 #endif
 
-namespace clipstudio {
+namespace fragman {
 
 using Kind = Updater::Installation::Kind;
 
@@ -54,11 +54,11 @@ Updater::Updater(Options options, QObject* parent)
         m_options.installation = Installation::detect();
     }
     if (m_options.currentVersion.isEmpty()) {
-        m_options.currentVersion = QStringLiteral(CLIPSTUDIO_VERSION);
+        m_options.currentVersion = QStringLiteral(FRAGMAN_VERSION);
     }
     if (m_options.releasesUrl.isEmpty()) {
-        m_options.releasesUrl = qEnvironmentVariable("CLIPSTUDIO_RELEASES_URL",
-            QStringLiteral("https://github.com/Crystalled/ClipStudio/releases"));
+        m_options.releasesUrl = qEnvironmentVariable("FRAGMAN_RELEASES_URL",
+            QStringLiteral("https://github.com/Crystalled/Fragman/releases"));
     }
     m_part.setFileName(partPath());
     m_pool.setMaxThreadCount(1);
@@ -89,7 +89,7 @@ Updater::Installation Updater::Installation::detect()
     if (!mount.isEmpty() && !image.isEmpty() && dir.startsWith(mount + QLatin1Char('/'))) {
         return {Kind::Image, QFileInfo(image).absolutePath(), image};
     }
-    if (dir.startsWith(QStringLiteral("/opt/clipstudio/"))) {
+    if (dir.startsWith(QStringLiteral("/opt/fragman/"))) {
         return {Kind::Package, dir, {}};
     }
 #endif
@@ -180,7 +180,7 @@ QNetworkReply* Updater::get(const QString& url, const update::Range* range)
         m_network->setTransferTimeout(kTransferTimeoutMs);
     }
     QNetworkRequest request{QUrl(url)};
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("ClipStudio/") + m_options.currentVersion);
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Fragman/") + m_options.currentVersion);
     request.setRawHeader("Accept-Encoding", "identity");
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
     if (range) {
@@ -319,7 +319,7 @@ void Updater::downloadNext()
         fail(m_part.errorString());
         return;
     }
-    const QString asset = isImage() ? QStringLiteral("ClipStudio-x86_64.AppImage") : QStringLiteral("update-windows-x64.pack");
+    const QString asset = isImage() ? QStringLiteral("Fragman-x86_64.AppImage") : QStringLiteral("update-windows-x64.pack");
     QNetworkReply* reply = get(QStringLiteral("%1/download/v%2/%3").arg(m_options.releasesUrl, m_newVersion, asset), &range);
     const auto save = [this, reply, range, start]() {
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -522,7 +522,7 @@ bool startsUp(Process process, const QString& appDir)
 bool hasPendingUpdate()
 {
     const Updater::Installation installation = Updater::Installation::detect();
-    const QString version = QStringLiteral(CLIPSTUDIO_VERSION);
+    const QString version = QStringLiteral(FRAGMAN_VERSION);
     return (installation.kind == Kind::Files || installation.kind == Kind::Image) &&
         (update::wasInterrupted(installation.dir, version) ||
          !update::readyVersion(installation.dir, version).isEmpty()) &&
@@ -532,7 +532,7 @@ bool hasPendingUpdate()
 void applyPendingUpdate(const QStringList& arguments)
 {
     const QString appDir = Updater::Installation::detect().dir;
-    const QString version = QStringLiteral(CLIPSTUDIO_VERSION);
+    const QString version = QStringLiteral(FRAGMAN_VERSION);
     if (update::wasInterrupted(appDir, version)) {
         update::rollback(appDir, false);
     } else if (update::apply(appDir, version)) {

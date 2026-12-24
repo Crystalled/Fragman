@@ -17,15 +17,15 @@
 #include <algorithm>
 #include <cmath>
 
-#if defined(CLIPSTUDIO_HAS_LAYERSHELLQT)
+#if defined(FRAGMAN_HAS_LAYERSHELLQT)
 #include <LayerShellQt/Window>
 #endif
 
-#if defined(CLIPSTUDIO_HAS_KWINDOWSYSTEM)
+#if defined(FRAGMAN_HAS_KWINDOWSYSTEM)
 #include <KWindowEffects>
 #endif
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 
@@ -79,8 +79,8 @@ public:
             windowFlags |= Qt::Tool | Qt::WindowStaysOnTopHint;
         }
         setFlags(windowFlags);
-        setTitle(QStringLiteral("ClipStudio OSD"));
-        setObjectName(QStringLiteral("clipstudioNativeOsd"));
+        setTitle(QStringLiteral("Fragman OSD"));
+        setObjectName(QStringLiteral("fragmanNativeOsd"));
     }
 
     void setFrame(const QImage& image, qreal drawX, qreal alpha)
@@ -139,7 +139,7 @@ LinuxOsdOverlay::LinuxOsdOverlay(QObject* parent)
 
     const QString platform = QGuiApplication::platformName().trimmed().toLower();
     if (platform.startsWith(QStringLiteral("wayland"))) {
-#if defined(CLIPSTUDIO_HAS_LAYERSHELLQT)
+#if defined(FRAGMAN_HAS_LAYERSHELLQT)
         m_useLayerShell = true;
         m_supported = true;
 #else
@@ -173,7 +173,7 @@ bool LinuxOsdOverlay::isVisible() const
 
 bool LinuxOsdOverlay::isCompositorBlurAvailable() const
 {
-#if defined(CLIPSTUDIO_HAS_KWINDOWSYSTEM)
+#if defined(FRAGMAN_HAS_KWINDOWSYSTEM)
     return KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind);
 #else
     return false;
@@ -229,7 +229,7 @@ void LinuxOsdOverlay::ensureWindow()
 void LinuxOsdOverlay::destroyWindow()
 {
     if (m_window) {
-#if defined(CLIPSTUDIO_HAS_KWINDOWSYSTEM)
+#if defined(FRAGMAN_HAS_KWINDOWSYSTEM)
         if (m_lastBlurEnabled) {
             KWindowEffects::enableBlurBehind(m_window.get(), false);
         }
@@ -252,7 +252,7 @@ void LinuxOsdOverlay::configureWindowPlacement(const QSize& winSize)
 
     const int vertMargin = std::max(0, m_marginLogical - m_logicalPad);
 
-#if defined(CLIPSTUDIO_HAS_LAYERSHELLQT)
+#if defined(FRAGMAN_HAS_LAYERSHELLQT)
     if (m_useLayerShell) {
         if (auto* layerWin = LayerShellQt::Window::get(m_window.get())) {
             layerWin->setLayer(LayerShellQt::Window::LayerOverlay);
@@ -324,7 +324,7 @@ void LinuxOsdOverlay::applyBlurBehind(qreal drawX, qreal animAlpha)
     if (!m_window) {
         return;
     }
-#if defined(CLIPSTUDIO_HAS_KWINDOWSYSTEM)
+#if defined(FRAGMAN_HAS_KWINDOWSYSTEM)
     const bool wantBlur = m_blurActive && (animAlpha >= kBlurVisibilityAlphaThreshold);
     if (wantBlur) {
         const QRectF cardRect(

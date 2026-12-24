@@ -7,15 +7,15 @@ need_avx2="@NEED_AVX2@"
 arguments=" $* "
 
 fail() {
-    msg="ClipStudio bu sistemde çalışamıyor: $1
-ClipStudio cannot run on this system: $2"
+    msg="Fragman bu sistemde çalışamıyor: $1
+Fragman cannot run on this system: $2"
     printf '%s\n' "$msg" >&2
     # An update that cannot run here is rolled back, so there is nothing to tell.
     case "$arguments" in *" --updated "*) exit 1 ;; esac
     if [ -n "$DISPLAY$WAYLAND_DISPLAY" ]; then
-        kdialog --title ClipStudio --error "$msg" 2>/dev/null \
-            || zenity --error --title=ClipStudio --text="$msg" 2>/dev/null \
-            || notify-send ClipStudio "$msg" 2>/dev/null
+        kdialog --title Fragman --error "$msg" 2>/dev/null \
+            || zenity --error --title=Fragman --text="$msg" 2>/dev/null \
+            || notify-send Fragman "$msg" 2>/dev/null
     fi
     exit 1
 }
@@ -35,10 +35,10 @@ for lib in libva.so.2 libva-drm.so.2 libpipewire-0.3.so.0 libEGL.so.1 libwayland
     for dir in /usr/lib64 /usr/lib/x86_64-linux-gnu /usr/lib /lib64 /lib; do
         [ -e "$dir/$lib" ] && continue 2
     done
-    ldd "$here/usr/bin/ClipStudio" 2>/dev/null | grep -q "$lib => /" && continue
+    ldd "$here/usr/bin/Fragman" 2>/dev/null | grep -q "$lib => /" && continue
     fail "sistem kütüphanesi eksik: $lib" "missing system library: $lib"
 done
 
 unset QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH QML_IMPORT_PATH QML2_IMPORT_PATH
 
-exec "$here/usr/bin/ClipStudio" "$@"
+exec "$here/usr/bin/Fragman" "$@"

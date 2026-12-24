@@ -22,7 +22,7 @@
 #include <cmath>
 #include <iterator>
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 constexpr qreal kMinNormalizedCrop = 0.05;

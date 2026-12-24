@@ -13,7 +13,7 @@
 
 class QTimer;
 
-namespace clipstudio {
+namespace fragman {
 
 class OsdRasterWindow;
 

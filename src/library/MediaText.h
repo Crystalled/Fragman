@@ -4,7 +4,7 @@
 
 #include <QString>
 
-namespace clipstudio::media_text {
+namespace fragman::media_text {
 
 void setLanguage(const QString& language);
 QString shortDate(qint64 epochMs);

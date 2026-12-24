@@ -1,14 +1,14 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(ClipStudio VERSION 0.1.4 LANGUAGES CXX)
+project(Fragman VERSION 0.1.4 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 if(UNIX AND NOT APPLE)
-    option(CLIPSTUDIO_EMBED_LIBOBS_DIR
-        "Compile the absolute CLIPSTUDIO_LIBOBS_DIR path into the binary (developer builds only)" OFF)
+    option(FRAGMAN_EMBED_LIBOBS_DIR
+        "Compile the absolute FRAGMAN_LIBOBS_DIR path into the binary (developer builds only)" OFF)
 
     add_compile_options(
         "$<$<NOT:$<CONFIG:Debug>>:-ffunction-sections;-fdata-sections>"
@@ -43,13 +43,13 @@ find_package(spdlog CONFIG REQUIRED)
 
 find_package(unofficial-sqlite3 CONFIG QUIET)
 if(TARGET unofficial::sqlite3::sqlite3)
-    set(CLIPSTUDIO_SQLITE_TARGET unofficial::sqlite3::sqlite3)
+    set(FRAGMAN_SQLITE_TARGET unofficial::sqlite3::sqlite3)
 else()
     find_package(SQLite3 REQUIRED)
     if(TARGET SQLite3::SQLite3)
-        set(CLIPSTUDIO_SQLITE_TARGET SQLite3::SQLite3)
+        set(FRAGMAN_SQLITE_TARGET SQLite3::SQLite3)
     else()
-        set(CLIPSTUDIO_SQLITE_TARGET SQLite::SQLite3)
+        set(FRAGMAN_SQLITE_TARGET SQLite::SQLite3)
     endif()
 endif()
 
@@ -159,11 +159,11 @@ set_source_files_properties(src/ui/views/EditorView.qml
         QT_RESOURCE_ALIAS EditorView.qml
 )
 
-qt_add_qml_module(clipstudio_ui
-    URI ClipStudio.UI
+qt_add_qml_module(fragman_ui
+    URI Fragman.UI
     VERSION 1.0
     STATIC
-    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/ClipStudio/UI"
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/Fragman/UI"
     SOURCES
         src/editor/MpvItem.h
         src/editor/MpvItem.cpp
@@ -198,14 +198,14 @@ qt_add_qml_module(clipstudio_ui
         src/ui/views/EditorView.qml
 )
 
-target_include_directories(clipstudio_ui
+target_include_directories(fragman_ui
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/editor"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/ui"
 )
 
-target_link_libraries(clipstudio_ui
+target_link_libraries(fragman_ui
     PUBLIC
         Qt6::Core
         Qt6::Gui
@@ -214,12 +214,12 @@ target_link_libraries(clipstudio_ui
 )
 
 if(MSVC)
-    target_compile_options(clipstudio_ui PRIVATE /W4 /utf-8 /permissive- $<$<NOT:$<CONFIG:Debug>>:/Gw>)
+    target_compile_options(fragman_ui PRIVATE /W4 /utf-8 /permissive- $<$<NOT:$<CONFIG:Debug>>:/Gw>)
 else()
-    target_compile_options(clipstudio_ui PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(fragman_ui PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-qt_add_library(clipstudio_core STATIC
+qt_add_library(fragman_core STATIC
     src/capture/ICaptureBackend.h
     src/capture/AudioLevels.h
     src/capture/AudioLevels.cpp
@@ -252,6 +252,8 @@ qt_add_library(clipstudio_core STATIC
     src/core/ConfigManager.h
     src/core/ConfigManager.cpp
     src/core/HotkeyManager.h
+    src/core/FormerName.cpp
+    src/core/FormerName.h
     src/core/HotkeyManager.cpp
     src/core/UpdatePackage.h
     src/core/UpdatePackage.cpp
@@ -267,12 +269,12 @@ qt_add_library(clipstudio_core STATIC
     src/core/NativeOsdOverlay.cpp
 )
 
-target_include_directories(clipstudio_core
+target_include_directories(fragman_core
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 
-target_link_libraries(clipstudio_core
+target_link_libraries(fragman_core
     PUBLIC
         Qt6::Core
         Qt6::Gui
@@ -283,16 +285,16 @@ target_link_libraries(clipstudio_core
         Qt6::QuickLayouts
         Qt6::Network
         spdlog::spdlog
-        ${CLIPSTUDIO_SQLITE_TARGET}
-        clipstudio_ui
-        clipstudio_uiplugin
+        ${FRAGMAN_SQLITE_TARGET}
+        fragman_ui
+        fragman_uiplugin
 )
 
-target_compile_definitions(clipstudio_core PUBLIC CLIPSTUDIO_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(fragman_core PUBLIC FRAGMAN_VERSION="${PROJECT_VERSION}")
 
 if(WIN32)
-    target_compile_definitions(clipstudio_core PUBLIC NOMINMAX)
-    target_link_libraries(clipstudio_core
+    target_compile_definitions(fragman_core PUBLIC NOMINMAX)
+    target_link_libraries(fragman_core
         PUBLIC
             user32
             gdi32
@@ -302,153 +304,153 @@ if(WIN32)
             winmm
             dwmapi
     )
-    set(CLIPSTUDIO_LIBOBS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libobs")
-    if(EXISTS "${CLIPSTUDIO_LIBOBS_DIR}/include/obs.h" AND EXISTS "${CLIPSTUDIO_LIBOBS_DIR}/lib/obs.lib")
-        target_include_directories(clipstudio_core SYSTEM PRIVATE "${CLIPSTUDIO_LIBOBS_DIR}/include")
-        target_link_libraries(clipstudio_core PRIVATE "${CLIPSTUDIO_LIBOBS_DIR}/lib/obs.lib")
-        target_compile_definitions(clipstudio_core PRIVATE CLIPSTUDIO_HAS_LIBOBS=1)
+    set(FRAGMAN_LIBOBS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libobs")
+    if(EXISTS "${FRAGMAN_LIBOBS_DIR}/include/obs.h" AND EXISTS "${FRAGMAN_LIBOBS_DIR}/lib/obs.lib")
+        target_include_directories(fragman_core SYSTEM PRIVATE "${FRAGMAN_LIBOBS_DIR}/include")
+        target_link_libraries(fragman_core PRIVATE "${FRAGMAN_LIBOBS_DIR}/lib/obs.lib")
+        target_compile_definitions(fragman_core PRIVATE FRAGMAN_HAS_LIBOBS=1)
     endif()
 
-    set(CLIPSTUDIO_LIBMPV_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libmpv")
-    if(EXISTS "${CLIPSTUDIO_LIBMPV_DIR}/include/mpv/client.h" AND EXISTS "${CLIPSTUDIO_LIBMPV_DIR}/lib/mpv.lib")
-        target_include_directories(clipstudio_ui SYSTEM PRIVATE "${CLIPSTUDIO_LIBMPV_DIR}/include")
-        target_link_libraries(clipstudio_ui PUBLIC "${CLIPSTUDIO_LIBMPV_DIR}/lib/mpv.lib")
-        target_compile_definitions(clipstudio_ui PUBLIC CLIPSTUDIO_HAS_LIBMPV=1)
+    set(FRAGMAN_LIBMPV_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libmpv")
+    if(EXISTS "${FRAGMAN_LIBMPV_DIR}/include/mpv/client.h" AND EXISTS "${FRAGMAN_LIBMPV_DIR}/lib/mpv.lib")
+        target_include_directories(fragman_ui SYSTEM PRIVATE "${FRAGMAN_LIBMPV_DIR}/include")
+        target_link_libraries(fragman_ui PUBLIC "${FRAGMAN_LIBMPV_DIR}/lib/mpv.lib")
+        target_compile_definitions(fragman_ui PUBLIC FRAGMAN_HAS_LIBMPV=1)
     endif()
 else()
     find_path(LIBMPV_INCLUDE_DIR mpv/client.h)
     find_library(LIBMPV_LIBRARY mpv)
     if(LIBMPV_INCLUDE_DIR AND LIBMPV_LIBRARY)
-        target_include_directories(clipstudio_ui PRIVATE "${LIBMPV_INCLUDE_DIR}")
-        target_link_libraries(clipstudio_ui PUBLIC "${LIBMPV_LIBRARY}")
-        target_compile_definitions(clipstudio_ui PUBLIC CLIPSTUDIO_HAS_LIBMPV=1)
-        set(_clipstudio_has_libmpv "ON")
+        target_include_directories(fragman_ui PRIVATE "${LIBMPV_INCLUDE_DIR}")
+        target_link_libraries(fragman_ui PUBLIC "${LIBMPV_LIBRARY}")
+        target_compile_definitions(fragman_ui PUBLIC FRAGMAN_HAS_LIBMPV=1)
+        set(_fragman_has_libmpv "ON")
     else()
-        set(_clipstudio_has_libmpv "OFF")
+        set(_fragman_has_libmpv "OFF")
     endif()
 
     if(UNIX AND NOT APPLE)
         find_package(PkgConfig QUIET)
 
         find_package(Qt6 6.5 REQUIRED COMPONENTS DBus)
-        target_link_libraries(clipstudio_core PUBLIC Qt6::DBus)
-        target_compile_definitions(clipstudio_core PUBLIC CLIPSTUDIO_HAS_QT_DBUS=1)
-        set(_clipstudio_has_qt_dbus "ON")
+        target_link_libraries(fragman_core PUBLIC Qt6::DBus)
+        target_compile_definitions(fragman_core PUBLIC FRAGMAN_HAS_QT_DBUS=1)
+        set(_fragman_has_qt_dbus "ON")
 
         find_package(Qt6 6.5 QUIET COMPONENTS WaylandClient Multimedia)
         if(Qt6WaylandClient_FOUND)
-            target_link_libraries(clipstudio_core PRIVATE Qt6::WaylandClient)
-            target_compile_definitions(clipstudio_core PRIVATE CLIPSTUDIO_HAS_QT_WAYLAND=1)
-            set(_clipstudio_has_qt_wayland "ON")
+            target_link_libraries(fragman_core PRIVATE Qt6::WaylandClient)
+            target_compile_definitions(fragman_core PRIVATE FRAGMAN_HAS_QT_WAYLAND=1)
+            set(_fragman_has_qt_wayland "ON")
         else()
-            set(_clipstudio_has_qt_wayland "OFF")
+            set(_fragman_has_qt_wayland "OFF")
         endif()
 
         if(Qt6Multimedia_FOUND)
-            target_link_libraries(clipstudio_core PRIVATE Qt6::Multimedia)
-            target_compile_definitions(clipstudio_core PRIVATE CLIPSTUDIO_HAS_QT_MULTIMEDIA=1)
-            set(_clipstudio_has_qt_multimedia "ON")
+            target_link_libraries(fragman_core PRIVATE Qt6::Multimedia)
+            target_compile_definitions(fragman_core PRIVATE FRAGMAN_HAS_QT_MULTIMEDIA=1)
+            set(_fragman_has_qt_multimedia "ON")
         else()
-            set(_clipstudio_has_qt_multimedia "OFF")
+            set(_fragman_has_qt_multimedia "OFF")
         endif()
 
-        set(_clipstudio_has_libobs "OFF")
-        set(CLIPSTUDIO_LIBOBS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libobs"
+        set(_fragman_has_libobs "OFF")
+        set(FRAGMAN_LIBOBS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libobs"
             CACHE PATH "Path to bundled stripped headless libobs directory")
-        set(_clipstudio_libobs_bundle_dir "")
-        foreach(_clipstudio_libobs_candidate
-            "${CLIPSTUDIO_LIBOBS_DIR}"
+        set(_fragman_libobs_bundle_dir "")
+        foreach(_fragman_libobs_candidate
+            "${FRAGMAN_LIBOBS_DIR}"
             "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libobs")
-            if(EXISTS "${_clipstudio_libobs_candidate}/include/obs.h"
-               AND EXISTS "${_clipstudio_libobs_candidate}/lib/libobs.so")
-                get_filename_component(_clipstudio_libobs_bundle_dir "${_clipstudio_libobs_candidate}" ABSOLUTE)
+            if(EXISTS "${_fragman_libobs_candidate}/include/obs.h"
+               AND EXISTS "${_fragman_libobs_candidate}/lib/libobs.so")
+                get_filename_component(_fragman_libobs_bundle_dir "${_fragman_libobs_candidate}" ABSOLUTE)
                 break()
             endif()
         endforeach()
 
-        find_path(CLIPSTUDIO_SIMDE_INCLUDE_DIR simde/simde-common.h)
-        if(_clipstudio_libobs_bundle_dir)
-            set(CLIPSTUDIO_LIBOBS_PROBE_INC "${_clipstudio_libobs_bundle_dir}/include")
+        find_path(FRAGMAN_SIMDE_INCLUDE_DIR simde/simde-common.h)
+        if(_fragman_libobs_bundle_dir)
+            set(FRAGMAN_LIBOBS_PROBE_INC "${_fragman_libobs_bundle_dir}/include")
         else()
-            find_path(CLIPSTUDIO_LIBOBS_PROBE_INC obs.h PATH_SUFFIXES obs)
+            find_path(FRAGMAN_LIBOBS_PROBE_INC obs.h PATH_SUFFIXES obs)
         endif()
-        set(_clipstudio_libobs_needs_simde FALSE)
-        if(CLIPSTUDIO_LIBOBS_PROBE_INC AND EXISTS "${CLIPSTUDIO_LIBOBS_PROBE_INC}/util/sse-intrin.h")
-            file(READ "${CLIPSTUDIO_LIBOBS_PROBE_INC}/util/sse-intrin.h" _clipstudio_sse_hdr)
-            string(FIND "${_clipstudio_sse_hdr}" "simde/" _clipstudio_simde_pos)
-            if(NOT _clipstudio_simde_pos EQUAL -1)
-                set(_clipstudio_libobs_needs_simde TRUE)
+        set(_fragman_libobs_needs_simde FALSE)
+        if(FRAGMAN_LIBOBS_PROBE_INC AND EXISTS "${FRAGMAN_LIBOBS_PROBE_INC}/util/sse-intrin.h")
+            file(READ "${FRAGMAN_LIBOBS_PROBE_INC}/util/sse-intrin.h" _fragman_sse_hdr)
+            string(FIND "${_fragman_sse_hdr}" "simde/" _fragman_simde_pos)
+            if(NOT _fragman_simde_pos EQUAL -1)
+                set(_fragman_libobs_needs_simde TRUE)
             endif()
         endif()
 
-        if(_clipstudio_libobs_needs_simde AND NOT CLIPSTUDIO_SIMDE_INCLUDE_DIR)
-            set(_clipstudio_has_libobs "OFF (missing simde - run: sudo pacman -S --needed simde)")
+        if(_fragman_libobs_needs_simde AND NOT FRAGMAN_SIMDE_INCLUDE_DIR)
+            set(_fragman_has_libobs "OFF (missing simde - run: sudo pacman -S --needed simde)")
             message(WARNING "libobs headers require SIMDe (<simde/x86/sse2.h>), which is not installed. Run: sudo pacman -S --needed simde")
-        elseif(_clipstudio_libobs_bundle_dir)
-            target_include_directories(clipstudio_core SYSTEM PRIVATE "${_clipstudio_libobs_bundle_dir}/include")
-            target_link_libraries(clipstudio_core PRIVATE "${_clipstudio_libobs_bundle_dir}/lib/libobs.so")
-            target_compile_definitions(clipstudio_core PRIVATE CLIPSTUDIO_HAS_LIBOBS=1)
-            if(CLIPSTUDIO_EMBED_LIBOBS_DIR)
-                target_compile_definitions(clipstudio_core PRIVATE
-                    CLIPSTUDIO_LIBOBS_DIR="${_clipstudio_libobs_bundle_dir}")
+        elseif(_fragman_libobs_bundle_dir)
+            target_include_directories(fragman_core SYSTEM PRIVATE "${_fragman_libobs_bundle_dir}/include")
+            target_link_libraries(fragman_core PRIVATE "${_fragman_libobs_bundle_dir}/lib/libobs.so")
+            target_compile_definitions(fragman_core PRIVATE FRAGMAN_HAS_LIBOBS=1)
+            if(FRAGMAN_EMBED_LIBOBS_DIR)
+                target_compile_definitions(fragman_core PRIVATE
+                    FRAGMAN_LIBOBS_DIR="${_fragman_libobs_bundle_dir}")
             endif()
-            set(_clipstudio_has_libobs "ON (bundled: ${_clipstudio_libobs_bundle_dir})")
+            set(_fragman_has_libobs "ON (bundled: ${_fragman_libobs_bundle_dir})")
         else()
             find_package(libobs CONFIG QUIET)
             if(TARGET OBS::libobs)
                 set_property(TARGET OBS::libobs PROPERTY MAP_IMPORTED_CONFIG_DEBUG RelWithDebInfo Release MinSizeRel "")
-                target_link_libraries(clipstudio_core PRIVATE OBS::libobs)
-                target_compile_definitions(clipstudio_core PRIVATE CLIPSTUDIO_HAS_LIBOBS=1)
-                set(_clipstudio_has_libobs "ON (OBS::libobs)")
+                target_link_libraries(fragman_core PRIVATE OBS::libobs)
+                target_compile_definitions(fragman_core PRIVATE FRAGMAN_HAS_LIBOBS=1)
+                set(_fragman_has_libobs "ON (OBS::libobs)")
             else()
                 find_path(LIBOBS_INCLUDE_DIR obs.h PATH_SUFFIXES obs)
                 find_library(LIBOBS_LIBRARY obs)
                 if(LIBOBS_INCLUDE_DIR AND LIBOBS_LIBRARY)
-                    target_include_directories(clipstudio_core SYSTEM PRIVATE "${LIBOBS_INCLUDE_DIR}")
-                    target_link_libraries(clipstudio_core PRIVATE "${LIBOBS_LIBRARY}")
-                    target_compile_definitions(clipstudio_core PRIVATE CLIPSTUDIO_HAS_LIBOBS=1)
-                    set(_clipstudio_has_libobs "ON (manual)")
+                    target_include_directories(fragman_core SYSTEM PRIVATE "${LIBOBS_INCLUDE_DIR}")
+                    target_link_libraries(fragman_core PRIVATE "${LIBOBS_LIBRARY}")
+                    target_compile_definitions(fragman_core PRIVATE FRAGMAN_HAS_LIBOBS=1)
+                    set(_fragman_has_libobs "ON (manual)")
                 endif()
             endif()
         endif()
 
         find_package(LayerShellQt CONFIG QUIET)
         if(TARGET LayerShellQt::Interface)
-            target_link_libraries(clipstudio_core PRIVATE LayerShellQt::Interface)
-            target_compile_definitions(clipstudio_core PRIVATE CLIPSTUDIO_HAS_LAYERSHELLQT=1)
-            set(_clipstudio_has_layershellqt "ON")
+            target_link_libraries(fragman_core PRIVATE LayerShellQt::Interface)
+            target_compile_definitions(fragman_core PRIVATE FRAGMAN_HAS_LAYERSHELLQT=1)
+            set(_fragman_has_layershellqt "ON")
         else()
-            set(_clipstudio_has_layershellqt "OFF")
+            set(_fragman_has_layershellqt "OFF")
         endif()
 
         find_package(KF6WindowSystem CONFIG QUIET)
         if(TARGET KF6::WindowSystem)
-            target_link_libraries(clipstudio_core PRIVATE KF6::WindowSystem)
-            target_compile_definitions(clipstudio_core PRIVATE CLIPSTUDIO_HAS_KWINDOWSYSTEM=1)
-            set(_clipstudio_has_kwindowsystem "ON")
+            target_link_libraries(fragman_core PRIVATE KF6::WindowSystem)
+            target_compile_definitions(fragman_core PRIVATE FRAGMAN_HAS_KWINDOWSYSTEM=1)
+            set(_fragman_has_kwindowsystem "ON")
         else()
-            set(_clipstudio_has_kwindowsystem "OFF")
+            set(_fragman_has_kwindowsystem "OFF")
         endif()
 
-        set(_clipstudio_has_libpulse "OFF")
-        set(_clipstudio_has_xcb "OFF")
+        set(_fragman_has_libpulse "OFF")
+        set(_fragman_has_xcb "OFF")
         if(PkgConfig_FOUND)
             pkg_check_modules(LIBPULSE QUIET IMPORTED_TARGET libpulse)
             if(TARGET PkgConfig::LIBPULSE)
-                target_link_libraries(clipstudio_core PRIVATE PkgConfig::LIBPULSE)
-                target_compile_definitions(clipstudio_core PRIVATE CLIPSTUDIO_HAS_LIBPULSE=1)
-                set(_clipstudio_has_libpulse "ON")
+                target_link_libraries(fragman_core PRIVATE PkgConfig::LIBPULSE)
+                target_compile_definitions(fragman_core PRIVATE FRAGMAN_HAS_LIBPULSE=1)
+                set(_fragman_has_libpulse "ON")
             endif()
 
             pkg_check_modules(XCB QUIET IMPORTED_TARGET xcb xcb-keysyms)
             if(TARGET PkgConfig::XCB)
-                target_link_libraries(clipstudio_core PRIVATE PkgConfig::XCB)
-                target_compile_definitions(clipstudio_core PRIVATE CLIPSTUDIO_HAS_XCB=1)
-                set(_clipstudio_has_xcb "ON")
+                target_link_libraries(fragman_core PRIVATE PkgConfig::XCB)
+                target_compile_definitions(fragman_core PRIVATE FRAGMAN_HAS_XCB=1)
+                set(_fragman_has_xcb "ON")
             endif()
         endif()
 
-        target_sources(clipstudio_core PRIVATE
+        target_sources(fragman_core PRIVATE
             src/capture/LinuxObsBackend.h
             src/capture/LinuxObsBackend.cpp
             src/core/KWinWindowTracker.h
@@ -461,23 +463,23 @@ else()
             src/core/LinuxOsdOverlay.cpp
         )
 
-        message(STATUS "ClipStudio Linux capabilities:")
-        message(STATUS "  libobs          : ${_clipstudio_has_libobs}")
-        message(STATUS "  libmpv          : ${_clipstudio_has_libmpv}")
-        message(STATUS "  Qt6DBus         : ${_clipstudio_has_qt_dbus}")
-        message(STATUS "  Qt6WaylandClient: ${_clipstudio_has_qt_wayland}")
-        message(STATUS "  Qt6Multimedia   : ${_clipstudio_has_qt_multimedia}")
-        message(STATUS "  LayerShellQt    : ${_clipstudio_has_layershellqt}")
-        message(STATUS "  KF6WindowSystem : ${_clipstudio_has_kwindowsystem}")
-        message(STATUS "  libpulse        : ${_clipstudio_has_libpulse}")
-        message(STATUS "  xcb             : ${_clipstudio_has_xcb}")
+        message(STATUS "Fragman Linux capabilities:")
+        message(STATUS "  libobs          : ${_fragman_has_libobs}")
+        message(STATUS "  libmpv          : ${_fragman_has_libmpv}")
+        message(STATUS "  Qt6DBus         : ${_fragman_has_qt_dbus}")
+        message(STATUS "  Qt6WaylandClient: ${_fragman_has_qt_wayland}")
+        message(STATUS "  Qt6Multimedia   : ${_fragman_has_qt_multimedia}")
+        message(STATUS "  LayerShellQt    : ${_fragman_has_layershellqt}")
+        message(STATUS "  KF6WindowSystem : ${_fragman_has_kwindowsystem}")
+        message(STATUS "  libpulse        : ${_fragman_has_libpulse}")
+        message(STATUS "  xcb             : ${_fragman_has_xcb}")
     endif()
 endif()
 
 if(MSVC)
-    target_compile_options(clipstudio_core PRIVATE /W4 /utf-8 /permissive- $<$<NOT:$<CONFIG:Debug>>:/Gw>)
+    target_compile_options(fragman_core PRIVATE /W4 /utf-8 /permissive- $<$<NOT:$<CONFIG:Debug>>:/Gw>)
 else()
-    target_compile_options(clipstudio_core PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(fragman_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 if(Qt6LinguistTools_FOUND)
@@ -487,22 +489,22 @@ if(Qt6LinguistTools_FOUND)
         PROPERTIES OUTPUT_LOCATION "${CMAKE_CURRENT_BINARY_DIR}/i18n"
     )
     qt_add_lrelease(
-        LRELEASE_TARGET clipstudio_lrelease
+        LRELEASE_TARGET fragman_lrelease
         TS_FILES
             translations/tr_TR.ts
             translations/en_US.ts
-        QM_FILES_OUTPUT_VARIABLE CLIPSTUDIO_QM_FILES
+        QM_FILES_OUTPUT_VARIABLE FRAGMAN_QM_FILES
     )
-    add_dependencies(clipstudio_core clipstudio_lrelease)
-    qt_add_resources(clipstudio_core "clipstudio_i18n"
+    add_dependencies(fragman_core fragman_lrelease)
+    qt_add_resources(fragman_core "fragman_i18n"
         PREFIX "/i18n"
         BASE "${CMAKE_CURRENT_BINARY_DIR}/i18n"
-        FILES ${CLIPSTUDIO_QM_FILES}
+        FILES ${FRAGMAN_QM_FILES}
     )
-    target_compile_definitions(clipstudio_core PRIVATE CLIPSTUDIO_HAS_I18N_RESOURCES=1)
+    target_compile_definitions(fragman_core PRIVATE FRAGMAN_HAS_I18N_RESOURCES=1)
 endif()
 
-qt_add_resources(clipstudio_core "clipstudio_fonts"
+qt_add_resources(fragman_core "fragman_fonts"
     PREFIX "/fonts"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts"
     FILES
@@ -515,35 +517,35 @@ qt_add_resources(clipstudio_core "clipstudio_fonts"
         assets/fonts/OFL.txt
 )
 
-qt_add_resources(clipstudio_core "clipstudio_icons"
+qt_add_resources(fragman_core "fragman_icons"
     PREFIX "/icons"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons"
     FILES
-        assets/icons/clipstudio_16.png
-        assets/icons/clipstudio_24.png
-        assets/icons/clipstudio_32.png
-        assets/icons/clipstudio_48.png
-        assets/icons/clipstudio_64.png
-        assets/icons/clipstudio_128.png
-        assets/icons/clipstudio_256.png
+        assets/icons/fragman_16.png
+        assets/icons/fragman_24.png
+        assets/icons/fragman_32.png
+        assets/icons/fragman_48.png
+        assets/icons/fragman_64.png
+        assets/icons/fragman_128.png
+        assets/icons/fragman_256.png
 )
-target_compile_definitions(clipstudio_core PRIVATE CLIPSTUDIO_HAS_ICON_RESOURCES=1)
+target_compile_definitions(fragman_core PRIVATE FRAGMAN_HAS_ICON_RESOURCES=1)
 
-qt_add_executable(ClipStudio
+qt_add_executable(Fragman
     src/main.cpp
 )
 
-target_link_libraries(ClipStudio PRIVATE clipstudio_core)
+target_link_libraries(Fragman PRIVATE fragman_core)
 
 if(MSVC)
-    target_compile_options(ClipStudio PRIVATE /W4 /utf-8 /permissive- $<$<NOT:$<CONFIG:Debug>>:/Gw>)
-    target_link_options(ClipStudio PRIVATE $<$<NOT:$<CONFIG:Debug>>:/OPT:REF;/OPT:ICF>)
-    if(EXISTS "${CLIPSTUDIO_LIBMPV_DIR}/lib/mpv.lib")
-        target_link_libraries(ClipStudio PRIVATE delayimp)
-        target_link_options(ClipStudio PRIVATE /DELAYLOAD:libmpv-2.dll)
+    target_compile_options(Fragman PRIVATE /W4 /utf-8 /permissive- $<$<NOT:$<CONFIG:Debug>>:/Gw>)
+    target_link_options(Fragman PRIVATE $<$<NOT:$<CONFIG:Debug>>:/OPT:REF;/OPT:ICF>)
+    if(EXISTS "${FRAGMAN_LIBMPV_DIR}/lib/mpv.lib")
+        target_link_libraries(Fragman PRIVATE delayimp)
+        target_link_options(Fragman PRIVATE /DELAYLOAD:libmpv-2.dll)
     endif()
 else()
-    target_compile_options(ClipStudio PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(Fragman PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 add_executable(make_update tools/make_update.cpp src/core/UpdatePackage.cpp src/core/UpdatePackage.h)
@@ -556,186 +558,193 @@ else()
 endif()
 
 if(WIN32)
-    configure_file(assets/clipstudio.rc.in "${CMAKE_CURRENT_BINARY_DIR}/clipstudio.rc" @ONLY)
-    target_sources(ClipStudio PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/clipstudio.rc" assets/clipstudio.manifest)
-    set_target_properties(ClipStudio PROPERTIES
+    configure_file(assets/fragman.rc.in "${CMAKE_CURRENT_BINARY_DIR}/fragman.rc" @ONLY)
+    target_sources(Fragman PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/fragman.rc" assets/fragman.manifest)
+
+    add_executable(former_launcher WIN32 src/former/ClipStudio.cpp
+        "${CMAKE_CURRENT_BINARY_DIR}/fragman.rc" assets/fragman.manifest)
+    set_target_properties(former_launcher PROPERTIES OUTPUT_NAME ClipStudio AUTOMOC OFF)
+    target_compile_definitions(former_launcher PRIVATE UNICODE _UNICODE)
+    add_dependencies(Fragman former_launcher)
+
+    set_target_properties(Fragman PROPERTIES
         WIN32_EXECUTABLE TRUE
     )
 
-    get_target_property(_clipstudio_qmake Qt6::qmake IMPORTED_LOCATION)
-    get_filename_component(_clipstudio_qt_bin "${_clipstudio_qmake}" DIRECTORY)
-    get_filename_component(_clipstudio_qt_root "${_clipstudio_qt_bin}" DIRECTORY)
-    find_program(CLIPSTUDIO_WINDEPLOYQT
+    get_target_property(_fragman_qmake Qt6::qmake IMPORTED_LOCATION)
+    get_filename_component(_fragman_qt_bin "${_fragman_qmake}" DIRECTORY)
+    get_filename_component(_fragman_qt_root "${_fragman_qt_bin}" DIRECTORY)
+    find_program(FRAGMAN_WINDEPLOYQT
         NAMES windeployqt windeployqt6
-        HINTS "${_clipstudio_qt_bin}"
+        HINTS "${_fragman_qt_bin}"
         NO_DEFAULT_PATH
     )
 
-    if(CLIPSTUDIO_WINDEPLOYQT)
-        add_custom_command(TARGET ClipStudio POST_BUILD
-            COMMAND "${CLIPSTUDIO_WINDEPLOYQT}"
+    if(FRAGMAN_WINDEPLOYQT)
+        add_custom_command(TARGET Fragman POST_BUILD
+            COMMAND "${FRAGMAN_WINDEPLOYQT}"
                 --qmldir "${CMAKE_CURRENT_SOURCE_DIR}/src/ui"
                 --no-compiler-runtime
                 --no-opengl-sw
                 --translations tr,en
                 --force
                 "$<$<CONFIG:Debug>:--debug>$<$<NOT:$<CONFIG:Debug>>:--release>"
-                "$<TARGET_FILE:ClipStudio>"
+                "$<TARGET_FILE:Fragman>"
             COMMENT "Deploying Qt6 QML and runtime dependencies with windeployqt"
         )
     endif()
 
-    set(_clipstudio_offscreen_dll "${_clipstudio_qt_root}/plugins/platforms/$<$<CONFIG:Debug>:qoffscreend.dll>$<$<NOT:$<CONFIG:Debug>>:qoffscreen.dll>")
-    set(_clipstudio_webp_dll "${_clipstudio_qt_root}/plugins/imageformats/$<$<CONFIG:Debug>:qwebpd.dll>$<$<NOT:$<CONFIG:Debug>>:qwebp.dll>")
-    if(EXISTS "${_clipstudio_qt_root}/plugins/platforms/qoffscreen.dll")
-        add_custom_command(TARGET ClipStudio POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:ClipStudio>/platforms"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_clipstudio_offscreen_dll}" "$<TARGET_FILE_DIR:ClipStudio>/platforms/"
+    set(_fragman_offscreen_dll "${_fragman_qt_root}/plugins/platforms/$<$<CONFIG:Debug>:qoffscreend.dll>$<$<NOT:$<CONFIG:Debug>>:qoffscreen.dll>")
+    set(_fragman_webp_dll "${_fragman_qt_root}/plugins/imageformats/$<$<CONFIG:Debug>:qwebpd.dll>$<$<NOT:$<CONFIG:Debug>>:qwebp.dll>")
+    if(EXISTS "${_fragman_qt_root}/plugins/platforms/qoffscreen.dll")
+        add_custom_command(TARGET Fragman POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Fragman>/platforms"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_fragman_offscreen_dll}" "$<TARGET_FILE_DIR:Fragman>/platforms/"
         )
     endif()
-    if(EXISTS "${_clipstudio_qt_root}/plugins/imageformats/qwebp.dll")
-        add_custom_command(TARGET ClipStudio POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:ClipStudio>/imageformats"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_clipstudio_webp_dll}" "$<TARGET_FILE_DIR:ClipStudio>/imageformats/"
+    if(EXISTS "${_fragman_qt_root}/plugins/imageformats/qwebp.dll")
+        add_custom_command(TARGET Fragman POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Fragman>/imageformats"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_fragman_webp_dll}" "$<TARGET_FILE_DIR:Fragman>/imageformats/"
         )
     endif()
 
-    add_custom_command(TARGET ClipStudio POST_BUILD
+    add_custom_command(TARGET Fragman POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_RUNTIME_DLLS:ClipStudio>
-            "$<TARGET_FILE_DIR:ClipStudio>"
+            $<TARGET_RUNTIME_DLLS:Fragman>
+            "$<TARGET_FILE_DIR:Fragman>"
         COMMAND_EXPAND_LISTS
         COMMENT "Copying runtime DLLs (spdlog, fmt, sqlite3, Qt)"
     )
 
-    if(EXISTS "${CLIPSTUDIO_LIBOBS_DIR}/bin/obs.dll")
-        add_custom_command(TARGET ClipStudio POST_BUILD
+    if(EXISTS "${FRAGMAN_LIBOBS_DIR}/bin/obs.dll")
+        add_custom_command(TARGET Fragman POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${CLIPSTUDIO_LIBOBS_DIR}/bin"
-                "$<TARGET_FILE_DIR:ClipStudio>"
+                "${FRAGMAN_LIBOBS_DIR}/bin"
+                "$<TARGET_FILE_DIR:Fragman>"
             COMMAND ${CMAKE_COMMAND} -E make_directory
-                "$<TARGET_FILE_DIR:ClipStudio>/obs-plugins/64bit"
+                "$<TARGET_FILE_DIR:Fragman>/obs-plugins/64bit"
             COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${CLIPSTUDIO_LIBOBS_DIR}/obs-plugins/64bit"
-                "$<TARGET_FILE_DIR:ClipStudio>/obs-plugins/64bit"
+                "${FRAGMAN_LIBOBS_DIR}/obs-plugins/64bit"
+                "$<TARGET_FILE_DIR:Fragman>/obs-plugins/64bit"
             COMMAND ${CMAKE_COMMAND} -E make_directory
-                "$<TARGET_FILE_DIR:ClipStudio>/data"
+                "$<TARGET_FILE_DIR:Fragman>/data"
             COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${CLIPSTUDIO_LIBOBS_DIR}/data"
-                "$<TARGET_FILE_DIR:ClipStudio>/data"
+                "${FRAGMAN_LIBOBS_DIR}/data"
+                "$<TARGET_FILE_DIR:Fragman>/data"
             COMMENT "Deploying stripped headless libobs runtime and allowlisted plugins"
         )
     endif()
 
-    if(EXISTS "${CLIPSTUDIO_LIBMPV_DIR}/bin/libmpv-2.dll")
-        add_custom_command(TARGET ClipStudio POST_BUILD
+    if(EXISTS "${FRAGMAN_LIBMPV_DIR}/bin/libmpv-2.dll")
+        add_custom_command(TARGET Fragman POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${CLIPSTUDIO_LIBMPV_DIR}/bin/libmpv-2.dll"
-                "$<TARGET_FILE_DIR:ClipStudio>/libmpv-2.dll"
+                "${FRAGMAN_LIBMPV_DIR}/bin/libmpv-2.dll"
+                "$<TARGET_FILE_DIR:Fragman>/libmpv-2.dll"
             COMMENT "Deploying libmpv-2.dll"
         )
     endif()
 
-    set(_clipstudio_ffmpeg_dir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ffmpeg/bin")
-    if(EXISTS "${_clipstudio_ffmpeg_dir}/ffmpeg.exe")
-        add_custom_command(TARGET ClipStudio POST_BUILD
+    set(_fragman_ffmpeg_dir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ffmpeg/bin")
+    if(EXISTS "${_fragman_ffmpeg_dir}/ffmpeg.exe")
+        add_custom_command(TARGET Fragman POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E make_directory
-                "$<TARGET_FILE_DIR:ClipStudio>/ffmpeg/bin"
+                "$<TARGET_FILE_DIR:Fragman>/ffmpeg/bin"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${_clipstudio_ffmpeg_dir}/ffmpeg.exe"
-                "$<TARGET_FILE_DIR:ClipStudio>/ffmpeg/bin/ffmpeg.exe"
+                "${_fragman_ffmpeg_dir}/ffmpeg.exe"
+                "$<TARGET_FILE_DIR:Fragman>/ffmpeg/bin/ffmpeg.exe"
             COMMENT "Deploying ffmpeg.exe"
         )
     endif()
     if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
-        add_custom_command(TARGET ClipStudio POST_BUILD
+        add_custom_command(TARGET Fragman POST_BUILD
             COMMAND ${CMAKE_COMMAND}
-                "-DBUNDLE_DIR=$<TARGET_FILE_DIR:ClipStudio>"
+                "-DBUNDLE_DIR=$<TARGET_FILE_DIR:Fragman>"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/prune_release_bundle.cmake"
             COMMENT "Pruning unused Qt/D3D12 plugins, ffprobe, duplicate hook, and extra locales for Release bundle"
         )
     endif()
 endif()
 
-if(UNIX AND NOT APPLE AND _clipstudio_libobs_bundle_dir)
-    set_target_properties(ClipStudio PROPERTIES
+if(UNIX AND NOT APPLE AND _fragman_libobs_bundle_dir)
+    set_target_properties(Fragman PROPERTIES
         BUILD_RPATH "$ORIGIN/lib"
         INSTALL_RPATH "$ORIGIN/lib"
     )
-    add_custom_command(TARGET ClipStudio POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:ClipStudio>/lib"
+    add_custom_command(TARGET Fragman POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Fragman>/lib"
         COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${_clipstudio_libobs_bundle_dir}/lib"
-            "$<TARGET_FILE_DIR:ClipStudio>/lib"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:ClipStudio>/obs-plugins"
+            "${_fragman_libobs_bundle_dir}/lib"
+            "$<TARGET_FILE_DIR:Fragman>/lib"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Fragman>/obs-plugins"
         COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${_clipstudio_libobs_bundle_dir}/obs-plugins"
-            "$<TARGET_FILE_DIR:ClipStudio>/obs-plugins"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:ClipStudio>/data"
+            "${_fragman_libobs_bundle_dir}/obs-plugins"
+            "$<TARGET_FILE_DIR:Fragman>/obs-plugins"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Fragman>/data"
         COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${_clipstudio_libobs_bundle_dir}/data"
-            "$<TARGET_FILE_DIR:ClipStudio>/data"
+            "${_fragman_libobs_bundle_dir}/data"
+            "$<TARGET_FILE_DIR:Fragman>/data"
         COMMENT "Deploying stripped headless libobs runtime and allowlisted plugins"
     )
-    if(EXISTS "${_clipstudio_libobs_bundle_dir}/bin/obs-ffmpeg-mux")
-        add_custom_command(TARGET ClipStudio POST_BUILD
+    if(EXISTS "${_fragman_libobs_bundle_dir}/bin/obs-ffmpeg-mux")
+        add_custom_command(TARGET Fragman POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${_clipstudio_libobs_bundle_dir}/bin/obs-ffmpeg-mux"
-                "$<TARGET_FILE_DIR:ClipStudio>/obs-ffmpeg-mux"
-            COMMENT "Deploying obs-ffmpeg-mux helper next to ClipStudio"
+                "${_fragman_libobs_bundle_dir}/bin/obs-ffmpeg-mux"
+                "$<TARGET_FILE_DIR:Fragman>/obs-ffmpeg-mux"
+            COMMENT "Deploying obs-ffmpeg-mux helper next to Fragman"
         )
     endif()
 endif()
 
 if(UNIX AND NOT APPLE)
     include(GNUInstallDirs)
-    install(TARGETS ClipStudio RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-    if(_clipstudio_libobs_bundle_dir)
-        install(DIRECTORY "${_clipstudio_libobs_bundle_dir}/lib" "${_clipstudio_libobs_bundle_dir}/obs-plugins"
+    install(TARGETS Fragman RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    if(_fragman_libobs_bundle_dir)
+        install(DIRECTORY "${_fragman_libobs_bundle_dir}/lib" "${_fragman_libobs_bundle_dir}/obs-plugins"
             DESTINATION ${CMAKE_INSTALL_BINDIR}
             USE_SOURCE_PERMISSIONS
             FILES_MATCHING PATTERN "*.so" PATTERN "*.so.*")
-        install(DIRECTORY "${_clipstudio_libobs_bundle_dir}/data"
+        install(DIRECTORY "${_fragman_libobs_bundle_dir}/data"
             DESTINATION ${CMAKE_INSTALL_BINDIR}
             REGEX "/locale/" EXCLUDE)
-        install(DIRECTORY "${_clipstudio_libobs_bundle_dir}/data/obs-plugins"
+        install(DIRECTORY "${_fragman_libobs_bundle_dir}/data/obs-plugins"
             DESTINATION ${CMAKE_INSTALL_BINDIR}/data
             FILES_MATCHING REGEX "/locale/(en-US|tr-TR)\\.ini$")
-        if(EXISTS "${_clipstudio_libobs_bundle_dir}/bin/obs-ffmpeg-mux")
-            install(PROGRAMS "${_clipstudio_libobs_bundle_dir}/bin/obs-ffmpeg-mux"
+        if(EXISTS "${_fragman_libobs_bundle_dir}/bin/obs-ffmpeg-mux")
+            install(PROGRAMS "${_fragman_libobs_bundle_dir}/bin/obs-ffmpeg-mux"
                 DESTINATION ${CMAKE_INSTALL_BINDIR})
         endif()
     endif()
-    install(FILES packaging/clipstudio.desktop
+    install(FILES packaging/fragman.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-    install(FILES packaging/clipstudio.metainfo.xml
+    install(FILES packaging/fragman.metainfo.xml
         DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
     install(FILES LICENSE THIRD_PARTY_NOTICES.md
-        DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/clipstudio)
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/fragman)
     foreach(_size 16 24 32 48 64 128 256)
-        install(FILES assets/icons/clipstudio_${_size}.png
+        install(FILES assets/icons/fragman_${_size}.png
             DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${_size}x${_size}/apps
-            RENAME clipstudio.png)
+            RENAME fragman.png)
     endforeach()
     install(FILES assets/icon.svg
         DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
-        RENAME clipstudio.svg)
+        RENAME fragman.svg)
 endif()
 
 include(CTest)
 if(BUILD_TESTING AND Qt6Test_FOUND)
     if(WIN32)
-        set(_clipstudio_test_env "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software")
+        set(_fragman_test_env "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software")
     else()
-        set(_clipstudio_test_env "QT_QPA_PLATFORM=offscreen")
+        set(_fragman_test_env "QT_QPA_PLATFORM=offscreen")
     endif()
 
-    function(clipstudio_add_test target test_name)
+    function(fragman_add_test target test_name)
         qt_add_executable(${target} tests/${target}.cpp)
-        target_link_libraries(${target} PRIVATE clipstudio_core Qt6::Test)
+        target_link_libraries(${target} PRIVATE fragman_core Qt6::Test)
         if(MSVC)
             target_compile_options(${target} PRIVATE /W4 /utf-8 /permissive-)
-            if(EXISTS "${CLIPSTUDIO_LIBMPV_DIR}/lib/mpv.lib")
+            if(EXISTS "${FRAGMAN_LIBMPV_DIR}/lib/mpv.lib")
                 target_link_libraries(${target} PRIVATE delayimp)
                 target_link_options(${target} PRIVATE /DELAYLOAD:libmpv-2.dll)
             endif()
@@ -743,18 +752,18 @@ if(BUILD_TESTING AND Qt6Test_FOUND)
             target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
         endif()
         if(WIN32)
-            add_dependencies(${target} ClipStudio)
+            add_dependencies(${target} Fragman)
         endif()
         add_test(NAME ${test_name} COMMAND ${target})
-        set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "${_clipstudio_test_env}")
+        set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "${_fragman_test_env}")
     endfunction()
 
-    clipstudio_add_test(test_core core)
-    clipstudio_add_test(test_capture capture)
-    clipstudio_add_test(test_library library)
-    clipstudio_add_test(test_editor editor)
-    clipstudio_add_test(test_export export)
-    clipstudio_add_test(test_update update)
+    fragman_add_test(test_core core)
+    fragman_add_test(test_capture capture)
+    fragman_add_test(test_library library)
+    fragman_add_test(test_editor editor)
+    fragman_add_test(test_export export)
+    fragman_add_test(test_update update)
 
     if(WIN32)
         add_custom_command(TARGET test_core POST_BUILD

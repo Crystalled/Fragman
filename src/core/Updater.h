@@ -17,7 +17,7 @@
 class QNetworkAccessManager;
 class QNetworkReply;
 
-namespace clipstudio {
+namespace fragman {
 
 // Downloads new releases in the background and stages them next to the
 // installation. The staged files are applied on the next start.

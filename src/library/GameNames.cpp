@@ -4,7 +4,7 @@
 #include <QHash>
 #include <QRegularExpression>
 
-namespace clipstudio::game_names {
+namespace fragman::game_names {
 
 namespace {
 
@@ -64,7 +64,7 @@ const QHash<QString, QString>& knownProcesses()
 bool isHelperProcess(const QString& lower)
 {
     static const QStringList helpers{
-        QStringLiteral("clipstudio"), QStringLiteral("desktop"), QStringLiteral("steam"),
+        QStringLiteral("fragman"), QStringLiteral("clipstudio"), QStringLiteral("desktop"), QStringLiteral("steam"),
         QStringLiteral("steamwebhelper"), QStringLiteral("explorer"), QStringLiteral("riotclientux"),
         QStringLiteral("riotclientservices"), QStringLiteral("riot client"),
         QStringLiteral("epicgameslauncher"), QStringLiteral("discord"), QStringLiteral("chrome"),

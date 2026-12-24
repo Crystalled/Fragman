@@ -5,6 +5,7 @@
 #endif
 #include "core/AppCore.h"
 #include "core/ConfigManager.h"
+#include "core/FormerName.h"
 #include "core/Updater.h"
 #ifdef __linux__
 #include "core/LinuxDesktopIntegration.h"
@@ -156,9 +157,10 @@ void prepareDesktopIdentity(int argc, char* argv[])
         }
     }
     if (interactive) {
-        clipstudio::ensureDesktopEntry();
+        fragman::former_name::removeDesktopEntry();
+        fragman::ensureDesktopEntry();
     }
-    QGuiApplication::setDesktopFileName(clipstudio::desktopAppId());
+    QGuiApplication::setDesktopFileName(fragman::desktopAppId());
 }
 
 }
@@ -182,13 +184,12 @@ int main(int argc, char* argv[])
         QApplication app(argc, argv);
         QPixmapCache::setCacheLimit(2048);
         std::setlocale(LC_NUMERIC, "C");
-        app.setOrganizationName(QStringLiteral("ClipStudio"));
-        app.setApplicationName(QStringLiteral("ClipStudio"));
-        app.setApplicationVersion(QStringLiteral(CLIPSTUDIO_VERSION));
+        app.setApplicationName(QStringLiteral("Fragman"));
+        app.setApplicationVersion(QStringLiteral(FRAGMAN_VERSION));
         app.setQuitOnLastWindowClosed(false);
 
         QCommandLineParser parser;
-        parser.setApplicationDescription(QStringLiteral("ClipStudio — Offline Capture & Media Studio"));
+        parser.setApplicationDescription(QStringLiteral("Fragman — Offline Capture & Media Studio"));
         parser.addHelpOption();
         parser.addVersionOption();
         const QCommandLineOption minimizedOption(
@@ -203,19 +204,20 @@ int main(int argc, char* argv[])
         updatedOption.setFlags(QCommandLineOption::HiddenFromHelp);
         parser.addOption(updatedOption);
         parser.process(app);
+        fragman::former_name::applyApplicationName();
 
 #ifdef Q_OS_UNIX
         PosixShutdownSignalGuard signalGuard(&app);
 #endif
 
         {
-            auto corePtr = std::make_unique<clipstudio::AppCore>();
-            clipstudio::AppCore& core = *corePtr;
+            auto corePtr = std::make_unique<fragman::AppCore>();
+            fragman::AppCore& core = *corePtr;
             if (!core.acquireSingleInstanceLock()) {
                 return 0;
             }
 
-            if (!parser.isSet(updatedOption) && clipstudio::hasPendingUpdate()) {
+            if (!parser.isSet(updatedOption) && fragman::hasPendingUpdate()) {
                 corePtr.reset();
                 QStringList arguments{QStringLiteral("--updated")};
                 if (parser.isSet(minimizedOption)) {
@@ -224,7 +226,7 @@ int main(int argc, char* argv[])
                 if (parser.isSet(showOption)) {
                     arguments += QStringLiteral("--show");
                 }
-                clipstudio::applyPendingUpdate(arguments);
+                fragman::applyPendingUpdate(arguments);
                 return 0;
             }
 
@@ -242,12 +244,12 @@ int main(int argc, char* argv[])
         }
 
 #ifdef _WIN32
-        clipstudio::WindowsObsBackend::shutdownProcessGlobal();
+        fragman::WindowsObsBackend::shutdownProcessGlobal();
 #elif defined(__linux__)
-        clipstudio::LinuxObsBackend::shutdownProcessGlobal();
+        fragman::LinuxObsBackend::shutdownProcessGlobal();
 #endif
         if (restart) {
-            clipstudio::launchApplication({QStringLiteral("--show")});
+            fragman::launchApplication({QStringLiteral("--show")});
         }
     }
 

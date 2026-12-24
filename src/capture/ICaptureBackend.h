@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace clipstudio {
+namespace fragman {
 
 enum class CaptureMethod {
     DxgiOrWgcMonitor = 0,

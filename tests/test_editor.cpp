@@ -36,7 +36,7 @@
 #include <cmath>
 #include <memory>
 
-using namespace clipstudio;
+using namespace fragman;
 
 namespace {
 
@@ -472,9 +472,9 @@ void TestEditor::testHomeMetricsAndEditorUiPreview()
 
     auto backend = std::make_shared<MockCaptureBackend>();
     AppCore::Options opts;
-    opts.instanceKey = QStringLiteral("ClipStudio_Test_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.instanceKey = QStringLiteral("Fragman_Test_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
     opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
-    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/fragman.log"));
     opts.databasePath = tempDir.filePath(QStringLiteral("library.db"));
     opts.thumbnailCacheDir = tempDir.filePath(QStringLiteral("thumbnails"));
     opts.enableTray = false;
@@ -597,8 +597,8 @@ void TestEditor::testHomeMetricsAndEditorUiPreview()
     QCoreApplication::processEvents();
     QTest::qWait(200);
 
-    const bool savePreviews = qEnvironmentVariableIsSet("CLIPSTUDIO_PREVIEW_DIR");
-    const QString previewDir = qEnvironmentVariable("CLIPSTUDIO_PREVIEW_DIR");
+    const bool savePreviews = qEnvironmentVariableIsSet("FRAGMAN_PREVIEW_DIR");
+    const QString previewDir = qEnvironmentVariable("FRAGMAN_PREVIEW_DIR");
 
     if (savePreviews) {
         QDir().mkpath(previewDir);

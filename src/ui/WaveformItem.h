@@ -5,7 +5,7 @@
 #include <QQuickItem>
 #include <QtQml/qqmlregistration.h>
 
-namespace clipstudio {
+namespace fragman {
 
 class WaveformItem : public QQuickItem {
     Q_OBJECT

@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Basic
-import ClipStudio.UI
+import Fragman.UI
 
 ScrollBar {
     id: bar

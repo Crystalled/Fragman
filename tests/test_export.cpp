@@ -36,7 +36,7 @@
 #include <clocale>
 #include <memory>
 
-using namespace clipstudio;
+using namespace fragman;
 
 namespace {
 
@@ -370,7 +370,7 @@ void TestExport::testFolderQuotaPrunerPreservesFavorites()
     QDir().mkpath(capDir);
 
     AppCore::Options opts;
-    opts.instanceKey = QStringLiteral("ClipStudio_TestExport_Quota_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.instanceKey = QStringLiteral("Fragman_TestExport_Quota_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
     opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
     opts.logFilePath = tempDir.filePath(QStringLiteral("app.log"));
     opts.databasePath = tempDir.filePath(QStringLiteral("quota.db"));
@@ -450,7 +450,7 @@ void TestExport::testManualReplayStateSurvivesRestart()
 
     auto makeOpts = [&](const QString& tag) {
         AppCore::Options opts;
-        opts.instanceKey = QStringLiteral("ClipStudio_TestExport_Restore%1_%2")
+        opts.instanceKey = QStringLiteral("Fragman_TestExport_Restore%1_%2")
                                .arg(tag, QUuid::createUuid().toString(QUuid::Id128));
         opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
         opts.logFilePath = tempDir.filePath(QStringLiteral("app.log"));
@@ -504,7 +504,7 @@ void TestExport::testAppCoreSettingsOsdAndPreviews()
     QVERIFY(createSyntheticTestMp4(realClipPath));
 
     AppCore::Options opts;
-    opts.instanceKey = QStringLiteral("ClipStudio_TestExport_UI_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.instanceKey = QStringLiteral("Fragman_TestExport_UI_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
     opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
     opts.logFilePath = tempDir.filePath(QStringLiteral("app.log"));
     opts.databasePath = tempDir.filePath(QStringLiteral("ui.db"));
@@ -713,8 +713,8 @@ void TestExport::testAppCoreSettingsOsdAndPreviews()
         QVERIFY(qAbs(lightBd.width() - cardInRaw.width() / 2) <= 1);
     }
 
-    if (qEnvironmentVariableIsSet("CLIPSTUDIO_OSD_PREVIEW_DIR")) {
-        const QString osdDir = qEnvironmentVariable("CLIPSTUDIO_OSD_PREVIEW_DIR");
+    if (qEnvironmentVariableIsSet("FRAGMAN_OSD_PREVIEW_DIR")) {
+        const QString osdDir = qEnvironmentVariable("FRAGMAN_OSD_PREVIEW_DIR");
         QDir().mkpath(osdDir);
         auto saveOsdSample = [&](const QString& name, const QString& kind, const QString& title, const QString& detail) {
             NativeOsdOverlay::ToastSpec s;
@@ -1028,8 +1028,8 @@ void TestExport::testAppCoreSettingsOsdAndPreviews()
     QCoreApplication::processEvents();
     QTest::qWait(120);
 
-    const bool savePreviews = qEnvironmentVariableIsSet("CLIPSTUDIO_PREVIEW_DIR");
-    const QString previewDir = qEnvironmentVariable("CLIPSTUDIO_PREVIEW_DIR");
+    const bool savePreviews = qEnvironmentVariableIsSet("FRAGMAN_PREVIEW_DIR");
+    const QString previewDir = qEnvironmentVariable("FRAGMAN_PREVIEW_DIR");
     if (savePreviews) {
         QDir().mkpath(previewDir);
         const QImage homeSnap = core.mainWindow()->grabWindow();
@@ -1308,7 +1308,7 @@ void TestExport::testVaapiExportArgumentsAndLinuxAutostart()
 
     {
         AppCore::Options opts;
-        opts.instanceKey = QStringLiteral("ClipStudio_TestExport_Autostart_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+        opts.instanceKey = QStringLiteral("Fragman_TestExport_Autostart_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
         opts.configFilePath = tempDir.filePath(QStringLiteral("autostart_cfg.json"));
         opts.logFilePath = tempDir.filePath(QStringLiteral("autostart.log"));
         opts.databasePath = tempDir.filePath(QStringLiteral("autostart.db"));
@@ -1323,7 +1323,7 @@ void TestExport::testVaapiExportArgumentsAndLinuxAutostart()
         QVERIFY(core.acquireSingleInstanceLock());
         QVERIFY(core.initialize());
 
-        const QString desktopFile = QDir(xdgRoot).filePath(QStringLiteral("autostart/clipstudio.desktop"));
+        const QString desktopFile = QDir(xdgRoot).filePath(QStringLiteral("autostart/fragman.desktop"));
         core.setStartWithSystem(true);
         QVERIFY(QFileInfo::exists(desktopFile));
         QFile f(desktopFile);
@@ -1331,9 +1331,9 @@ void TestExport::testVaapiExportArgumentsAndLinuxAutostart()
         const QString content = QString::fromUtf8(f.readAll());
         f.close();
         QVERIFY(content.contains(QStringLiteral("Type=Application")));
-        QVERIFY(content.contains(QStringLiteral("Name=ClipStudio")));
+        QVERIFY(content.contains(QStringLiteral("Name=Fragman")));
         QVERIFY(content.contains(QStringLiteral("--minimized")));
-        QVERIFY(content.contains(QStringLiteral("Icon=clipstudio")));
+        QVERIFY(content.contains(QStringLiteral("Icon=fragman")));
         QVERIFY(content.contains(QStringLiteral("X-GNOME-Autostart-enabled=true")));
 
         core.setStartWithSystem(false);

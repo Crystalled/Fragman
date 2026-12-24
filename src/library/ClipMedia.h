@@ -10,7 +10,7 @@
 
 #include <atomic>
 
-namespace clipstudio {
+namespace fragman {
 
 class Database;
 class ExportQueue;

@@ -34,33 +34,33 @@
 #include <unistd.h>
 #endif
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_WAYLAND)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_WAYLAND)
 #include <QtGui/qguiapplication_platform.h>
 #endif
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBPULSE)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBPULSE)
 #include <pulse/pulseaudio.h>
 #endif
 
 #if defined(__linux__) && __has_include(<va/va.h>) && __has_include(<va/va_drm.h>)
 #include <va/va.h>
 #include <va/va_drm.h>
-#define CLIPSTUDIO_HAS_VA_HEADERS 1
+#define FRAGMAN_HAS_VA_HEADERS 1
 #endif
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
 #include <obs.h>
 #include <util/platform.h>
 #if __has_include(<obs-nix-platform.h>)
 #include <obs-nix-platform.h>
-#define CLIPSTUDIO_HAS_OBS_NIX_PLATFORM 1
+#define FRAGMAN_HAS_OBS_NIX_PLATFORM 1
 #elif __has_include(<obs/obs-nix-platform.h>)
 #include <obs/obs-nix-platform.h>
-#define CLIPSTUDIO_HAS_OBS_NIX_PLATFORM 1
+#define FRAGMAN_HAS_OBS_NIX_PLATFORM 1
 #endif
 #endif
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 
@@ -95,7 +95,7 @@ NixPlatformKind detectPlatformKind()
     return NixPlatformKind::Offscreen;
 }
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
 std::filesystem::path resolveExecutableDir()
 {
     std::error_code ec;
@@ -120,7 +120,7 @@ std::filesystem::path resolveObsConfigDir()
     } else {
         base = std::filesystem::temp_directory_path(ec);
     }
-    const std::filesystem::path configDir = base / "ClipStudio" / "obs-config";
+    const std::filesystem::path configDir = base / "Fragman" / "obs-config";
     std::filesystem::create_directories(configDir, ec);
     return configDir;
 }
@@ -135,7 +135,7 @@ struct VaapiEncodeCaps {
 VaapiEncodeCaps probeVaapiEncodeEntrypoints(const char* devicePath)
 {
     VaapiEncodeCaps result;
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_VA_HEADERS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_VA_HEADERS)
     const int fd = ::open(devicePath, O_RDWR | O_CLOEXEC);
     if (fd < 0) {
         return result;
@@ -237,7 +237,7 @@ const VaapiDevice& vaapiDevice()
     return s_device;
 }
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBPULSE)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBPULSE)
 struct PulseAudioSnapshot {
     std::string defaultSink;
     std::string defaultSource;
@@ -429,7 +429,7 @@ PulseAudioSnapshot queryPulseAudio(bool includeAppStreams)
         return st.snapshot;
     }
     pa_mainloop_api* api = pa_threaded_mainloop_get_api(st.mainloop);
-    st.context = pa_context_new(api, "ClipStudio Enumerator");
+    st.context = pa_context_new(api, "Fragman Enumerator");
     if (!st.context) {
         pa_threaded_mainloop_free(st.mainloop);
         return st.snapshot;
@@ -482,7 +482,7 @@ PulseAudioSnapshot queryPulseAudio(bool includeAppStreams)
 }
 #endif
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
 std::atomic<bool> g_obsEncoderFaultDetected{false};
 std::atomic<bool> g_obsDriverWedged{false};
 std::atomic<std::uint64_t> g_replaySavesCompleted{0};
@@ -542,7 +542,7 @@ void obsDiagnosticLogHandler(int lvl, const char* msg, va_list args, void*)
         (text.find("VAAPI") != std::string_view::npos && text.find("failed") != std::string_view::npos)) {
         g_obsEncoderFaultDetected.store(true, std::memory_order_release);
     }
-    if (lvl <= LOG_WARNING && text.find("clipstudio_replay") != std::string_view::npos &&
+    if (lvl <= LOG_WARNING && text.find("fragman_replay") != std::string_view::npos &&
         (text.find("Failed to create process pipe") != std::string_view::npos ||
          text.find("Failed to create muxer thread") != std::string_view::npos ||
          text.find("Could not write") != std::string_view::npos)) {
@@ -631,8 +631,8 @@ struct ObsRuntimePaths {
 ObsRuntimePaths resolveObsRuntimePaths(const std::filesystem::path& exeDir)
 {
     std::vector<ObsRuntimePaths> roots{{exeDir / "obs-plugins", exeDir / "data"}};
-#ifdef CLIPSTUDIO_LIBOBS_DIR
-    const std::filesystem::path devDir(CLIPSTUDIO_LIBOBS_DIR);
+#ifdef FRAGMAN_LIBOBS_DIR
+    const std::filesystem::path devDir(FRAGMAN_LIBOBS_DIR);
     roots.push_back({devDir / "obs-plugins", devDir / "data"});
 #endif
     roots.push_back({"/usr/lib/obs-plugins", "/usr/share/obs"});
@@ -781,7 +781,7 @@ bool LinuxObsBackend::initialize(const CaptureConfig& cfg)
             std::lock_guard<std::mutex> tokenLock(m_tokenMutex);
             m_restoreToken = cfg.pipewireRestoreToken;
         }
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
         for (std::size_t i = 0; i < m_audioSources.size(); ++i) {
             if (m_audioSources[i]) {
                 obs_source_set_volume(m_audioSources[i], obs_common::gainDbToMultiplier(cfg.audioTracks[i].gainDb));
@@ -800,7 +800,7 @@ bool LinuxObsBackend::initialize(const CaptureConfig& cfg)
     m_activeMethod = cfg.method;
     m_health = CaptureHealth::Idle;
     m_lastError.clear();
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     m_replaySavesSeen = g_replaySavesCompleted.load(std::memory_order_acquire);
     m_replaySaveFailuresSeen = g_replaySavesFailed.load(std::memory_order_acquire);
 #endif
@@ -813,7 +813,7 @@ bool LinuxObsBackend::initialize(const CaptureConfig& cfg)
         m_windowTracker->initialize();
     }
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     if (plat == NixPlatformKind::Offscreen) {
         m_libobsLoaded = false;
         m_cachedCaps = detectHardwareEncoders();
@@ -822,10 +822,10 @@ bool LinuxObsBackend::initialize(const CaptureConfig& cfg)
     }
 
     if (!obs_initialized()) {
-#ifdef CLIPSTUDIO_HAS_OBS_NIX_PLATFORM
+#ifdef FRAGMAN_HAS_OBS_NIX_PLATFORM
         if (m_isWayland) {
             obs_set_nix_platform(OBS_NIX_PLATFORM_WAYLAND);
-#ifdef CLIPSTUDIO_HAS_QT_WAYLAND
+#ifdef FRAGMAN_HAS_QT_WAYLAND
             if (auto* guiApp = qobject_cast<QGuiApplication*>(QGuiApplication::instance())) {
                 if (auto* wlApp = guiApp->nativeInterface<QNativeInterface::QWaylandApplication>()) {
                     if (void* wlDisplay = wlApp->display()) {
@@ -872,7 +872,7 @@ void LinuxObsBackend::shutdown()
     }
     m_replayArmed = false;
     m_recordingActive = false;
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     if (!g_obsDriverWedged.load(std::memory_order_acquire)) {
         finishPendingReplaySaveLocked();
         destroyActiveObsObjectsBounded(2000);
@@ -892,7 +892,7 @@ void LinuxObsBackend::shutdown()
 
 void LinuxObsBackend::shutdownProcessGlobal()
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     if (g_obsDriverWedged.load(std::memory_order_acquire)) {
         return;
     }
@@ -904,7 +904,7 @@ void LinuxObsBackend::shutdownProcessGlobal()
 
 void LinuxObsBackend::capturePipewireRestoreTokenLocked() const
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     if (!m_videoSource) {
         return;
     }
@@ -927,7 +927,7 @@ void LinuxObsBackend::capturePipewireRestoreTokenLocked() const
 
 bool LinuxObsBackend::ensureVideoCapturePluginLoadedLocked()
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     const std::filesystem::path exeDir = resolveExecutableDir();
     auto& loadedPlugins = processLoadedPlugins();
     if (m_isWayland) {
@@ -944,10 +944,10 @@ bool LinuxObsBackend::ensureVideoCapturePluginLoadedLocked()
 
 bool LinuxObsBackend::ensureActivePipeline()
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     if (!m_libobsLoaded || g_obsDriverWedged.load(std::memory_order_acquire)) {
         if (g_obsDriverWedged.load(std::memory_order_acquire)) {
-            m_lastError = "GPU encoder driver wedged; restart ClipStudio to reinitialize capture.";
+            m_lastError = "GPU encoder driver wedged; restart Fragman to reinitialize capture.";
             m_health = CaptureHealth::EncoderError;
         }
         return false;
@@ -1065,7 +1065,7 @@ bool LinuxObsBackend::ensureActivePipeline()
         m_waitingForPortalFrames = false;
     }
 
-    m_videoSource = obs_source_create(videoSourceId, "clipstudio_video", vSettings, nullptr);
+    m_videoSource = obs_source_create(videoSourceId, "fragman_video", vSettings, nullptr);
     obs_data_release(vSettings);
     if (!m_videoSource) {
         m_waitingForPortalFrames = false;
@@ -1076,7 +1076,7 @@ bool LinuxObsBackend::ensureActivePipeline()
     const char* actualSrcId = obs_source_get_id(m_videoSource);
     m_activeVideoSourceId = actualSrcId ? actualSrcId : videoSourceId;
 
-    m_videoScene = obs_scene_create_private("clipstudio_scene");
+    m_videoScene = obs_scene_create_private("fragman_scene");
     obs_sceneitem_t* item = m_videoScene ? obs_scene_add(m_videoScene, m_videoSource) : nullptr;
     if (item) {
         vec2 bounds;
@@ -1089,7 +1089,7 @@ bool LinuxObsBackend::ensureActivePipeline()
         obs_set_output_source(0, m_videoSource);
     }
 
-#if defined(CLIPSTUDIO_HAS_LIBPULSE)
+#if defined(FRAGMAN_HAS_LIBPULSE)
     const PulseAudioSnapshot paInfo = queryPulseAudio(false);
 #endif
     const bool hasPipewireAppAudio = isObsSourceRegistered("pipewire_audio_application_capture");
@@ -1117,7 +1117,7 @@ bool LinuxObsBackend::ensureActivePipeline()
         } else if (trackCfg.role == AudioTrackRole::Game || trackCfg.role == AudioTrackRole::Chat) {
             if (!trackCfg.deviceOrProcessId.empty()) {
                 bool isKnownSink = false;
-#if defined(CLIPSTUDIO_HAS_LIBPULSE)
+#if defined(FRAGMAN_HAS_LIBPULSE)
                 isKnownSink = paInfo.sinkNames.find(trackCfg.deviceOrProcessId) != paInfo.sinkNames.end();
 #endif
                 if (!isKnownSink && trackCfg.deviceOrProcessId != "default" && hasPipewireAppAudio) {
@@ -1131,7 +1131,7 @@ bool LinuxObsBackend::ensureActivePipeline()
         std::string effectiveKeyId = resolvedDeviceId;
 
         if (!isAppCapture) {
-#if defined(CLIPSTUDIO_HAS_LIBPULSE)
+#if defined(FRAGMAN_HAS_LIBPULSE)
             const auto& activeSet = isInput ? paInfo.sourceNames : paInfo.sinkNames;
             const std::string& defId = isInput ? paInfo.defaultSource : paInfo.defaultSink;
             const bool savedDeviceMissing = !resolvedDeviceId.empty() &&
@@ -1165,7 +1165,7 @@ bool LinuxObsBackend::ensureActivePipeline()
         }
         obs_source_t* aSrc = obs_source_create(
             srcId,
-            ("clipstudio_audio_" + std::to_string(i)).c_str(),
+            ("fragman_audio_" + std::to_string(i)).c_str(),
             aSettings,
             nullptr);
         obs_data_release(aSettings);
@@ -1277,7 +1277,7 @@ bool LinuxObsBackend::ensureActivePipeline()
 std::vector<std::string> LinuxObsBackend::buildEncoderCandidateListLocked(const SelectedEncoderSpec& encSpec) const
 {
     std::vector<std::string> out;
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     auto addIfRegistered = [&](std::string_view id) {
         if (id.empty() || !isObsEncoderRegistered(id)) {
             return;
@@ -1412,7 +1412,7 @@ bool LinuxObsBackend::createVideoEncoderForIdLocked(
     int targetVideoKbps,
     int targetMaxKbps)
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     if (encoderId.empty()) {
         return false;
     }
@@ -1506,7 +1506,7 @@ bool LinuxObsBackend::createVideoEncoderForIdLocked(
         obs_data_set_int(eSettings, "max_bitrate", targetMaxKbps > 0 ? targetMaxKbps : 20000);
     }
 
-    m_videoEncoder = obs_video_encoder_create(encoderId.c_str(), "clipstudio_venc", eSettings, nullptr);
+    m_videoEncoder = obs_video_encoder_create(encoderId.c_str(), "fragman_venc", eSettings, nullptr);
     obs_data_release(eSettings);
     if (!m_videoEncoder) {
         return false;
@@ -1526,7 +1526,7 @@ bool LinuxObsBackend::createVideoEncoderForIdLocked(
 
 bool LinuxObsBackend::tryAdvanceFallbackVideoEncoderLocked()
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     if (m_replayArmed || m_recordingActive) {
         return false;
     }
@@ -1586,7 +1586,7 @@ bool LinuxObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
     m_activeEncoderCandidates.clear();
     m_activeEncoderCandidateIdx = 0;
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     struct DetachableObsObjects {
         obs_output_t* replayOut = nullptr;
         obs_output_t* recordOut = nullptr;
@@ -1714,7 +1714,7 @@ void LinuxObsBackend::releasePipelineIfIdle()
 
 void LinuxObsBackend::parkIdleVideoLocked()
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     if (!m_videoInitialized || g_obsDriverWedged.load(std::memory_order_acquire)) {
         return;
     }
@@ -1749,7 +1749,7 @@ void LinuxObsBackend::applyDeferredStopsLocked()
     if (!disarm && !stopRec) {
         return;
     }
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     if (disarm) {
         m_replayArmed = false;
         finishPendingReplaySaveLocked();
@@ -1792,7 +1792,7 @@ bool LinuxObsBackend::hasFreeSpaceLocked(const std::string& directory)
 
 void LinuxObsBackend::finishPendingReplaySaveLocked()
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     constexpr std::int64_t kMaxWaitMs = 3000;
     const std::int64_t start = steadyNowMs();
     updateReplaySaveStateLocked();
@@ -1836,14 +1836,14 @@ bool LinuxObsBackend::armReplayLocked(int seconds, int maxRamMb)
         return false;
     }
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     const ReplayOutputSpec rSpec = obs_common::buildReplaySpec(m_config, seconds, maxRamMb);
 
     const bool sharedEncoderInUse = m_recordingActive;
     while (true) {
         obs_data_t* settings = obs_data_create();
         obs_data_set_string(settings, "directory", m_config.outputDirectory.c_str());
-        obs_data_set_string(settings, "format", "ClipStudio_%CCYY-%MM-%DD_%hh-%mm-%ss");
+        obs_data_set_string(settings, "format", "Fragman_%CCYY-%MM-%DD_%hh-%mm-%ss");
         obs_data_set_string(settings, "extension", m_config.useHybridMp4 ? "mp4" : "mkv");
         obs_data_set_bool(settings, "allow_spaces", false);
         if (m_config.useHybridMp4) {
@@ -1852,7 +1852,7 @@ bool LinuxObsBackend::armReplayLocked(int seconds, int maxRamMb)
         obs_data_set_int(settings, "max_time_sec", rSpec.maxTimeSec);
         obs_data_set_int(settings, "max_size_mb", rSpec.maxRamMb);
 
-        m_replayOutput = obs_output_create(rSpec.obsOutputId.c_str(), "clipstudio_replay", settings, nullptr);
+        m_replayOutput = obs_output_create(rSpec.obsOutputId.c_str(), "fragman_replay", settings, nullptr);
         obs_data_release(settings);
         if (!m_replayOutput) {
             m_lastError = "Failed to create replay_buffer output";
@@ -1914,7 +1914,7 @@ void LinuxObsBackend::disarmReplay()
         return;
     }
     m_replayArmed = false;
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     finishPendingReplaySaveLocked();
     stopAndReleaseObsOutput(m_replayOutput, true);
 #endif
@@ -1931,7 +1931,7 @@ bool LinuxObsBackend::saveReplay()
     if (!m_replayArmed || !m_replayOutput) {
         return false;
     }
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     updateReplaySaveStateLocked();
     if (!obs_output_active(m_replayOutput)) {
         m_lastError = outputError("Replay buffer has stopped", m_replayOutput);
@@ -1988,7 +1988,7 @@ bool LinuxObsBackend::startRecordingLocked()
         return true;
     }
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     const ActiveWindowInfo activeWin = getActiveWindow();
     const std::string outPath = obs_common::buildOutputFilePath(m_config, activeWin);
     const std::string outDir = std::filesystem::path(outPath).parent_path().string();
@@ -2010,7 +2010,7 @@ bool LinuxObsBackend::startRecordingLocked()
             obs_data_set_string(settings, "muxer_settings", "movflags=frag_keyframe+empty_moov+delay_moov");
         }
 
-        m_recordOutput = obs_output_create(rSpec.obsOutputId.c_str(), "clipstudio_record", settings, nullptr);
+        m_recordOutput = obs_output_create(rSpec.obsOutputId.c_str(), "fragman_record", settings, nullptr);
         obs_data_release(settings);
         if (!m_recordOutput) {
             m_lastError = "Failed to create recording output";
@@ -2067,7 +2067,7 @@ void LinuxObsBackend::stopRecording()
         return;
     }
     m_recordingActive = false;
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     stopAndReleaseObsOutput(m_recordOutput);
 #endif
     releasePipelineIfIdle();
@@ -2075,7 +2075,7 @@ void LinuxObsBackend::stopRecording()
 
 std::vector<AudioSourceInfo> LinuxObsBackend::enumerateAudioDevicesOnly()
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBPULSE)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBPULSE)
     return queryPulseAudio(false).devices;
 #else
     return {};
@@ -2084,7 +2084,7 @@ std::vector<AudioSourceInfo> LinuxObsBackend::enumerateAudioDevicesOnly()
 
 std::vector<AudioSourceInfo> LinuxObsBackend::enumerateAudioSources()
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBPULSE)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBPULSE)
     PulseAudioSnapshot snap = queryPulseAudio(true);
     std::vector<AudioSourceInfo> sources = std::move(snap.devices);
     sources.reserve(sources.size() + snap.appStreams.size());
@@ -2154,7 +2154,7 @@ EncoderCapabilities LinuxObsBackend::detectHardwareEncoders()
     caps.vaapiHevc = vaCaps.hevc;
     caps.vaapiAv1 = vaCaps.av1;
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     if (m_libobsLoaded) {
         bool obsVaapiH264 = false;
         bool obsVaapiHevc = false;
@@ -2220,7 +2220,7 @@ bool LinuxObsBackend::isRecording() const
 std::uint64_t LinuxObsBackend::currentLiveFrameCountLocked() const
 {
     std::uint64_t liveFrames = m_frameCounter;
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     if (m_libobsLoaded && (m_replayArmed || m_recordingActive)) {
         obs_output_t* activeOut = m_recordOutput ? m_recordOutput : m_replayOutput;
         if (activeOut) {
@@ -2237,7 +2237,7 @@ std::uint64_t LinuxObsBackend::currentLiveFrameCountLocked() const
 
 void LinuxObsBackend::updateReplaySaveStateLocked() const
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     const std::uint64_t completed = g_replaySavesCompleted.load(std::memory_order_acquire);
     if (completed != m_replaySavesSeen) {
         m_replaySavesSeen = completed;
@@ -2259,7 +2259,7 @@ void LinuxObsBackend::updateReplaySaveStateLocked() const
 
 void LinuxObsBackend::reportDeadOutputsLocked(CaptureHealthSnapshot& snap) const
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     const bool replayDead = m_replayArmed && m_replayOutput && !obs_output_active(m_replayOutput);
     const bool recordDead = m_recordingActive && m_recordOutput && !obs_output_active(m_recordOutput);
     if (!replayDead && !recordDead) {
@@ -2282,7 +2282,7 @@ CaptureHealthSnapshot LinuxObsBackend::healthSnapshot() const
         busySnap.replayActive = m_replayArmed.load();
         busySnap.recordingActive = m_recordingActive.load();
         busySnap.frameCounter = m_lastKnownFrameCounter.load(std::memory_order_relaxed);
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
         busySnap.replaySavesCompleted = g_replaySavesCompleted.load(std::memory_order_acquire);
         busySnap.replaySavesFailed = g_replaySavesFailed.load(std::memory_order_acquire);
 #endif
@@ -2301,7 +2301,7 @@ CaptureHealthSnapshot LinuxObsBackend::healthSnapshot() const
     snap.activeEncoderId = m_activeEncoderId;
     snap.activeVideoSourceId = m_activeVideoSourceId;
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     if (g_obsDriverWedged.load(std::memory_order_acquire) ||
         g_obsEncoderFaultDetected.load(std::memory_order_acquire)) {
         snap.state = CaptureHealth::EncoderError;
@@ -2375,7 +2375,7 @@ bool LinuxObsBackend::recoverPipeline()
         return false;
     }
     applyDeferredStopsLocked();
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     if (g_obsDriverWedged.load(std::memory_order_acquire)) {
         m_replayArmed = false;
         m_recordingActive = false;
@@ -2391,7 +2391,7 @@ bool LinuxObsBackend::recoverPipeline()
         return true;
     }
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     const bool sourceHasFrame = m_videoSource &&
         obs_source_get_width(m_videoSource) > 0 &&
         obs_source_get_height(m_videoSource) > 0;

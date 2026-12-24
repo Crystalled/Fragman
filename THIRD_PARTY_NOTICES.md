@@ -1,6 +1,6 @@
 # Third-party notices
 
-ClipStudio is licensed under [GPL-3.0-or-later](LICENSE). The packages also contain the components below, each under its own license.
+Fragman is licensed under [GPL-3.0-or-later](LICENSE). The packages also contain the components below, each under its own license.
 
 | Component | License | Source |
 | --- | --- | --- |

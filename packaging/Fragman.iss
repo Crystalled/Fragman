@@ -5,8 +5,8 @@
   #define StageDir "..\dist\stage"
 #endif
 
-#define AppName "ClipStudio"
-#define AppExe "ClipStudio.exe"
+#define AppName "Fragman"
+#define AppExe "Fragman.exe"
 #define AppGuid "{6F1C2B8E-4E7A-4C55-9D1E-3A2B7C9E5F41}"
 
 [Setup]
@@ -15,18 +15,19 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=Crystalled
-AppPublisherURL=https://github.com/Crystalled/ClipStudio
+AppPublisherURL=https://github.com/Crystalled/Fragman
 AppCopyright=Copyright (C) 2026 Crystalled
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
+UsePreviousGroup=no
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=..\dist
 OutputBaseFilename={#AppName}-Setup-{#AppVersion}
-SetupIconFile=..\assets\clipstudio.ico
+SetupIconFile=..\assets\fragman.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 Compression=lzma2/max
@@ -35,8 +36,8 @@ LZMAUseSeparateProcess=yes
 CloseApplications=force
 RestartApplications=no
 WizardStyle=modern dark windows11 hidebevels
-WizardBackColor=#121212
-WizardImageBackColor=#121212
+WizardBackColor=#0b0b0c
+WizardImageBackColor=#0b0b0c
 WizardImageFile=wizard\large_1x.bmp,wizard\large_2x.bmp
 WizardSmallImageFile=wizard\small_1x.bmp,wizard\small_2x.bmp
 WizardImageStretch=no
@@ -63,6 +64,10 @@ Type: filesandordirs; Name: "{app}\.update"
 Type: filesandordirs; Name: "{app}\qml"
 Type: filesandordirs; Name: "{app}\obs-plugins"
 Type: filesandordirs; Name: "{app}\data"
+; Up to 0.1.4 the application was called ClipStudio.
+Type: files; Name: "{autoprograms}\ClipStudio\*.lnk"
+Type: dirifempty; Name: "{autoprograms}\ClipStudio"
+Type: files; Name: "{autodesktop}\ClipStudio.lnk"
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -92,7 +97,7 @@ begin
   Uninstaller := RemoveQuotes(Uninstaller);
   if FileExists(Uninstaller) then
   begin
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe} /IM ClipStudio.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     if ShellExec('runas', Uninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
       for I := 1 to 120 do
       begin

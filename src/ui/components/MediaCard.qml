@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import ClipStudio.UI
+import Fragman.UI
 
 Item {
     id: card

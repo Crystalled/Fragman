@@ -15,7 +15,7 @@ struct obs_source;
 struct obs_output;
 struct obs_encoder;
 
-namespace clipstudio {
+namespace fragman {
 
 namespace process_audio {
 class Router;

@@ -8,7 +8,7 @@
 #include <atomic>
 #include <optional>
 
-namespace clipstudio::update {
+namespace fragman::update {
 
 inline constexpr char kFileListName[] = "files.txt";
 

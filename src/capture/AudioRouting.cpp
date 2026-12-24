@@ -5,7 +5,7 @@
 #include <cctype>
 #include <string>
 
-namespace clipstudio::audio_routing {
+namespace fragman::audio_routing {
 
 namespace {
 
@@ -50,7 +50,7 @@ std::optional<AudioTrackRole> roleForProgram(std::string_view executablePath)
     if (name.ends_with(".exe")) {
         name.resize(name.size() - 4);
     }
-    if (name.empty() || name == "clipstudio" || contains(kMixers, name)) {
+    if (name.empty() || name == "fragman" || name == "clipstudio" || contains(kMixers, name)) {
         return std::nullopt;
     }
     if (contains(kChatPrograms, name)) {

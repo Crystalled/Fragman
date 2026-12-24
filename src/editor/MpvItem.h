@@ -16,7 +16,7 @@ struct mpv_handle;
 struct mpv_render_context;
 struct mpv_node;
 
-namespace clipstudio {
+namespace fragman {
 
 class MpvItem : public QQuickItem {
     Q_OBJECT

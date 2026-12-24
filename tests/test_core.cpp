@@ -1,5 +1,6 @@
 #include "core/AppCore.h"
 #include "core/ConfigManager.h"
+#include "core/FormerName.h"
 #if defined(__linux__)
 #include "core/LinuxDesktopIntegration.h"
 #endif
@@ -21,7 +22,7 @@
 #include <QUuid>
 #include <QtTest>
 
-using namespace clipstudio;
+using namespace fragman;
 
 class TestCore : public QObject {
     Q_OBJECT
@@ -37,6 +38,7 @@ private slots:
     void testSingleInstanceLockAndWakeup();
     void testQmlEngineFullTeardownAndRecreation();
     void testLanguageSwitch();
+    void testFormerShortcutsAreRenamed();
 };
 
 void TestCore::initTestCase()
@@ -183,12 +185,12 @@ void TestCore::testDesktopEntry()
     qputenv("XDG_DATA_DIRS", QFile::encodeName(tempDir.filePath(QStringLiteral("sys"))));
     qunsetenv("APPIMAGE");
     qunsetenv("APPDIR");
-    const QString entry = tempDir.filePath(QStringLiteral("home/applications/clipstudio.desktop"));
+    const QString entry = tempDir.filePath(QStringLiteral("home/applications/fragman.desktop"));
 
     QCOMPARE(launchCommandPath(), QCoreApplication::applicationFilePath());
     QVERIFY(ensureDesktopEntry());
     QVERIFY(readFile(entry).contains("Exec=\"" + QCoreApplication::applicationFilePath().toUtf8() + "\"\n"));
-    QVERIFY(QFile::exists(tempDir.filePath(QStringLiteral("home/icons/hicolor/256x256/apps/clipstudio.png"))));
+    QVERIFY(QFile::exists(tempDir.filePath(QStringLiteral("home/icons/hicolor/256x256/apps/fragman.png"))));
 
     const QString appImage = tempDir.filePath(QStringLiteral("My $App 100%.AppImage"));
     QVERIFY(writeFile(appImage, "x"));
@@ -197,7 +199,7 @@ void TestCore::testDesktopEntry()
     QVERIFY(ensureDesktopEntry());
     QVERIFY(readFile(entry).contains("/My \\\\$App 100%%.AppImage\"\n"));
 
-    const QString systemEntry = tempDir.filePath(QStringLiteral("sys/applications/clipstudio.desktop"));
+    const QString systemEntry = tempDir.filePath(QStringLiteral("sys/applications/fragman.desktop"));
     QVERIFY(writeFile(systemEntry, "[Desktop Entry]\n"));
     QVERIFY(ensureDesktopEntry());
     QVERIFY(!QFile::exists(entry));
@@ -216,9 +218,9 @@ void TestCore::testRotatingLoggerAndSqlite()
     QVERIFY(tempDir.isValid());
 
     AppCore::Options opts;
-    opts.instanceKey = QStringLiteral("ClipStudio_Test_Log_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.instanceKey = QStringLiteral("Fragman_Test_Log_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
     opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
-    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/fragman.log"));
     opts.enableTray = false;
     opts.enableNativeHotkeys = false;
     opts.enableNativeSystemIntegration = false;
@@ -241,12 +243,12 @@ void TestCore::testSingleInstanceLockAndWakeup()
     QTemporaryDir tempDir;
     QVERIFY(tempDir.isValid());
 
-    const QString key = QStringLiteral("ClipStudio_Test_Lock_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    const QString key = QStringLiteral("Fragman_Test_Lock_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
 
     AppCore::Options firstOpts;
     firstOpts.instanceKey = key;
     firstOpts.configFilePath = tempDir.filePath(QStringLiteral("first/config.json"));
-    firstOpts.logFilePath = tempDir.filePath(QStringLiteral("first/clipstudio.log"));
+    firstOpts.logFilePath = tempDir.filePath(QStringLiteral("first/fragman.log"));
     firstOpts.enableTray = false;
     firstOpts.enableNativeHotkeys = false;
     firstOpts.enableNativeSystemIntegration = false;
@@ -260,7 +262,7 @@ void TestCore::testSingleInstanceLockAndWakeup()
     AppCore::Options secondOpts;
     secondOpts.instanceKey = key;
     secondOpts.configFilePath = tempDir.filePath(QStringLiteral("second/config.json"));
-    secondOpts.logFilePath = tempDir.filePath(QStringLiteral("second/clipstudio.log"));
+    secondOpts.logFilePath = tempDir.filePath(QStringLiteral("second/fragman.log"));
     secondOpts.enableTray = false;
     secondOpts.enableNativeHotkeys = false;
     secondOpts.enableNativeSystemIntegration = false;
@@ -287,9 +289,9 @@ void TestCore::testQmlEngineFullTeardownAndRecreation()
     QVERIFY(tempDir.isValid());
 
     AppCore::Options opts;
-    opts.instanceKey = QStringLiteral("ClipStudio_Test_Ui_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.instanceKey = QStringLiteral("Fragman_Test_Ui_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
     opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
-    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/fragman.log"));
     opts.enableTray = false;
     opts.enableNativeHotkeys = false;
     opts.enableNativeSystemIntegration = false;
@@ -342,15 +344,47 @@ void TestCore::testQmlEngineFullTeardownAndRecreation()
     QCOMPARE(core.teardownCount(), 2);
 }
 
+void TestCore::testFormerShortcutsAreRenamed()
+{
+#ifndef _WIN32
+    QSKIP("Shortcuts are a Windows feature.");
+#else
+    QTemporaryDir dir;
+    const auto touch = [](const QString& path) {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write("x") == 1;
+    };
+    const QString app = dir.filePath(QStringLiteral("app"));
+    const QString desktop = dir.filePath(QStringLiteral("desktop"));
+    const QString other = dir.filePath(QStringLiteral("other"));
+    QVERIFY(touch(app + QStringLiteral("/ClipStudio.exe")));
+    QVERIFY(touch(app + QStringLiteral("/Fragman.exe")));
+    QVERIFY(touch(other + QStringLiteral("/ClipStudio.exe")));
+    QVERIFY(QDir().mkpath(desktop));
+    QVERIFY(QFile::link(app + QStringLiteral("/ClipStudio.exe"), desktop + QStringLiteral("/ClipStudio.lnk")));
+    QVERIFY(QFile::link(other + QStringLiteral("/ClipStudio.exe"), other + QStringLiteral("/ClipStudio.lnk")));
+
+    former_name::renameShortcuts({desktop, other, dir.filePath(QStringLiteral("missing"))}, app);
+
+    QVERIFY(!QFile::exists(desktop + QStringLiteral("/ClipStudio.lnk")));
+    QCOMPARE(QFileInfo(QFile::symLinkTarget(desktop + QStringLiteral("/Fragman.lnk"))),
+             QFileInfo(app + QStringLiteral("/Fragman.exe")));
+    // A shortcut to another copy stays.
+    QVERIFY(QFile::exists(other + QStringLiteral("/ClipStudio.lnk")));
+    QVERIFY(!QFile::exists(other + QStringLiteral("/Fragman.lnk")));
+#endif
+}
+
 void TestCore::testLanguageSwitch()
 {
     QTemporaryDir tempDir;
     QVERIFY(tempDir.isValid());
 
     AppCore::Options opts;
-    opts.instanceKey = QStringLiteral("ClipStudio_Test_I18n_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.instanceKey = QStringLiteral("Fragman_Test_I18n_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
     opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
-    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/fragman.log"));
     opts.enableTray = false;
     opts.enableNativeHotkeys = false;
     opts.enableNativeSystemIntegration = false;

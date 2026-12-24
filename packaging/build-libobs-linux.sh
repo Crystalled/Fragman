@@ -141,7 +141,7 @@ fi
 
 CREATED_WORK_DIR=0
 if [[ -z "${WORK_DIR}" ]]; then
-    WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/clipstudio-libobs.XXXXXX")"
+    WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/fragman-libobs.XXXXXX")"
     CREATED_WORK_DIR=1
 else
     mkdir -p "${WORK_DIR}"

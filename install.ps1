@@ -3,10 +3,10 @@
     $ProgressPreference = 'SilentlyContinue'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-    $base = 'https://github.com/Crystalled/ClipStudio/releases/latest/download'
-    $name = 'ClipStudio-Setup.exe'
+    $base = 'https://github.com/Crystalled/Fragman/releases/latest/download'
+    $name = 'Fragman-Setup.exe'
     $setup = Join-Path $env:TEMP $name
-    $sums = Join-Path $env:TEMP 'ClipStudio-SHA256SUMS'
+    $sums = Join-Path $env:TEMP 'Fragman-SHA256SUMS'
 
     try {
         Write-Host "Downloading $name..."

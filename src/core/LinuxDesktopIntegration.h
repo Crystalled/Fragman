@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace clipstudio {
+namespace fragman {
 
 QString desktopAppId();
 

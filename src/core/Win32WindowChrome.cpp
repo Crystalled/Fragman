@@ -14,7 +14,7 @@
 #include <windowsx.h>
 #endif
 
-namespace clipstudio {
+namespace fragman {
 
 Win32WindowChrome::Win32WindowChrome() = default;
 

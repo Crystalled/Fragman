@@ -18,7 +18,7 @@
 class QQuickItem;
 class QQuickWindow;
 
-namespace clipstudio {
+namespace fragman {
 
 class Win32WindowChrome
 #ifdef _WIN32

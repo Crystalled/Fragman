@@ -11,7 +11,7 @@
 struct sqlite3;
 struct sqlite3_stmt;
 
-namespace clipstudio {
+namespace fragman {
 
 struct MediaItem {
     qint64 id = 0;

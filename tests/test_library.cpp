@@ -32,7 +32,7 @@
 
 #include <memory>
 
-using namespace clipstudio;
+using namespace fragman;
 
 namespace {
 
@@ -400,9 +400,9 @@ void TestLibrary::testAppCoreEndToEndAndUiPreview()
 
     auto backend = std::make_shared<MockGameBackend>();
     AppCore::Options opts;
-    opts.instanceKey = QStringLiteral("ClipStudio_Test_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.instanceKey = QStringLiteral("Fragman_Test_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
     opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
-    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/fragman.log"));
     opts.databasePath = tempDir.filePath(QStringLiteral("library.db"));
     opts.thumbnailCacheDir = tempDir.filePath(QStringLiteral("thumbnails"));
     opts.enableTray = false;
@@ -426,8 +426,8 @@ void TestLibrary::testAppCoreEndToEndAndUiPreview()
     core.thumbnailer()->waitForDone();
     QCoreApplication::processEvents();
 
-    if (qEnvironmentVariableIsSet("CLIPSTUDIO_PREVIEW_DIR")) {
-        const QString previewDir = qEnvironmentVariable("CLIPSTUDIO_PREVIEW_DIR");
+    if (qEnvironmentVariableIsSet("FRAGMAN_PREVIEW_DIR")) {
+        const QString previewDir = qEnvironmentVariable("FRAGMAN_PREVIEW_DIR");
         const QString capRoot = tempDir.filePath(QStringLiteral("Captures"));
         QDir().mkpath(capRoot);
 
@@ -546,7 +546,7 @@ void TestLibrary::testRescanKeepsMetadataAndPruneSparesDetachedDrives()
 
 #ifdef __linux__
     MediaItem detached = item;
-    detached.filePath = QStringLiteral("/run/media/clipstudio-test-user/NoSuchDrive/fav.mp4");
+    detached.filePath = QStringLiteral("/run/media/fragman-test-user/NoSuchDrive/fav.mp4");
     const qint64 detachedId = db.upsertMedia(detached);
     QVERIFY(detachedId > 0);
 #endif
@@ -630,7 +630,7 @@ void TestLibrary::testGameNames()
     QCOMPARE(game_names::fromProcess(QStringLiteral("LeagueClientUx")), QStringLiteral("League of Legends"));
     QCOMPARE(game_names::fromProcess(QStringLiteral("VALORANT-Win64-Shipping.exe")), QStringLiteral("VALORANT"));
     QCOMPARE(game_names::fromProcess(QStringLiteral("steamwebhelper")), QString());
-    QCOMPARE(game_names::fromProcess(QStringLiteral("ClipStudio")), QString());
+    QCOMPARE(game_names::fromProcess(QStringLiteral("Fragman")), QString());
 }
 
 void TestLibrary::testTitlesAndDates()
@@ -656,7 +656,7 @@ void TestLibrary::testTitlesAndDates()
     shot.mediaType = QStringLiteral("screenshot");
     shot.fileName = QStringLiteral("firefox_2026-12-23_15-46-25-599.png");
     QCOMPARE(media_text::source(shot), QStringLiteral("Firefox"));
-    shot.fileName = QStringLiteral("ClipStudio_2026-12-23_15-46-25-599.png");
+    shot.fileName = QStringLiteral("Fragman_2026-12-23_15-46-25-599.png");
     QCOMPARE(media_text::source(shot), QString());
     shot.fileName = QStringLiteral("holiday.png");
     QCOMPARE(media_text::source(shot), QString());
@@ -680,7 +680,7 @@ void TestLibrary::testOldLibraryGameNamesAreCleaned()
     {
         Database db;
         QVERIFY(db.open(path));
-        own = db.upsertMedia(item(QStringLiteral("ClipStudio_1.mp4"), QStringLiteral("ClipStudio")));
+        own = db.upsertMedia(item(QStringLiteral("Fragman_1.mp4"), QStringLiteral("Fragman")));
         league = db.upsertMedia(item(QStringLiteral("b.mp4"), QStringLiteral("LeagueClientUx")));
         QVERIFY(own > 0 && league > 0);
     }

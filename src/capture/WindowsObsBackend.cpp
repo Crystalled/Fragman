@@ -32,12 +32,12 @@
 #include <softpub.h>
 #endif
 
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
 #include <obs.h>
 #include <util/platform.h>
 #endif
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 
@@ -187,7 +187,7 @@ void resolveMonitorSelection(
 }
 #endif
 
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
 std::atomic<bool> g_obsEncoderFaultDetected{false};
 std::atomic<bool> g_obsAmfTextureOomDetected{false};
 std::atomic<bool> g_obsDriverWedged{false};
@@ -535,7 +535,7 @@ bool WindowsObsBackend::initialize(const CaptureConfig& cfg)
             m_forceMonitorWgc = false;
         }
         m_config = cfg;
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
         for (std::size_t i = 0; i < m_audioSources.size(); ++i) {
             const AudioTrackConfig& track = cfg.audioTracks[i];
             if (m_audioSources[i]) {
@@ -554,7 +554,7 @@ bool WindowsObsBackend::initialize(const CaptureConfig& cfg)
     m_health = CaptureHealth::Idle;
     m_lastError.clear();
 
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     const std::filesystem::path exeDir = []() -> std::filesystem::path {
         wchar_t buf[1024]{};
         const DWORD len = GetModuleFileNameW(nullptr, buf, 1024);
@@ -567,9 +567,9 @@ bool WindowsObsBackend::initialize(const CaptureConfig& cfg)
         wchar_t localAppDataBuf[MAX_PATH]{};
         const DWORD envLen = GetEnvironmentVariableW(L"LOCALAPPDATA", localAppDataBuf, MAX_PATH);
         if (envLen > 0 && envLen < MAX_PATH) {
-            obsConfigDir = std::filesystem::path(localAppDataBuf) / "ClipStudio" / "obs-config";
+            obsConfigDir = std::filesystem::path(localAppDataBuf) / "Fragman" / "obs-config";
         } else {
-            obsConfigDir = std::filesystem::temp_directory_path(ec) / "ClipStudio" / "obs-config";
+            obsConfigDir = std::filesystem::temp_directory_path(ec) / "Fragman" / "obs-config";
         }
         std::filesystem::create_directories(obsConfigDir, ec);
         const std::string obsConfigUtf8 = pathToGenericUtf8(obsConfigDir);
@@ -644,7 +644,7 @@ void WindowsObsBackend::shutdown()
     }
     m_replayArmed = false;
     m_recordingActive = false;
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     if (!g_obsDriverWedged.load(std::memory_order_acquire)) {
         destroyActiveObsObjectsBounded(2000);
     }
@@ -652,7 +652,7 @@ void WindowsObsBackend::shutdown()
     destroyActiveObsObjects();
 #endif
 
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     m_libobsLoaded = false;
 #endif
 
@@ -662,7 +662,7 @@ void WindowsObsBackend::shutdown()
 
 void WindowsObsBackend::shutdownProcessGlobal()
 {
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     if (g_obsDriverWedged.load(std::memory_order_acquire)) {
         return;
     }
@@ -713,7 +713,7 @@ bool WindowsObsBackend::verifySignedGameCaptureHook() const
 
 bool WindowsObsBackend::ensureWinCaptureLoaded()
 {
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     static bool s_winCaptureLoaded = false;
     if (s_winCaptureLoaded) {
         return true;
@@ -750,10 +750,10 @@ bool WindowsObsBackend::ensureWinCaptureLoaded()
 
 bool WindowsObsBackend::ensureActivePipeline()
 {
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     if (!m_libobsLoaded || g_obsDriverWedged.load(std::memory_order_acquire)) {
         if (g_obsDriverWedged.load(std::memory_order_acquire)) {
-            m_lastError = "GPU encoder driver wedged; restart ClipStudio to reinitialize capture.";
+            m_lastError = "GPU encoder driver wedged; restart Fragman to reinitialize capture.";
             m_health = CaptureHealth::EncoderError;
         }
         return false;
@@ -846,7 +846,7 @@ bool WindowsObsBackend::ensureActivePipeline()
         obs_data_set_int(vSettings, "method", 2);
         obs_data_set_bool(vSettings, "cursor", true);
     }
-    m_videoSource = obs_source_create(videoSourceId, "clipstudio_video", vSettings, nullptr);
+    m_videoSource = obs_source_create(videoSourceId, "fragman_video", vSettings, nullptr);
     obs_data_release(vSettings);
     if (!m_videoSource) {
         m_lastError = "Failed to create libobs capture source";
@@ -1008,7 +1008,7 @@ bool WindowsObsBackend::ensureActivePipeline()
             obs_data_set_string(aSettings, "device_id", resolvedDeviceId.c_str());
             obs_data_set_bool(aSettings, "use_device_timing", false);
         }
-        obs_source_t* aSrc = obs_source_create(effectiveSrcId, ("clipstudio_audio_" + std::to_string(i)).c_str(), aSettings, nullptr);
+        obs_source_t* aSrc = obs_source_create(effectiveSrcId, ("fragman_audio_" + std::to_string(i)).c_str(), aSettings, nullptr);
         obs_data_release(aSettings);
         if (aSrc) {
             obs_source_set_volume(aSrc, gainDbToMultiplier(trackCfg.gainDb));
@@ -1111,7 +1111,7 @@ bool WindowsObsBackend::ensureActivePipeline()
 std::vector<std::string> WindowsObsBackend::buildEncoderCandidateListLocked(const SelectedEncoderSpec& encSpec) const
 {
     std::vector<std::string> out;
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     auto isObsEncoderRegistered = [](std::string_view targetId) -> bool {
         std::size_t idx = 0;
         const char* id = nullptr;
@@ -1272,7 +1272,7 @@ bool WindowsObsBackend::createVideoEncoderForIdLocked(
     int targetVideoKbps,
     int targetMaxKbps)
 {
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     if (encoderId.empty()) {
         return false;
     }
@@ -1374,7 +1374,7 @@ bool WindowsObsBackend::createVideoEncoderForIdLocked(
         obs_data_set_int(eSettings, "max_bitrate", targetMaxKbps > 0 ? targetMaxKbps : 20000);
     }
 
-    m_videoEncoder = obs_video_encoder_create(encoderId.c_str(), "clipstudio_venc", eSettings, nullptr);
+    m_videoEncoder = obs_video_encoder_create(encoderId.c_str(), "fragman_venc", eSettings, nullptr);
     obs_data_release(eSettings);
     if (!m_videoEncoder) {
         return false;
@@ -1394,7 +1394,7 @@ bool WindowsObsBackend::createVideoEncoderForIdLocked(
 
 bool WindowsObsBackend::tryAdvanceFallbackVideoEncoderLocked()
 {
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     if (m_replayArmed || m_recordingActive) {
         return false;
     }
@@ -1450,7 +1450,7 @@ bool WindowsObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
     m_activeVideoSourceId.clear();
     m_activeEncoderCandidates.clear();
     m_activeEncoderCandidateIdx = 0;
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     struct DetachableObsObjects {
         std::shared_ptr<process_audio::Router> audioRouter;
         obs_output_t* replayOut = nullptr;
@@ -1592,7 +1592,7 @@ bool WindowsObsBackend::armReplayLocked(int seconds, int maxRamMb)
         return false;
     }
 
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     if (m_replayArmed && m_replayOutput) {
         return true;
     }
@@ -1604,7 +1604,7 @@ bool WindowsObsBackend::armReplayLocked(int seconds, int maxRamMb)
     while (true) {
         obs_data_t* settings = obs_data_create();
         obs_data_set_string(settings, "directory", m_config.outputDirectory.c_str());
-        obs_data_set_string(settings, "format", "ClipStudio_%CCYY-%MM-%DD_%hh-%mm-%ss");
+        obs_data_set_string(settings, "format", "Fragman_%CCYY-%MM-%DD_%hh-%mm-%ss");
         obs_data_set_string(settings, "extension", m_config.useHybridMp4 ? "mp4" : "mkv");
         obs_data_set_bool(settings, "allow_spaces", false);
         if (m_config.useHybridMp4) {
@@ -1613,7 +1613,7 @@ bool WindowsObsBackend::armReplayLocked(int seconds, int maxRamMb)
         obs_data_set_int(settings, "max_time_sec", rSpec.maxTimeSec);
         obs_data_set_int(settings, "max_size_mb", rSpec.maxRamMb);
 
-        m_replayOutput = obs_output_create(rSpec.obsOutputId.c_str(), "clipstudio_replay", settings, nullptr);
+        m_replayOutput = obs_output_create(rSpec.obsOutputId.c_str(), "fragman_replay", settings, nullptr);
         obs_data_release(settings);
         if (!m_replayOutput) {
             m_lastError = "Failed to create replay_buffer output";
@@ -1665,7 +1665,7 @@ void WindowsObsBackend::disarmReplay()
         return;
     }
     m_replayArmed = false;
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     stopAndReleaseObsOutput(m_replayOutput, true);
 #endif
     releasePipelineIfIdle();
@@ -1681,7 +1681,7 @@ bool WindowsObsBackend::saveReplay()
     if (!m_replayArmed || !m_replayOutput) {
         return false;
     }
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     proc_handler_t* ph = obs_output_get_proc_handler(m_replayOutput);
     if (!ph) {
         return false;
@@ -1717,7 +1717,7 @@ bool WindowsObsBackend::startRecordingLocked()
         return false;
     }
 
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     const ActiveWindowInfo activeWin = getActiveWindow();
     const std::string outPath = buildOutputFilePath(m_config, activeWin);
     std::error_code ec;
@@ -1732,7 +1732,7 @@ bool WindowsObsBackend::startRecordingLocked()
             obs_data_set_string(settings, "muxer_settings", "movflags=frag_keyframe+empty_moov+delay_moov");
         }
 
-        m_recordOutput = obs_output_create(rSpec.obsOutputId.c_str(), "clipstudio_record", settings, nullptr);
+        m_recordOutput = obs_output_create(rSpec.obsOutputId.c_str(), "fragman_record", settings, nullptr);
         obs_data_release(settings);
         if (!m_recordOutput) {
             m_lastError = "Failed to create recording output";
@@ -1782,7 +1782,7 @@ void WindowsObsBackend::stopRecording()
         return;
     }
     m_recordingActive = false;
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     stopAndReleaseObsOutput(m_recordOutput);
 #endif
     releasePipelineIfIdle();
@@ -2009,7 +2009,7 @@ EncoderCapabilities WindowsObsBackend::detectHardwareEncoders()
     EncoderCapabilities caps;
     caps.x264 = true;
 
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     if (m_libobsLoaded) {
         std::size_t idx = 0;
         const char* encoderId = nullptr;
@@ -2069,7 +2069,7 @@ bool WindowsObsBackend::isRecording() const
 std::uint64_t WindowsObsBackend::currentLiveFrameCountLocked() const
 {
     std::uint64_t liveFrames = m_frameCounter;
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     if (m_libobsLoaded && (m_replayArmed || m_recordingActive)) {
         obs_output_t* activeOut = m_recordOutput ? m_recordOutput : m_replayOutput;
         if (activeOut) {
@@ -2107,7 +2107,7 @@ CaptureHealthSnapshot WindowsObsBackend::healthSnapshot() const
     snap.activeEncoderId = m_activeEncoderId;
     snap.activeVideoSourceId = m_activeVideoSourceId;
 
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     if (g_obsDriverWedged.load(std::memory_order_acquire) ||
         g_obsEncoderFaultDetected.load(std::memory_order_acquire)) {
         snap.state = CaptureHealth::EncoderError;
@@ -2154,7 +2154,7 @@ bool WindowsObsBackend::recoverPipeline()
     if (!m_initialized || !m_libobsLoaded) {
         return false;
     }
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     if (g_obsDriverWedged.load(std::memory_order_acquire)) {
         m_replayArmed = false;
         m_recordingActive = false;

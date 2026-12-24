@@ -20,7 +20,7 @@
 #include <cmath>
 #include <utility>
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 

@@ -9,10 +9,10 @@
 #include <unordered_set>
 
 // Windows capture of the sound of single programs, or of everything except this one.
-namespace clipstudio::process_audio {
+namespace fragman::process_audio {
 
 // Source id of the capture. The "pid" setting selects one program; 0 records everything but this process.
-inline constexpr const char* kSourceId = "clipstudio_system_audio_loopback";
+inline constexpr const char* kSourceId = "fragman_system_audio_loopback";
 
 bool isSupported();
 void registerSource();

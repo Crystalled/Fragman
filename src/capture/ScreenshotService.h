@@ -9,7 +9,7 @@
 
 #include <functional>
 
-namespace clipstudio {
+namespace fragman {
 
 class ConfigManager;
 class ICaptureBackend;
@@ -49,7 +49,7 @@ public:
     static QPair<QString, QString> resolveFormatAndExtension(const QString& configuredFormat);
 
 signals:
-    void screenshotCaptured(const clipstudio::ScreenshotService::CaptureResult& result);
+    void screenshotCaptured(const fragman::ScreenshotService::CaptureResult& result);
 
 private:
     QImage grabVirtualDesktop(QRect* virtualBoundsOut = nullptr) const;

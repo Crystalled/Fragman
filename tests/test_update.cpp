@@ -13,7 +13,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace clipstudio;
+using namespace fragman;
 
 namespace {
 
@@ -128,16 +128,16 @@ void TestUpdate::init()
     m_dir = std::make_unique<QTemporaryDir>();
     m_library = QByteArray(200000, 'q');
 
-    write(app(QStringLiteral("ClipStudio.exe")), "old exe");
+    write(app(QStringLiteral("Fragman.exe")), "old exe");
     write(app(QStringLiteral("library.dll")), m_library);
     write(app(QStringLiteral("qml/Gone.qml")), "gone");
     write(app(QStringLiteral("unins000.exe")), "uninstaller");
     write(app(QStringLiteral("notes.txt")), "user file");
-    write(app(QStringLiteral("files.txt")), "ClipStudio.exe\nfiles.txt\nlibrary.dll\nqml/Gone.qml\n../outside.txt\n");
+    write(app(QStringLiteral("files.txt")), "Fragman.exe\nfiles.txt\nlibrary.dll\nqml/Gone.qml\n../outside.txt\n");
     write(m_dir->filePath(QStringLiteral("outside.txt")), "outside");
 
     const QString release = m_dir->filePath(QStringLiteral("release"));
-    write(release + QStringLiteral("/ClipStudio.exe"), "new exe");
+    write(release + QStringLiteral("/Fragman.exe"), "new exe");
     write(release + QStringLiteral("/library.dll"), m_library);
     write(release + QStringLiteral("/qml/New.qml"), "new qml");
 
@@ -154,7 +154,7 @@ void TestUpdate::init()
 
 void TestUpdate::verifyOldVersion() const
 {
-    QCOMPARE(read(app(QStringLiteral("ClipStudio.exe"))), QByteArray("old exe"));
+    QCOMPARE(read(app(QStringLiteral("Fragman.exe"))), QByteArray("old exe"));
     QCOMPARE(read(app(QStringLiteral("library.dll"))), m_library);
     QCOMPARE(read(app(QStringLiteral("qml/Gone.qml"))), QByteArray("gone"));
     QVERIFY(!QFile::exists(app(QStringLiteral("qml/New.qml"))));
@@ -221,7 +221,7 @@ void TestUpdate::testAppliesAndCleansUp()
 {
     QCOMPARE(runCheck(), QStringLiteral("ready"));
     QVERIFY(update::apply(appDir(), QStringLiteral("1.0.0")));
-    QCOMPARE(read(app(QStringLiteral("ClipStudio.exe"))), QByteArray("new exe"));
+    QCOMPARE(read(app(QStringLiteral("Fragman.exe"))), QByteArray("new exe"));
     QCOMPARE(read(app(QStringLiteral("qml/New.qml"))), QByteArray("new qml"));
     QVERIFY(!QFile::exists(app(QStringLiteral("qml/Gone.qml"))));
     QCOMPARE(read(app(QStringLiteral("notes.txt"))), QByteArray("user file"));
@@ -278,7 +278,7 @@ void TestUpdate::testServerWithoutRanges()
 void TestUpdate::testDamagedStagingIsNotApplied()
 {
     QCOMPARE(runCheck(), QStringLiteral("ready"));
-    write(update::stagedFilePath(appDir(), QStringLiteral("ClipStudio.exe")), "tampered");
+    write(update::stagedFilePath(appDir(), QStringLiteral("Fragman.exe")), "tampered");
     QVERIFY(!update::apply(appDir(), QStringLiteral("1.0.0")));
     verifyOldVersion();
     QVERIFY(update::readyVersion(appDir(), QStringLiteral("1.0.0")).isEmpty());
@@ -303,7 +303,7 @@ void TestUpdate::prepareImages()
     // Replaced bytes, plus an insertion that shifts everything after it.
     m_newImage = data.first(1000000) + QByteArray(50001, 'n') + data.sliced(1040000);
 
-    const QString path = m_dir->filePath(QStringLiteral("images/My ClipStudio.AppImage"));
+    const QString path = m_dir->filePath(QStringLiteral("images/My Fragman.AppImage"));
     write(path, m_oldImage);
     QVERIFY(QFile::setPermissions(path, QFile::permissions(path) | QFile::ExeOwner));
     write(m_dir->filePath(QStringLiteral("images/files.txt")), "holiday.jpg\n");
@@ -316,7 +316,7 @@ void TestUpdate::prepareImages()
     write(release, m_newImage);
     QVERIFY2(update::createImageManifest(release, QStringLiteral("1.1.0"), manifest, &error), qPrintable(error));
     m_server->files.insert(QStringLiteral("/latest/download/update-linux-x86_64.json"), read(manifest));
-    m_server->files.insert(QStringLiteral("/download/v1.1.0/ClipStudio-x86_64.AppImage"), m_newImage);
+    m_server->files.insert(QStringLiteral("/download/v1.1.0/Fragman-x86_64.AppImage"), m_newImage);
 }
 
 void TestUpdate::testImageUpdate()
@@ -353,7 +353,7 @@ void TestUpdate::testImageResumes()
 void TestUpdate::testDamagedImage()
 {
     prepareImages();
-    m_server->files[QStringLiteral("/download/v1.1.0/ClipStudio-x86_64.AppImage")].fill('x');
+    m_server->files[QStringLiteral("/download/v1.1.0/Fragman-x86_64.AppImage")].fill('x');
     QTest::ignoreMessage(QtWarningMsg, "Updater: a downloaded file is damaged");
     QCOMPARE(runCheck(m_image), QStringLiteral("error"));
     QVERIFY(update::readyVersion(m_image.dir, QStringLiteral("1.0.0")).isEmpty());

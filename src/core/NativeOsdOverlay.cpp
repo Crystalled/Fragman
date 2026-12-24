@@ -33,7 +33,7 @@
 #include <dwmapi.h>
 #endif
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 
@@ -289,7 +289,7 @@ void drawProgressBar(
 
 #ifdef _WIN32
 
-constexpr wchar_t kOsdWindowClassName[] = L"ClipStudioNativeOsdWndClass";
+constexpr wchar_t kOsdWindowClassName[] = L"FragmanNativeOsdWndClass";
 
 LRESULT CALLBACK osdWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
@@ -972,7 +972,7 @@ bool NativeOsdOverlay::ensureNativeWindow()
     HWND hwnd = CreateWindowExW(
         exStyle,
         kOsdWindowClassName,
-        L"ClipStudioOsd",
+        L"FragmanOsd",
         WS_POPUP,
         0, 0, 1, 1,
         nullptr,

@@ -10,7 +10,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 
-namespace clipstudio {
+namespace fragman {
 
 class Thumbnailer;
 

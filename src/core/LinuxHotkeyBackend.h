@@ -12,21 +12,21 @@
 
 #include <cstdint>
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
 #include <QDBusObjectPath>
 class QDBusArgument;
 class QDBusServiceWatcher;
 #endif
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_XCB)
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
 struct xcb_connection_t;
 struct _XCBKeySymbols;
 using xcb_key_symbols_t = struct _XCBKeySymbols;
 #endif
 
-namespace clipstudio {
+namespace fragman {
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
 struct PortalShortcut {
     QString id;
     QVariantMap properties;
@@ -52,15 +52,15 @@ public:
     bool isPortalActive() const;
 
 signals:
-    void actionTriggered(clipstudio::HotkeyManager::HotkeyAction action);
-    void portalBindingsSynced(const QMap<clipstudio::HotkeyManager::HotkeyAction, QString>& bindings);
+    void actionTriggered(fragman::HotkeyManager::HotkeyAction action);
+    void portalBindingsSynced(const QMap<fragman::HotkeyManager::HotkeyAction, QString>& bindings);
     void portalStateChanged(bool active);
 
 protected:
     bool nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result) override;
 
 private:
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
     void initializePortal(const QList<HotkeyManager::HotkeyBinding>& bindings);
     void createPortalSession();
     void schedulePortalSession(int delayMs);
@@ -83,10 +83,10 @@ private slots:
                            qulonglong timestamp,
                            const QVariantMap& options);
     void onPortalShortcutsChanged(const QDBusObjectPath& sessionHandle,
-                                  const QList<clipstudio::PortalShortcut>& shortcuts);
+                                  const QList<fragman::PortalShortcut>& shortcuts);
 #endif
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_XCB)
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
 private:
     struct GrabbedXcbKey {
         HotkeyManager::HotkeyAction action = HotkeyManager::HotkeyAction::SaveReplay;
@@ -105,7 +105,7 @@ private:
     QList<HotkeyManager::HotkeyBinding> m_pendingBindings;
     bool m_portalActive = false;
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
     bool m_portalSignalsConnected = false;
     bool m_sessionClosedConnected = false;
     bool m_bindRequested = false;
@@ -120,7 +120,7 @@ private:
     QString m_pendingListRequestPath;
 #endif
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_XCB)
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
     bool m_x11Active = false;
     bool m_xcbFilterInstalled = false;
     xcb_connection_t* m_xcbConnection = nullptr;
@@ -135,7 +135,7 @@ private:
 
 }
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
-Q_DECLARE_METATYPE(clipstudio::PortalShortcut)
-Q_DECLARE_METATYPE(QList<clipstudio::PortalShortcut>)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
+Q_DECLARE_METATYPE(fragman::PortalShortcut)
+Q_DECLARE_METATYPE(QList<fragman::PortalShortcut>)
 #endif

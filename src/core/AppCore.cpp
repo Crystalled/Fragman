@@ -8,6 +8,7 @@
 #endif
 #include "core/ConfigManager.h"
 #include "capture/AudioLevels.h"
+#include "core/FormerName.h"
 #include "core/HotkeyManager.h"
 #ifdef __linux__
 #include "core/LinuxDesktopIntegration.h"
@@ -90,30 +91,30 @@
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
-#ifdef CLIPSTUDIO_HAS_QT_MULTIMEDIA
+#ifdef FRAGMAN_HAS_QT_MULTIMEDIA
 #include <QSoundEffect>
 #endif
 #endif
 
-Q_IMPORT_QML_PLUGIN(ClipStudio_UIPlugin)
+Q_IMPORT_QML_PLUGIN(Fragman_UIPlugin)
 
 static void initBundledTranslationsResource()
 {
-#ifdef CLIPSTUDIO_HAS_I18N_RESOURCES
-    Q_INIT_RESOURCE(clipstudio_i18n);
+#ifdef FRAGMAN_HAS_I18N_RESOURCES
+    Q_INIT_RESOURCE(fragman_i18n);
 #endif
 }
 
 static void initBundledIconsResource()
 {
-#ifdef CLIPSTUDIO_HAS_ICON_RESOURCES
-    Q_INIT_RESOURCE(clipstudio_icons);
+#ifdef FRAGMAN_HAS_ICON_RESOURCES
+    Q_INIT_RESOURCE(fragman_icons);
 #endif
 }
 
 namespace {
 
-std::atomic<clipstudio::AppCore*> g_activeLogTarget{nullptr};
+std::atomic<fragman::AppCore*> g_activeLogTarget{nullptr};
 std::atomic<spdlog::logger*> g_activeSpdLogger{nullptr};
 
 qint64 readProcessMemoryBytes()
@@ -180,7 +181,7 @@ QString formatDisplaySaveLocation(const QString& directoryPath)
 {
     const QString trimmed = directoryPath.trimmed();
     if (trimmed.isEmpty()) {
-        return QStringLiteral("ClipStudio");
+        return QStringLiteral("Fragman");
     }
 
     const QString clean = QDir::cleanPath(trimmed);
@@ -366,7 +367,7 @@ QString lookupLinuxGpuName()
 
 }
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 
@@ -514,9 +515,9 @@ QString AppCore::resolveDefaultLogPath()
 {
     QString baseDir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     if (baseDir.isEmpty()) {
-        baseDir = QDir::homePath() + QStringLiteral("/.local/share/ClipStudio");
+        baseDir = QDir::homePath() + QStringLiteral("/.local/share/Fragman");
     }
-    return QDir(baseDir).filePath(QStringLiteral("logs/clipstudio.log"));
+    return QDir(baseDir).filePath(QStringLiteral("logs/fragman.log"));
 }
 
 bool AppCore::acquireSingleInstanceLock()
@@ -658,10 +659,13 @@ bool AppCore::initialize()
     }
 
 #ifdef _WIN32
-    // The installation may have moved since the entry was written.
-    if (m_options.enableNativeSystemIntegration && m_config->startWithSystem() &&
+    if (m_options.enableNativeSystemIntegration &&
         Updater::Installation::detect().kind == Updater::Installation::Kind::Files) {
-        setStartWithSystem(true);
+        former_name::updateInstallation(QCoreApplication::applicationDirPath());
+        // The installation may have moved since the entry was written.
+        if (m_config->startWithSystem()) {
+            setStartWithSystem(true);
+        }
     }
 #endif
 #ifdef __linux__
@@ -1161,7 +1165,7 @@ void AppCore::setupLibrarySubsystem()
         } else {
             QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
             if (dataDir.isEmpty()) {
-                dataDir = QDir::homePath() + QStringLiteral("/.local/share/ClipStudio");
+                dataDir = QDir::homePath() + QStringLiteral("/.local/share/Fragman");
             }
             dbPath = QDir(dataDir).filePath(QStringLiteral("library.db"));
         }
@@ -1174,7 +1178,7 @@ void AppCore::setupLibrarySubsystem()
         } else {
             QString cacheDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
             if (cacheDir.isEmpty()) {
-                cacheDir = QDir::homePath() + QStringLiteral("/.cache/ClipStudio");
+                cacheDir = QDir::homePath() + QStringLiteral("/.cache/Fragman");
             }
             thumbDir = QDir(cacheDir).filePath(QStringLiteral("thumbnails"));
         }
@@ -1245,7 +1249,7 @@ void AppCore::setupLogger()
         auto consoleSink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
 
         std::vector<spdlog::sink_ptr> sinks{fileSink, consoleSink};
-        m_logger = std::make_shared<spdlog::logger>("clipstudio", sinks.begin(), sinks.end());
+        m_logger = std::make_shared<spdlog::logger>("fragman", sinks.begin(), sinks.end());
         spdlog::set_default_logger(m_logger);
         m_logger->set_pattern("[%Y-%m-%d %H:%M:%S.%e] [%l] %v");
 #ifdef NDEBUG
@@ -1385,7 +1389,7 @@ QIcon AppCore::createAppIcon()
     QIcon icon;
     constexpr std::array<int, 7> iconSizes{16, 24, 32, 48, 64, 128, 256};
     for (const int sz : iconSizes) {
-        const QPixmap pm(QStringLiteral(":/icons/clipstudio_%1.png").arg(sz));
+        const QPixmap pm(QStringLiteral(":/icons/fragman_%1.png").arg(sz));
         if (!pm.isNull()) {
             icon.addPixmap(pm);
         }
@@ -1465,7 +1469,7 @@ void AppCore::setupTrayIcon()
 
     m_trayIcon = std::make_unique<QSystemTrayIcon>(m_appIcon);
     m_trayIcon->setContextMenu(m_trayMenu.get());
-    m_trayIcon->setToolTip(QStringLiteral("ClipStudio"));
+    m_trayIcon->setToolTip(QStringLiteral("Fragman"));
 
     connect(m_trayIcon.get(), &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
         if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) {
@@ -1522,7 +1526,7 @@ void AppCore::updateTrayMenuTexts()
     if (m_quitAction) {
         m_quitAction->setText(tr("Çıkış"));
     }
-    m_trayIcon->setToolTip(QStringLiteral("ClipStudio — %1").arg(statusText()));
+    m_trayIcon->setToolTip(QStringLiteral("Fragman — %1").arg(statusText()));
 }
 
 ConfigManager* AppCore::configManager() const { return m_config.get(); }
@@ -1805,11 +1809,11 @@ void AppCore::showOsdNotification(const QString& title, const QString& detail, c
     if (m_config) {
         const QString wavPath = m_config->osdSoundPath();
         if (!wavPath.isEmpty() && QFileInfo::exists(wavPath)) {
-#ifdef CLIPSTUDIO_HAS_QT_MULTIMEDIA
-            auto* effect = findChild<QSoundEffect*>(QStringLiteral("clipstudio_osd_sound"));
+#ifdef FRAGMAN_HAS_QT_MULTIMEDIA
+            auto* effect = findChild<QSoundEffect*>(QStringLiteral("fragman_osd_sound"));
             if (!effect) {
                 effect = new QSoundEffect(this);
-                effect->setObjectName(QStringLiteral("clipstudio_osd_sound"));
+                effect->setObjectName(QStringLiteral("fragman_osd_sound"));
             }
             effect->setSource(QUrl::fromLocalFile(wavPath));
             effect->play();
@@ -2855,7 +2859,8 @@ void AppCore::writeAutostartEntry(bool enabled)
         configHome = QDir::homePath() + QStringLiteral("/.config");
     }
     const QString autostartDir = QDir(configHome).filePath(QStringLiteral("autostart"));
-    const QString desktopPath = QDir(autostartDir).filePath(QStringLiteral("clipstudio.desktop"));
+    const QString desktopPath = QDir(autostartDir).filePath(QStringLiteral("fragman.desktop"));
+    QFile::remove(QDir(autostartDir).filePath(QStringLiteral("clipstudio.desktop")));
     if (!enabled) {
         QFile::remove(desktopPath);
         return;
@@ -2864,9 +2869,9 @@ void AppCore::writeAutostartEntry(bool enabled)
     const QString content = QStringLiteral(
         "[Desktop Entry]\n"
         "Type=Application\n"
-        "Name=ClipStudio\n"
+        "Name=Fragman\n"
         "Exec=%1 --minimized\n"
-        "Icon=clipstudio\n"
+        "Icon=fragman\n"
         "X-GNOME-Autostart-enabled=true\n").arg(desktopExecArgument(launchCommandPath()));
     QFile current(desktopPath);
     if (current.open(QIODevice::ReadOnly) && current.readAll() == content.toUtf8()) {
@@ -2888,7 +2893,12 @@ void AppCore::refreshAutostartEntry()
     if (configHome.isEmpty()) {
         configHome = QDir::homePath() + QStringLiteral("/.config");
     }
-    QFile entry(QDir(configHome).filePath(QStringLiteral("autostart/clipstudio.desktop")));
+    const QDir autostart(QDir(configHome).filePath(QStringLiteral("autostart")));
+    if (autostart.exists(QStringLiteral("clipstudio.desktop"))) {
+        writeAutostartEntry(true);
+        return;
+    }
+    QFile entry(autostart.filePath(QStringLiteral("fragman.desktop")));
     if (!entry.open(QIODevice::ReadOnly)) {
         return;
     }
@@ -2912,11 +2922,12 @@ void AppCore::setStartWithSystem(bool enabled)
 #ifdef _WIN32
     if (m_options.enableNativeSystemIntegration) {
         QSettings runKey(QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"), QSettings::NativeFormat);
+        runKey.remove(QStringLiteral("ClipStudio"));
         if (enabled) {
             const QString exePath = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
-            runKey.setValue(QStringLiteral("ClipStudio"), QStringLiteral("\"%1\" --minimized").arg(exePath));
+            runKey.setValue(QStringLiteral("Fragman"), QStringLiteral("\"%1\" --minimized").arg(exePath));
         } else {
-            runKey.remove(QStringLiteral("ClipStudio"));
+            runKey.remove(QStringLiteral("Fragman"));
         }
     }
 #elif defined(__linux__)
@@ -2942,6 +2953,7 @@ bool AppCore::setRunAsAdmin(bool enabled)
 #ifdef _WIN32
     if (m_options.enableNativeSystemIntegration) {
         const QString exePath = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
+        // The task keeps its former name, so that switching this off also removes one made by an older version.
         const QString args = enabled
             ? QStringLiteral("/Create /F /TN \"ClipStudioElevatedAutostart\" /SC ONLOGON /RL HIGHEST /TR \"\\\"%1\\\" --minimized\"").arg(exePath)
             : QStringLiteral("/Delete /F /TN \"ClipStudioElevatedAutostart\"");
@@ -3579,7 +3591,7 @@ void AppCore::openWindow()
     engine->rootContext()->setContextProperty(QStringLiteral("appCore"), this);
     engine->addImageProvider(QStringLiteral("backdrop"), new BackdropProvider);
 
-    engine->loadFromModule(QStringLiteral("ClipStudio.UI"), QStringLiteral("Main"));
+    engine->loadFromModule(QStringLiteral("Fragman.UI"), QStringLiteral("Main"));
 
     QQuickWindow* rootWindow = nullptr;
     for (QObject* rootObj : engine->rootObjects()) {
@@ -3591,7 +3603,7 @@ void AppCore::openWindow()
 
     if (!rootWindow) {
         if (m_logger) {
-            m_logger->error("Failed to load ClipStudio.UI/Main QML module.");
+            m_logger->error("Failed to load Fragman.UI/Main QML module.");
         }
         engine.reset();
         return;

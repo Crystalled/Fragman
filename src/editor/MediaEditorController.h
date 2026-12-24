@@ -9,7 +9,7 @@
 #include <QUrl>
 #include <QVariantList>
 
-namespace clipstudio {
+namespace fragman {
 
 class ConfigManager;
 class LibraryModel;

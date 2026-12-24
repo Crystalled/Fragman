@@ -29,7 +29,7 @@
 #include <cstring>
 #include <utility>
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
@@ -42,7 +42,7 @@
 #include <windowsx.h>
 #endif
 
-namespace clipstudio {
+namespace fragman {
 
 class PortalScreenshotWaiter final : public QObject {
     Q_OBJECT
@@ -312,7 +312,7 @@ private:
     bool m_cancelled = false;
 };
 
-#ifdef CLIPSTUDIO_HAS_QT_DBUS
+#ifdef FRAGMAN_HAS_QT_DBUS
 struct PortalCaptureOutcome {
     bool ok = false;
     bool cancelled = false;
@@ -329,7 +329,7 @@ PortalCaptureOutcome captureViaPortal(bool interactive)
         return outcome;
     }
 
-    const QString handleToken = QStringLiteral("clipstudio_%1_%2")
+    const QString handleToken = QStringLiteral("fragman_%1_%2")
         .arg(QCoreApplication::applicationPid())
         .arg(g_portalTokenCounter.fetch_add(1));
 
@@ -772,7 +772,7 @@ QImage ScreenshotService::grabVirtualDesktop(QRect* virtualBoundsOut) const
     return out;
 #elif defined(__linux__)
     if (isWaylandPlatform()) {
-#ifdef CLIPSTUDIO_HAS_QT_DBUS
+#ifdef FRAGMAN_HAS_QT_DBUS
         const PortalCaptureOutcome portal = captureViaPortal(false);
         if (portal.ok && virtualBoundsOut && !portal.image.isNull()) {
             *virtualBoundsOut = QRect(0, 0, portal.image.width(), portal.image.height());
@@ -862,7 +862,7 @@ QRect ScreenshotService::runNativeRegionSelector(const QImage& desktopImage, con
         return {};
     }
 
-    const wchar_t* kClassName = L"ClipStudioGdiRegionSelector";
+    const wchar_t* kClassName = L"FragmanGdiRegionSelector";
     const HINSTANCE hInst = GetModuleHandleW(nullptr);
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(WNDCLASSEXW);
@@ -1108,7 +1108,7 @@ ScreenshotService::CaptureResult ScreenshotService::captureFullscreen()
     return runCapture([this](const ActiveWindowInfo& winInfo) -> CaptureResult {
 #ifdef __linux__
         if (!m_frameProvider && isWaylandPlatform()) {
-#ifdef CLIPSTUDIO_HAS_QT_DBUS
+#ifdef FRAGMAN_HAS_QT_DBUS
             const PortalCaptureOutcome portal = captureViaPortal(false);
             if (portal.cancelled) {
                 CaptureResult cancelled;
@@ -1140,7 +1140,7 @@ ScreenshotService::CaptureResult ScreenshotService::captureRegion()
     return runCapture([this](const ActiveWindowInfo& winInfo) -> CaptureResult {
 #ifdef __linux__
         if (!m_frameProvider && isWaylandPlatform()) {
-#ifdef CLIPSTUDIO_HAS_QT_DBUS
+#ifdef FRAGMAN_HAS_QT_DBUS
             const PortalCaptureOutcome portal = captureViaPortal(true);
             if (portal.cancelled) {
                 CaptureResult cancelled;

@@ -29,12 +29,12 @@
 #include <objbase.h>
 #endif
 
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
 #include <mpv/client.h>
 #include <mpv/render.h>
 #endif
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 
@@ -49,7 +49,7 @@ void retainWindowsMtaForQtWinRtCache()
 }
 #endif
 
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
 QStringList extractMp4TrackNames(const QString& localPath)
 {
     QStringList names;
@@ -161,7 +161,7 @@ void MpvItem::initMpv()
 #ifdef _WIN32
     retainWindowsMtaForQtWinRtCache();
 #endif
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     std::setlocale(LC_NUMERIC, "C");
     m_mpv = mpv_create();
     if (!m_mpv) {
@@ -237,7 +237,7 @@ void MpvItem::destroyMpv()
     if (m_trimClampTimer) {
         m_trimClampTimer->stop();
     }
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (m_renderCtx) {
         mpv_render_context_set_update_callback(m_renderCtx, nullptr, nullptr);
     }
@@ -292,7 +292,7 @@ void MpvItem::requestFrameUpdate()
 void MpvItem::processMpvEvents()
 {
     m_eventsPending.store(false);
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (!m_mpv || m_destroying.load()) {
         return;
     }
@@ -363,7 +363,7 @@ void MpvItem::processMpvEvents()
 
 void MpvItem::handlePropertyChange(const char* name, int format, void* data)
 {
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (!name) {
         return;
     }
@@ -464,7 +464,7 @@ void MpvItem::handlePropertyChange(const char* name, int format, void* data)
 
 void MpvItem::refreshTrackListFromMpv()
 {
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (!m_mpv) {
         return;
     }
@@ -586,7 +586,7 @@ QString MpvItem::buildAudioMixFilter(const QList<AudioTrackEntry>& tracks)
 
 void MpvItem::applyAudioMixing(bool restorePosition)
 {
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (!m_mpv || m_audioTracks.isEmpty()) {
         return;
     }
@@ -766,7 +766,7 @@ void MpvItem::setSource(const QUrl& url)
 
 void MpvItem::loadPendingSource()
 {
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (!m_mpv) {
         return;
     }
@@ -810,7 +810,7 @@ void MpvItem::setVolume(double volume)
         return;
     }
     m_volume = clamped;
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (m_mpv) {
         double targetVol = m_volume;
         mpv_set_property_async(m_mpv, 0, "volume", MPV_FORMAT_DOUBLE, &targetVol);
@@ -826,7 +826,7 @@ void MpvItem::setPlaybackSpeed(double speed)
         return;
     }
     m_playbackSpeed = clamped;
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (m_mpv) {
         mpv_set_property(m_mpv, "speed", MPV_FORMAT_DOUBLE, &m_playbackSpeed);
     }
@@ -840,7 +840,7 @@ void MpvItem::setMuted(bool muted)
         return;
     }
     m_muted = muted;
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (m_mpv) {
         int flag = m_muted ? 1 : 0;
         mpv_set_property_async(m_mpv, 0, "mute", MPV_FORMAT_FLAG, &flag);
@@ -855,7 +855,7 @@ void MpvItem::setHwdecDisabled(bool disabled)
         return;
     }
     m_hwdecDisabled = disabled;
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (m_mpv) {
         mpv_set_property_string(m_mpv, "hwdec", m_hwdecDisabled ? "no" : "auto-copy-safe");
     }
@@ -896,7 +896,7 @@ void MpvItem::applyTrimClampNow()
 
 void MpvItem::syncSeekExact(double seconds)
 {
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (!m_mpv || !m_loaded) {
         return;
     }
@@ -921,7 +921,7 @@ void MpvItem::setLoop(bool loop)
         return;
     }
     m_loop = loop;
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (m_mpv) {
         mpv_set_property_string(m_mpv, "loop-file", loop ? "inf" : "no");
     }
@@ -1012,7 +1012,7 @@ void MpvItem::setPanY(qreal pan)
 
 void MpvItem::play()
 {
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (!m_mpv) {
         return;
     }
@@ -1037,7 +1037,7 @@ void MpvItem::play()
 
 void MpvItem::pause()
 {
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (!m_mpv) {
         return;
     }
@@ -1057,7 +1057,7 @@ void MpvItem::togglePlayPause()
 
 void MpvItem::seek(double seconds)
 {
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (!m_mpv || !m_loaded) {
         return;
     }
@@ -1075,7 +1075,7 @@ void MpvItem::seek(double seconds)
 
 void MpvItem::seekRelative(double deltaSeconds)
 {
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (!m_mpv || !m_loaded) {
         return;
     }
@@ -1092,7 +1092,7 @@ void MpvItem::seekRelative(double deltaSeconds)
 
 void MpvItem::stepFrameForward()
 {
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (!m_mpv || !m_loaded) {
         return;
     }
@@ -1105,7 +1105,7 @@ void MpvItem::stepFrameForward()
 
 void MpvItem::stepFrameBackward()
 {
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (!m_mpv || !m_loaded) {
         return;
     }
@@ -1118,7 +1118,7 @@ void MpvItem::stepFrameBackward()
 
 void MpvItem::stop()
 {
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (m_mpv) {
         const char* cmd[] = {"stop", nullptr};
         mpv_command_async(m_mpv, 0, cmd);
@@ -1298,7 +1298,7 @@ void MpvItem::releaseResources()
 
 QSGNode* MpvItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
 {
-#ifdef CLIPSTUDIO_HAS_LIBMPV
+#ifdef FRAGMAN_HAS_LIBMPV
     if (m_stopped || (!m_loaded && m_source.isEmpty())) {
         delete oldNode;
         m_swBuffer = QImage();

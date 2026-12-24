@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=ClipStudio
+Name=Fragman
 GenericName=Game Clip Recorder
 Comment=Low-overhead game clipping, instant replay, screenshot, and editing studio
-Exec=ClipStudio
-Icon=clipstudio
+Exec=Fragman
+Icon=fragman
 Terminal=false
 Categories=AudioVideo;Video;Recorder;
 Keywords=clip;replay;record;screenshot;gaming;vaapi;
-StartupWMClass=clipstudio
+StartupWMClass=fragman

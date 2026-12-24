@@ -17,14 +17,14 @@
 #include <algorithm>
 #include <utility>
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
 #endif
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 
@@ -898,7 +898,7 @@ void LibraryModel::revealInFolder(const QString& filePath) const
 #elif defined(__linux__)
     const QFileInfo info(filePath);
     const QString absPath = info.absoluteFilePath();
-#ifdef CLIPSTUDIO_HAS_QT_DBUS
+#ifdef FRAGMAN_HAS_QT_DBUS
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (bus.isConnected()) {
         QDBusMessage msg = QDBusMessage::createMethodCall(

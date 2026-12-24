@@ -32,7 +32,7 @@ namespace spdlog {
 class logger;
 }
 
-namespace clipstudio {
+namespace fragman {
 
 class ClipMedia;
 class ConfigManager;
@@ -106,6 +106,7 @@ class AppCore : public QObject {
 
 public:
     struct Options {
+        // Also keeps versions from before the new name from running at the same time.
         QString instanceKey = QStringLiteral("ClipStudio_SingleInstance_v1");
         QString configFilePath;
         QString logFilePath;

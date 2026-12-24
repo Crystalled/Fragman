@@ -8,13 +8,13 @@
 #include <QScreen>
 #include <QStandardPaths>
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusReply>
 #endif
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_XCB)
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
 #include <xcb/xcb.h>
 #endif
 
@@ -31,7 +31,7 @@
 #include <unistd.h>
 #endif
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 
@@ -93,7 +93,7 @@ ActiveWindowInfo buildActiveWindowInfo(
     return info;
 }
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
 constexpr int kKWinCallTimeoutMs = 2000;
 
 QDBusMessage callKWinScripting(QDBusConnection& bus, const QString& method, const QVariantList& args = {})
@@ -119,7 +119,7 @@ QString buildKWinTrackerScript(const QString& serviceName)
                "    var svc = \"%1\";\n"
                "    function reportWindow(w) {\n"
                "        if (!w) {\n"
-               "            callDBus(svc, \"/WindowTracker\", \"org.clipstudio.WindowTracker\",\n"
+               "            callDBus(svc, \"/WindowTracker\", \"org.fragman.WindowTracker\",\n"
                "                     \"onActiveWindowChanged\", \"\", \"\", \"0\", \"0\", \"0\", false);\n"
                "            return;\n"
                "        }\n"
@@ -130,7 +130,7 @@ QString buildKWinTrackerScript(const QString& serviceName)
                "        var width = (typeof g.width === \"number\") ? String(Math.max(0, Math.round(g.width))) : \"0\";\n"
                "        var height = (typeof g.height === \"number\") ? String(Math.max(0, Math.round(g.height))) : \"0\";\n"
                "        var fs = Boolean(w.fullScreen);\n"
-               "        callDBus(svc, \"/WindowTracker\", \"org.clipstudio.WindowTracker\",\n"
+               "        callDBus(svc, \"/WindowTracker\", \"org.fragman.WindowTracker\",\n"
                "                 \"onActiveWindowChanged\", caption, resClass, pid, width, height, fs);\n"
                "    }\n"
                "    var tracked = null;\n"
@@ -164,7 +164,7 @@ QString buildKWinTrackerScript(const QString& serviceName)
 }
 #endif
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_XCB)
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
 unsigned int internXcbAtom(xcb_connection_t* conn, const char* name)
 {
     if (!conn || !name) {
@@ -306,14 +306,14 @@ void KWinWindowTracker::onActiveWindowChanged(
 
 bool KWinWindowTracker::initWaylandKWin()
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected()) {
         spdlog::warn("KWinWindowTracker: session D-Bus is not connected.");
         return false;
     }
 
-    const QString primaryName = QStringLiteral("org.clipstudio.WindowTracker");
+    const QString primaryName = QStringLiteral("org.fragman.WindowTracker");
     const QString uniqueSuffix = QStringLiteral("p%1").arg(static_cast<qulonglong>(::getpid()));
     if (bus.registerService(primaryName)) {
         m_dbusServiceName = primaryName;
@@ -339,7 +339,7 @@ bool KWinWindowTracker::initWaylandKWin()
     }
     m_objectRegistered = true;
 
-    m_scriptName = QStringLiteral("clipstudio_window_tracker");
+    m_scriptName = QStringLiteral("fragman_window_tracker");
     if (m_dbusServiceName != primaryName) {
         m_scriptName += QLatin1Char('_') + uniqueSuffix;
     }
@@ -406,7 +406,7 @@ bool KWinWindowTracker::initWaylandKWin()
 
 void KWinWindowTracker::shutdownWaylandKWin()
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (m_scriptLoaded && !m_scriptName.isEmpty() && bus.isConnected()) {
         callKWinScripting(bus, QStringLiteral("unloadScript"), {m_scriptName});
@@ -434,7 +434,7 @@ void KWinWindowTracker::shutdownWaylandKWin()
 
 bool KWinWindowTracker::initX11Fallback()
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_XCB)
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
     int screenNum = 0;
     xcb_connection_t* conn = xcb_connect(nullptr, &screenNum);
     if (!conn || xcb_connection_has_error(conn)) {
@@ -475,7 +475,7 @@ bool KWinWindowTracker::initX11Fallback()
 
 void KWinWindowTracker::shutdownX11Fallback()
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_XCB)
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
     if (m_xcbConn) {
         xcb_disconnect(m_xcbConn);
         m_xcbConn = nullptr;
@@ -486,7 +486,7 @@ void KWinWindowTracker::shutdownX11Fallback()
 
 ActiveWindowInfo KWinWindowTracker::queryX11ActiveWindow() const
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_XCB)
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
     std::lock_guard<std::mutex> lock(m_mutex);
     if (!m_xcbConn || xcb_connection_has_error(m_xcbConn) || m_atomNetActiveWindow == XCB_ATOM_NONE) {
         return {};

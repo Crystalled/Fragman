@@ -12,7 +12,7 @@
 
 class QTimer;
 
-namespace clipstudio {
+namespace fragman {
 
 #ifdef __linux__
 class LinuxOsdOverlay;

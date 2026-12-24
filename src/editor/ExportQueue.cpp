@@ -21,7 +21,7 @@
 #include <sys/resource.h>
 #endif
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 
@@ -780,8 +780,8 @@ QStringList ExportQueue::buildArgumentsForCurrentPass(const Job& job) const
         }
 
         const QString passLogPrefix = job.passLogDir
-            ? job.passLogDir->filePath(QStringLiteral("clipstudio_pass"))
-            : QDir::temp().filePath(QStringLiteral("clipstudio_pass_%1").arg(job.id));
+            ? job.passLogDir->filePath(QStringLiteral("fragman_pass"))
+            : QDir::temp().filePath(QStringLiteral("fragman_pass_%1").arg(job.id));
 
         if (job.passIndex == 1) {
             args << QStringLiteral("-map") << QStringLiteral("0:v:0")
@@ -832,7 +832,7 @@ QStringList ExportQueue::buildArgumentsForCurrentPass(const Job& job) const
     const QString vf = buildVideoFilter(job, nullptr);
     const QString palettePath = job.passLogDir
         ? job.passLogDir->filePath(QStringLiteral("palette.png"))
-        : QDir::temp().filePath(QStringLiteral("clipstudio_palette_%1.png").arg(job.id));
+        : QDir::temp().filePath(QStringLiteral("fragman_palette_%1.png").arg(job.id));
     if (job.passIndex == 1) {
         args << QStringLiteral("-an")
              << QStringLiteral("-vf") << vf + QStringLiteral(",palettegen=stats_mode=diff")

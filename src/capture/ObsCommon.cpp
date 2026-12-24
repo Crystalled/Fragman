@@ -15,7 +15,7 @@
 #include <windows.h>
 #endif
 
-namespace clipstudio::obs_common {
+namespace fragman::obs_common {
 
 namespace {
 
@@ -294,13 +294,14 @@ bool isNonGameProcess(std::string_view exeName)
         lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
     }
 
-    static constexpr std::array<std::string_view, 52> kNonGameExecutables{{
+    static constexpr std::array<std::string_view, 53> kNonGameExecutables{{
         "explorer.exe",
         "dwm.exe",
         "shellexperiencehost.exe",
         "searchhost.exe",
         "lockapp.exe",
         "applicationframehost.exe",
+        "fragman.exe",
         "clipstudio.exe",
         "chrome.exe",
         "msedge.exe",
@@ -310,7 +311,7 @@ bool isNonGameProcess(std::string_view exeName)
         "discord.exe",
         "code.exe",
         "windowsterminal.exe",
-        "clipstudio",
+        "fragman",
         "plasmashell",
         "kwin_wayland",
         "kwin_x11",

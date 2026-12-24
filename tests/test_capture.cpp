@@ -27,7 +27,7 @@
 #include <memory>
 #include <vector>
 
-using namespace clipstudio;
+using namespace fragman;
 
 namespace {
 
@@ -276,7 +276,7 @@ void TestCapture::testEncoderSelectionAndLowVramSettings()
 void TestCapture::testDynamicResolutionsAndHybridMp4Specs()
 {
     CaptureConfig cfg;
-    cfg.outputDirectory = "/tmp/ClipStudioOut";
+    cfg.outputDirectory = "/tmp/FragmanOut";
     cfg.subfolderByGame = true;
     cfg.useHybridMp4 = true;
     cfg.lowVramOptimization = true;
@@ -364,7 +364,7 @@ void TestCapture::testGameCaptureTwoSecondFallback()
     QVERIFY(WindowsObsBackend::isNonGameProcess("explorer.exe"));
     QVERIFY(WindowsObsBackend::isNonGameProcess("C:\\Windows\\explorer.exe"));
     QVERIFY(WindowsObsBackend::isNonGameProcess("chrome.exe"));
-    QVERIFY(WindowsObsBackend::isNonGameProcess("ClipStudio.exe"));
+    QVERIFY(WindowsObsBackend::isNonGameProcess("Fragman.exe"));
     QVERIFY(!WindowsObsBackend::isNonGameProcess("RustClient.exe"));
     QVERIFY(!WindowsObsBackend::isNonGameProcess("VALORANT-Win64-Shipping.exe"));
 }
@@ -541,9 +541,9 @@ void TestCapture::testAppCoreCaptureLifecycleAndUiTeardown()
 
     auto mock = std::make_shared<MockCaptureBackend>();
     AppCore::Options opts;
-    opts.instanceKey = QStringLiteral("ClipStudio_Test_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.instanceKey = QStringLiteral("Fragman_Test_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
     opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
-    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/fragman.log"));
     opts.enableTray = false;
     opts.enableNativeHotkeys = false;
     opts.enableNativeSystemIntegration = false;
@@ -572,8 +572,8 @@ void TestCapture::testAppCoreCaptureLifecycleAndUiTeardown()
     QPointer<QQmlApplicationEngine> enginePtr(core.qmlEngine());
     QPointer<QQuickWindow> windowPtr(core.mainWindow());
 
-    if (qEnvironmentVariableIsSet("CLIPSTUDIO_CAPTURE_PREVIEW_DIR")) {
-        const QString previewDir = qEnvironmentVariable("CLIPSTUDIO_CAPTURE_PREVIEW_DIR");
+    if (qEnvironmentVariableIsSet("FRAGMAN_CAPTURE_PREVIEW_DIR")) {
+        const QString previewDir = qEnvironmentVariable("FRAGMAN_CAPTURE_PREVIEW_DIR");
         core.mainWindow()->setProperty("activeTab", 1);
         QCoreApplication::processEvents();
         QTest::qWait(100);
@@ -654,7 +654,7 @@ void TestCapture::testProgramsGoToTheirOwnTrack()
     QVERIFY(roleForProgram("C:\\Users\\a\\AppData\\Local\\Programs\\notes\\notes.exe") == kSystem);
     QVERIFY(roleForProgram("D:\\SteamLibrary\\steamapps\\common\\ELDEN RING\\Game\\eldenring.exe") == kGame);
     QVERIFY(roleForProgram("VALORANT-Win64-Shipping.exe") == kGame);
-    QVERIFY(!roleForProgram("C:\\Apps\\ClipStudio.exe"));
+    QVERIFY(!roleForProgram("C:\\Apps\\Fragman.exe"));
     QVERIFY(!roleForProgram("C:\\Program Files (x86)\\VB\\Voicemeeter\\voicemeeter8x64.exe"));
     QVERIFY(!roleForProgram(""));
 
@@ -673,9 +673,9 @@ void TestCapture::testMutingKeepsTheReplay()
     QTemporaryDir tempDir;
     auto mock = std::make_shared<MockCaptureBackend>();
     AppCore::Options opts;
-    opts.instanceKey = QStringLiteral("ClipStudio_Mute_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.instanceKey = QStringLiteral("Fragman_Mute_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
     opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
-    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/fragman.log"));
     opts.enableTray = false;
     opts.enableNativeHotkeys = false;
     opts.enableNativeSystemIntegration = false;
@@ -717,9 +717,9 @@ void TestCapture::testAudioRoutingHelpersAndTrackConfig()
 
     auto mock = std::make_shared<MockCaptureBackend>();
     AppCore::Options opts;
-    opts.instanceKey = QStringLiteral("ClipStudio_Audio_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.instanceKey = QStringLiteral("Fragman_Audio_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
     opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
-    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/fragman.log"));
     opts.enableTray = false;
     opts.enableNativeHotkeys = false;
     opts.enableNativeSystemIntegration = false;
@@ -754,9 +754,9 @@ void TestCapture::testCaptureMethodAndMonitorSelection()
 
     auto mock = std::make_shared<MockCaptureBackend>();
     AppCore::Options opts;
-    opts.instanceKey = QStringLiteral("ClipStudio_Mon_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.instanceKey = QStringLiteral("Fragman_Mon_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
     opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
-    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/fragman.log"));
     opts.enableTray = false;
     opts.enableNativeHotkeys = false;
     opts.enableNativeSystemIntegration = false;
@@ -788,9 +788,9 @@ void TestCapture::testReplayModeAlwaysAndAutoGame()
     mock->activeWindowIsGame = false;
 
     AppCore::Options opts;
-    opts.instanceKey = QStringLiteral("ClipStudio_ReplayMode_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.instanceKey = QStringLiteral("Fragman_ReplayMode_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
     opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
-    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/fragman.log"));
     opts.enableTray = false;
     opts.enableNativeHotkeys = false;
     opts.enableNativeSystemIntegration = false;
@@ -826,7 +826,7 @@ void TestCapture::testReplayModeAlwaysAndAutoGame()
     }
 
     auto mock2 = std::make_shared<MockCaptureBackend>();
-    opts.instanceKey = QStringLiteral("ClipStudio_ReplayBoot_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.instanceKey = QStringLiteral("Fragman_ReplayBoot_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
     opts.customBackend = mock2;
     AppCore bootCore(opts);
     QVERIFY(bootCore.initialize());
@@ -977,8 +977,8 @@ void TestCapture::testLinuxNonGameProcesses()
     QVERIFY(obs_common::isNonGameProcess("firefox"));
     QVERIFY(obs_common::isNonGameProcess("vesktop"));
     QVERIFY(obs_common::isNonGameProcess("code"));
-    QVERIFY(obs_common::isNonGameProcess("clipstudio"));
-    QVERIFY(obs_common::isNonGameProcess("/opt/ClipStudio/ClipStudio"));
+    QVERIFY(obs_common::isNonGameProcess("fragman"));
+    QVERIFY(obs_common::isNonGameProcess("/opt/Fragman/Fragman"));
 
     QVERIFY(!obs_common::isNonGameProcess("hl2_linux"));
     QVERIFY(!obs_common::isNonGameProcess("/games/cs2"));

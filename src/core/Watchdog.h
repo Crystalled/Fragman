@@ -11,7 +11,7 @@
 #include <mutex>
 #include <thread>
 
-namespace clipstudio {
+namespace fragman {
 
 class ICaptureBackend;
 
@@ -54,7 +54,7 @@ private:
     void connectDisplaySignals();
     void attemptRecovery(const QString& reason);
     void finishRecovery(bool ok);
-#if defined(_WIN32) || (defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBPULSE))
+#if defined(_WIN32) || (defined(__linux__) && defined(FRAGMAN_HAS_LIBPULSE))
     void startNativeAudioMonitor();
     void stopNativeAudioMonitor();
 #endif

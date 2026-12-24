@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-namespace clipstudio {
+namespace fragman {
 
 struct ObsSelectedEncoderSpec {
     std::string obsEncoderId;

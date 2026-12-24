@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace clipstudio {
+namespace fragman {
 
 WaveformItem::WaveformItem(QQuickItem* parent)
     : QQuickItem(parent)

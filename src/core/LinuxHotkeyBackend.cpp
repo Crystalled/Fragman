@@ -10,7 +10,7 @@
 #include <array>
 #include <cstdlib>
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusError>
@@ -21,16 +21,16 @@
 #include <QDBusServiceWatcher>
 #endif
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_XCB)
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
 #include <qguiapplication_platform.h>
 #include <xcb/xcb.h>
 #include <xcb/xcb_keysyms.h>
 #include <X11/keysym.h>
 #endif
 
-namespace clipstudio {
+namespace fragman {
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
 QDBusArgument& operator<<(QDBusArgument& arg, const PortalShortcut& shortcut)
 {
     arg.beginStructure();
@@ -50,7 +50,7 @@ const QDBusArgument& operator>>(const QDBusArgument& arg, PortalShortcut& shortc
 
 namespace {
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
 constexpr const char* kPortalService = "org.freedesktop.portal.Desktop";
 constexpr const char* kPortalPath = "/org/freedesktop/portal/desktop";
 constexpr const char* kGlobalShortcutsIface = "org.freedesktop.portal.GlobalShortcuts";
@@ -149,7 +149,7 @@ QMap<HotkeyManager::HotkeyAction, QString> parsePortalShortcutsVariant(const QVa
 }
 #endif
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_XCB)
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
 xcb_keysym_t keysymForBinding(const HotkeyManager::HotkeyBinding& binding)
 {
     if (!binding.valid || binding.isMouseButton || binding.sequence.isEmpty()) {
@@ -287,14 +287,14 @@ bool LinuxHotkeyBackend::initialize(const QList<HotkeyManager::HotkeyBinding>& b
     }
 
     if (platform.startsWith(QStringLiteral("wayland"))) {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
         initializePortal(bindings);
 #endif
         return false;
     }
 
     if (platform == QStringLiteral("xcb")) {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_XCB)
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
         return initializeX11(bindings);
 #endif
     }
@@ -304,10 +304,10 @@ bool LinuxHotkeyBackend::initialize(const QList<HotkeyManager::HotkeyBinding>& b
 
 void LinuxHotkeyBackend::shutdown()
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
     shutdownPortal();
 #endif
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_XCB)
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
     shutdownX11();
 #endif
     m_pendingBindings.clear();
@@ -317,7 +317,7 @@ void LinuxHotkeyBackend::updateBindings(const QList<HotkeyManager::HotkeyBinding
 {
     m_pendingBindings = bindings;
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_XCB)
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
     if (m_x11Active) {
         ungrabXcbKeys();
         grabXcbKeys(bindings);
@@ -325,7 +325,7 @@ void LinuxHotkeyBackend::updateBindings(const QList<HotkeyManager::HotkeyBinding
     }
 #endif
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
     if (m_portalActive && !m_bindRequested) {
         bindPortalShortcuts(bindings);
     }
@@ -334,7 +334,7 @@ void LinuxHotkeyBackend::updateBindings(const QList<HotkeyManager::HotkeyBinding
 
 bool LinuxHotkeyBackend::openConfigureDialog()
 {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
     if (!m_portalActive || m_sessionHandle.isEmpty()) {
         return false;
     }
@@ -372,7 +372,7 @@ bool LinuxHotkeyBackend::isPortalActive() const
 bool LinuxHotkeyBackend::nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result)
 {
     (void)result;
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_XCB)
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
     if (!m_x11Active || !message || eventType != "xcb_generic_event_t") {
         return false;
     }
@@ -400,7 +400,7 @@ bool LinuxHotkeyBackend::nativeEventFilter(const QByteArray& eventType, void* me
     return false;
 }
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
 void LinuxHotkeyBackend::setPortalActive(bool active)
 {
     if (m_portalActive == active) {
@@ -413,7 +413,7 @@ void LinuxHotkeyBackend::setPortalActive(bool active)
 QString LinuxHotkeyBackend::nextRequestToken()
 {
     const QString suffix = QUuid::createUuid().toString(QUuid::Id128).left(8);
-    return QStringLiteral("clipstudio_%1_%2").arg(++m_requestCounter).arg(suffix);
+    return QStringLiteral("fragman_%1_%2").arg(++m_requestCounter).arg(suffix);
 }
 
 QString LinuxHotkeyBackend::expectedRequestPath(const QString& token) const
@@ -470,7 +470,7 @@ void LinuxHotkeyBackend::initializePortal(const QList<HotkeyManager::HotkeyBindi
             QLatin1String(kGlobalShortcutsIface),
             QStringLiteral("ShortcutsChanged"),
             this,
-            SLOT(onPortalShortcutsChanged(QDBusObjectPath,QList<clipstudio::PortalShortcut>)));
+            SLOT(onPortalShortcutsChanged(QDBusObjectPath,QList<fragman::PortalShortcut>)));
         if (!changedOk) {
             spdlog::warn("GlobalShortcuts failed to connect ShortcutsChanged signal");
         }
@@ -603,7 +603,7 @@ void LinuxHotkeyBackend::shutdownPortal()
             QLatin1String(kGlobalShortcutsIface),
             QStringLiteral("ShortcutsChanged"),
             this,
-            SLOT(onPortalShortcutsChanged(QDBusObjectPath,QList<clipstudio::PortalShortcut>)));
+            SLOT(onPortalShortcutsChanged(QDBusObjectPath,QList<fragman::PortalShortcut>)));
         m_portalSignalsConnected = false;
     }
 
@@ -900,7 +900,7 @@ void LinuxHotkeyBackend::onPortalShortcutsChanged(const QDBusObjectPath& session
 }
 #endif
 
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_XCB)
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
 bool LinuxHotkeyBackend::initializeX11(const QList<HotkeyManager::HotkeyBinding>& bindings)
 {
     auto* x11App = qGuiApp ? qGuiApp->nativeInterface<QNativeInterface::QX11Application>() : nullptr;

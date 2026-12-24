@@ -1,6 +1,6 @@
 #include "capture/ProcessAudio.h"
 
-#if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
 
 #include "capture/AudioRouting.h"
 
@@ -27,7 +27,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace clipstudio::process_audio {
+namespace fragman::process_audio {
 
 namespace {
 
@@ -432,7 +432,7 @@ void registerSource()
     info.id = kSourceId;
     info.type = OBS_SOURCE_TYPE_INPUT;
     info.output_flags = OBS_SOURCE_AUDIO;
-    info.get_name = [](void*) -> const char* { return "ClipStudio System Audio Loopback"; };
+    info.get_name = [](void*) -> const char* { return "Fragman System Audio Loopback"; };
     info.create = [](obs_data_t* settings, obs_source_t* source) -> void* {
         auto* ctx = new LoopbackSource();
         ctx->pid = static_cast<DWORD>(obs_data_get_int(settings, "pid"));
@@ -530,7 +530,7 @@ struct Router::State {
         obs_data_t* settings = obs_data_create();
         obs_data_set_int(settings, "pid", program.pid);
         obs_source_t* source = obs_source_create_private(
-            kSourceId, ("clipstudio_program_" + std::to_string(program.pid)).c_str(), settings);
+            kSourceId, ("fragman_program_" + std::to_string(program.pid)).c_str(), settings);
         obs_data_release(settings);
         if (!source) {
             return;

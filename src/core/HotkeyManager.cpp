@@ -18,7 +18,7 @@
 #include <windows.h>
 #endif
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 
@@ -1386,7 +1386,7 @@ void HotkeyManager::registerNativeHotkeys()
         return;
     }
 
-    const wchar_t* kClassName = L"ClipStudioRawInputSinkWnd";
+    const wchar_t* kClassName = L"FragmanRawInputSinkWnd";
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(WNDCLASSEXW);
     wc.lpfnWndProc = DefWindowProcW;
@@ -1397,7 +1397,7 @@ void HotkeyManager::registerNativeHotkeys()
     HWND hwnd = CreateWindowExW(
         0,
         kClassName,
-        L"ClipStudioInputSink",
+        L"FragmanInputSink",
         0,
         0, 0, 0, 0,
         HWND_MESSAGE,

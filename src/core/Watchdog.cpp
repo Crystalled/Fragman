@@ -21,11 +21,11 @@
 #include <windows.h>
 #include <mmdeviceapi.h>
 #include <objbase.h>
-#elif defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBPULSE)
+#elif defined(__linux__) && defined(FRAGMAN_HAS_LIBPULSE)
 #include <pulse/pulseaudio.h>
 #endif
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 constexpr int kMaxConsecutiveFailures = 5;
@@ -118,7 +118,7 @@ private:
     volatile LONG m_refCount = 1;
     std::shared_ptr<std::atomic<bool>> m_dirtyFlag;
 };
-#elif defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBPULSE)
+#elif defined(__linux__) && defined(FRAGMAN_HAS_LIBPULSE)
 struct PulseAudioMonitor {
     pa_threaded_mainloop* mainloop = nullptr;
     pa_context* context = nullptr;
@@ -210,7 +210,7 @@ void Watchdog::start()
     if (m_audioDirtyFlag) {
         m_audioDirtyFlag->store(false, std::memory_order_release);
     }
-#if defined(_WIN32) || (defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBPULSE))
+#if defined(_WIN32) || (defined(__linux__) && defined(FRAGMAN_HAS_LIBPULSE))
     startNativeAudioMonitor();
 #endif
     m_timer.start(m_intervalMs);
@@ -238,7 +238,7 @@ void Watchdog::stop()
         }
     }
     m_recoveryInProgress.store(false, std::memory_order_release);
-#if defined(_WIN32) || (defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBPULSE))
+#if defined(_WIN32) || (defined(__linux__) && defined(FRAGMAN_HAS_LIBPULSE))
     stopNativeAudioMonitor();
 #endif
 }
@@ -307,7 +307,7 @@ void Watchdog::stopNativeAudioMonitor()
         m_comInitialized = false;
     }
 }
-#elif defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBPULSE)
+#elif defined(__linux__) && defined(FRAGMAN_HAS_LIBPULSE)
 void Watchdog::startNativeAudioMonitor()
 {
     if (m_pulseMonitor) {
@@ -324,7 +324,7 @@ void Watchdog::startNativeAudioMonitor()
     }
 
     pa_mainloop_api* api = pa_threaded_mainloop_get_api(mon->mainloop);
-    mon->context = pa_context_new(api, "ClipStudio Watchdog");
+    mon->context = pa_context_new(api, "Fragman Watchdog");
     if (!mon->context) {
         pa_threaded_mainloop_free(mon->mainloop);
         delete mon;
@@ -568,7 +568,7 @@ void Watchdog::runCheck(bool forceAudioProbe)
 
     bool audioChanged = false;
     if (shouldProbeAudio) {
-#if defined(__linux__) && defined(CLIPSTUDIO_HAS_LIBPULSE)
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBPULSE)
         if (m_pulseMonitor && !m_hasNativeAudioMonitor.load(std::memory_order_acquire) &&
             m_lastAudioCheckMs > 0) {
             stopNativeAudioMonitor();

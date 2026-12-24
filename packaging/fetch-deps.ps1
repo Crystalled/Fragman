@@ -59,7 +59,7 @@ function New-ImportLibrary([string]$dll, [string]$output) {
     Remove-Item ([IO.Path]::ChangeExtension($output, '.exp')) -ErrorAction SilentlyContinue
 }
 
-$work = Join-Path ([IO.Path]::GetTempPath()) "clipstudio-deps-$PID"
+$work = Join-Path ([IO.Path]::GetTempPath()) "fragman-deps-$PID"
 New-Directory $work
 try {
     foreach ($name in $downloads.Keys) {

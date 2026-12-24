@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Window
-import ClipStudio.UI
+import Fragman.UI
 
 Window {
     id: win

@@ -15,7 +15,7 @@
 #include <cmath>
 #include <utility>
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 constexpr int kSchemaVersion = 1;
@@ -60,7 +60,7 @@ QString ConfigManager::resolveDefaultConfigPath()
 {
     QString baseDir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
     if (baseDir.isEmpty()) {
-        baseDir = QDir::homePath() + QStringLiteral("/.config/ClipStudio");
+        baseDir = QDir::homePath() + QStringLiteral("/.config/Fragman");
     }
     return QDir(baseDir).filePath(QStringLiteral("config.json"));
 }
@@ -71,7 +71,7 @@ QString ConfigManager::resolveDefaultOutputDirectory()
     if (moviesDir.isEmpty()) {
         moviesDir = QDir::homePath() + QStringLiteral("/Videos");
     }
-    return QDir(moviesDir).filePath(QStringLiteral("ClipStudio"));
+    return QDir(moviesDir).filePath(QStringLiteral("Fragman"));
 }
 
 QJsonObject ConfigManager::defaultConfigObject()

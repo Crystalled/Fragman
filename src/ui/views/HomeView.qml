@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Basic
-import ClipStudio.UI
+import Fragman.UI
 
 // Answers two questions at a glance: is recording ready, and what was captured last.
 Item {

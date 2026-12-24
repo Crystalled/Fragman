@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
-import ClipStudio.UI
+import Fragman.UI
 
 Rectangle {
     id: control

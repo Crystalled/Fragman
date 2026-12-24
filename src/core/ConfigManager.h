@@ -10,7 +10,7 @@
 #include <QVariant>
 #include <QVariantList>
 
-namespace clipstudio {
+namespace fragman {
 
 class ConfigManager : public QObject {
     Q_OBJECT
@@ -66,6 +66,7 @@ class ConfigManager : public QObject {
     Q_PROPERTY(bool screenshotAutoCopy READ screenshotAutoCopy NOTIFY screenshotChanged)
 
 public:
+    static QString resolveDefaultConfigPath();
     explicit ConfigManager(QString configFilePath = {}, QObject* parent = nullptr);
     ~ConfigManager() override;
 
@@ -153,7 +154,6 @@ signals:
 private:
     bool requestSave(const QString& changeId);
     QString m_lastChangeId;
-    static QString resolveDefaultConfigPath();
     static QString resolveDefaultOutputDirectory();
     static QJsonObject mergeDefaults(const QJsonObject& existing, const QJsonObject& defaults);
     void emitSectionSignals(const QString& section, const QString& key);

@@ -670,7 +670,7 @@
     <message>
         <location filename="../src/ui/views/HomeView.qml" line="268"/>
         <source>Son %1 saniye hazır. Oyundayken %2 ile kaydet.</source>
-        <translation>The last %1 seconds are ready. Press %2 in a game to save them.</translation>
+        <translation>Last %1 seconds ready. Press %2 to save.</translation>
     </message>
     <message>
         <location filename="../src/ui/views/HomeView.qml" line="286"/>
@@ -2208,7 +2208,7 @@
     </message>
 </context>
 <context>
-    <name>clipstudio::AppCore</name>
+    <name>fragman::AppCore</name>
     <message>
         <location filename="../src/core/AppCore.cpp" line="1494"/>
         <source>Stüdyoyu Öne Getir</source>
@@ -2495,7 +2495,7 @@
     </message>
 </context>
 <context>
-    <name>clipstudio::ExportQueue</name>
+    <name>fragman::ExportQueue</name>
     <message>
         <location filename="../src/editor/ExportQueue.cpp" line="314"/>
         <source>%1 kbps · Orijinal</source>
@@ -2538,7 +2538,7 @@
     </message>
 </context>
 <context>
-    <name>clipstudio::HotkeyManager</name>
+    <name>fragman::HotkeyManager</name>
     <message>
         <location filename="../src/core/HotkeyManager.cpp" line="788"/>
         <source>Anlık Tekrarı Kaydet</source>

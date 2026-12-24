@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-base="${CLIPSTUDIO_URL:-https://github.com/Crystalled/ClipStudio/releases/latest/download}"
+base="${FRAGMAN_URL:-https://github.com/Crystalled/Fragman/releases/latest/download}"
 kind="${1:-auto}"
 
 die() {
@@ -9,7 +9,7 @@ die() {
     exit 1
 }
 
-[ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] || die "ClipStudio requires Linux x86_64."
+[ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] || die "Fragman requires Linux x86_64."
 command -v curl >/dev/null || die "curl is required."
 command -v sha256sum >/dev/null || die "sha256sum is required."
 
@@ -23,10 +23,10 @@ if [ "$kind" = auto ]; then
 fi
 
 case "$kind" in
-    pacman) file=clipstudio-x86_64.pkg.tar.zst ;;
-    apt) file=clipstudio-amd64.deb ;;
-    dnf | zypper) file=clipstudio-x86_64.rpm ;;
-    appimage | --appimage) kind=appimage file=ClipStudio-x86_64.AppImage ;;
+    pacman) file=fragman-x86_64.pkg.tar.zst ;;
+    apt) file=fragman-amd64.deb ;;
+    dnf | zypper) file=fragman-x86_64.rpm ;;
+    appimage | --appimage) kind=appimage file=Fragman-x86_64.AppImage ;;
     *) die "Usage: install.sh [--appimage]" ;;
 esac
 
@@ -51,9 +51,11 @@ case "$kind" in
     zypper) $root zypper --non-interactive install --allow-unsigned-rpm "$tmp/$file" ;;
     appimage)
         mkdir -p "$HOME/.local/bin"
-        install -m 755 "$tmp/$file" "$HOME/.local/bin/clipstudio"
-        printf 'Installed: %s\n' "$HOME/.local/bin/clipstudio"
+        install -m 755 "$tmp/$file" "$HOME/.local/bin/fragman"
+        # Its name up to 0.1.4.
+        rm -f "$HOME/.local/bin/clipstudio"
+        printf 'Installed: %s\n' "$HOME/.local/bin/fragman"
         exit 0
         ;;
 esac
-printf 'Installed: clipstudio\n'
+printf 'Installed: fragman\n'

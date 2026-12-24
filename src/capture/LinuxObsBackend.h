@@ -17,7 +17,7 @@ struct obs_scene;
 struct obs_output;
 struct obs_encoder;
 
-namespace clipstudio {
+namespace fragman {
 
 class KWinWindowTracker;
 

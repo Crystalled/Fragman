@@ -11,7 +11,7 @@
 #include <atomic>
 #include <utility>
 
-namespace clipstudio {
+namespace fragman {
 
 class Thumbnailer : public QObject {
     Q_OBJECT

@@ -1,6 +1,6 @@
 #include "capture/AudioLevels.h"
 
-#ifdef CLIPSTUDIO_HAS_LIBOBS
+#ifdef FRAGMAN_HAS_LIBOBS
 
 #include <obs.h>
 
@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <mutex>
 
-namespace clipstudio::audio_levels {
+namespace fragman::audio_levels {
 
 namespace {
 
@@ -85,7 +85,7 @@ void stop()
 
 #else
 
-namespace clipstudio::audio_levels {
+namespace fragman::audio_levels {
 
 void setMixes(const std::array<int, 4>&) {}
 std::array<float, 4> takePeaks() { return {}; }

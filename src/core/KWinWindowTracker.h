@@ -9,11 +9,11 @@
 
 struct xcb_connection_t;
 
-namespace clipstudio {
+namespace fragman {
 
 class KWinWindowTracker : public QObject {
     Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.clipstudio.WindowTracker")
+    Q_CLASSINFO("D-Bus Interface", "org.fragman.WindowTracker")
 
 public:
     explicit KWinWindowTracker(QObject* parent = nullptr);
@@ -35,7 +35,7 @@ public slots:
         bool fullScreen);
 
 signals:
-    void activeWindowChanged(const clipstudio::ActiveWindowInfo& info);
+    void activeWindowChanged(const fragman::ActiveWindowInfo& info);
 
 private:
     bool initWaylandKWin();

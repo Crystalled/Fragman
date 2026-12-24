@@ -2208,7 +2208,7 @@
     </message>
 </context>
 <context>
-    <name>clipstudio::AppCore</name>
+    <name>fragman::AppCore</name>
     <message>
         <location filename="../src/core/AppCore.cpp" line="1099"/>
         <location filename="../src/core/AppCore.cpp" line="3391"/>
@@ -2495,7 +2495,7 @@
     </message>
 </context>
 <context>
-    <name>clipstudio::ExportQueue</name>
+    <name>fragman::ExportQueue</name>
     <message>
         <location filename="../src/editor/ExportQueue.cpp" line="314"/>
         <source>%1 kbps · Orijinal</source>
@@ -2538,7 +2538,7 @@
     </message>
 </context>
 <context>
-    <name>clipstudio::HotkeyManager</name>
+    <name>fragman::HotkeyManager</name>
     <message>
         <location filename="../src/core/HotkeyManager.cpp" line="788"/>
         <source>Anlık Tekrarı Kaydet</source>

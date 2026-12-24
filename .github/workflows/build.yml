@@ -81,14 +81,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download v0.1.2 --repo $env:GITHUB_REPOSITORY --pattern ClipStudio-Setup.exe --dir $env:RUNNER_TEMP
-          $new = Get-Item dist\ClipStudio-Setup-*.exe
+          $new = Get-Item dist\Fragman-Setup-*.exe
           packaging\test-upgrade.ps1 "$env:RUNNER_TEMP\ClipStudio-Setup.exe" $new.FullName ($new.BaseName -replace '.*-')
 
       - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: |
-            dist/ClipStudio-Setup-*.exe
+            dist/Fragman-Setup-*.exe
             dist/update-windows-x64.*
           if-no-files-found: error
           retention-days: 7

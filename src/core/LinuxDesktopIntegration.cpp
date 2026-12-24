@@ -8,7 +8,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 
-#if defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(FRAGMAN_HAS_QT_DBUS)
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusError>
@@ -20,16 +20,16 @@
 
 static void initIconResource()
 {
-#ifdef CLIPSTUDIO_HAS_ICON_RESOURCES
-    Q_INIT_RESOURCE(clipstudio_icons);
+#ifdef FRAGMAN_HAS_ICON_RESOURCES
+    Q_INIT_RESOURCE(fragman_icons);
 #endif
 }
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 
-constexpr const char* kManagedKey = "X-ClipStudio-Managed";
+constexpr const char* kManagedKey = "X-Fragman-Managed";
 
 QByteArray readFile(const QString& path)
 {
@@ -105,7 +105,7 @@ QByteArray buildDesktopEntry(const QString& command)
                "[Desktop Entry]\n"
                "Type=Application\n"
                "Version=1.0\n"
-               "Name=ClipStudio\n"
+               "Name=Fragman\n"
                "GenericName=Game Clip Recorder\n"
                "Comment=Low-overhead game clipping, instant replay, screenshot, and editing studio\n"
                "Exec=%1\n"
@@ -115,7 +115,7 @@ QByteArray buildDesktopEntry(const QString& command)
                "Categories=AudioVideo;Video;Recorder;\n"
                "Keywords=clip;replay;record;screenshot;gaming;vaapi;\n"
                "StartupWMClass=%3\n"
-               "# Rewritten by ClipStudio at startup; remove the next line to keep manual edits.\n"
+               "# Rewritten by Fragman at startup; remove the next line to keep manual edits.\n"
                "%4=true\n")
         .arg(quoteExecArgument(command), escapeStringValue(command), desktopAppId(), QLatin1String(kManagedKey))
         .toUtf8();
@@ -125,7 +125,7 @@ QByteArray buildDesktopEntry(const QString& command)
 
 QString desktopAppId()
 {
-    return QStringLiteral("clipstudio");
+    return QStringLiteral("fragman");
 }
 
 QString desktopExecArgument(const QString& argument)
@@ -172,7 +172,7 @@ bool ensureDesktopEntry()
 
     const QString iconPath =
         dataDir + QStringLiteral("/icons/hicolor/256x256/apps/%1.png").arg(desktopAppId());
-    const QByteArray icon = readFile(QStringLiteral(":/icons/clipstudio_256.png"));
+    const QByteArray icon = readFile(QStringLiteral(":/icons/fragman_256.png"));
     if (!icon.isEmpty() && (ours || !pathExists(iconPath)) && readFile(iconPath) != icon &&
         !writeAtomically(iconPath, icon)) {
         spdlog::warn("Desktop integration: failed to write icon '{}'", iconPath.toStdString());
@@ -192,7 +192,7 @@ bool ensureDesktopEntry()
 
 bool registerPortalAppId()
 {
-#if defined(CLIPSTUDIO_HAS_QT_DBUS)
+#if defined(FRAGMAN_HAS_QT_DBUS)
     constexpr int kTimeoutMs = 3000;
     const QString service = QStringLiteral("org.freedesktop.portal.Desktop");
     static QString registeredOwner;

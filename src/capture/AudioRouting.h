@@ -9,7 +9,7 @@
 #include <vector>
 
 // Decides which audio track every running program belongs to.
-namespace clipstudio::audio_routing {
+namespace fragman::audio_routing {
 
 struct ProgramAudio {
     std::uint32_t pid = 0;

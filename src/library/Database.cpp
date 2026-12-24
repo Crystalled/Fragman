@@ -16,7 +16,7 @@
 #include <utility>
 #include <sqlite3.h>
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 
@@ -501,7 +501,7 @@ int Database::assignReplayGame(qint64 sinceMs, const QString& gameName)
     if (!m_db || gameName.isEmpty() ||
         sqlite3_prepare_v2(m_db,
             "UPDATE media_items SET game_name = ?1 WHERE game_name = '' AND media_type = 'clip' "
-            "AND file_name LIKE 'ClipStudio\\_%' ESCAPE '\\' AND created_at_ms >= ?2;", -1, &stmt, nullptr) != SQLITE_OK) {
+            "AND file_name LIKE 'Fragman\\_%' ESCAPE '\\' AND created_at_ms >= ?2;", -1, &stmt, nullptr) != SQLITE_OK) {
         return 0;
     }
     const QByteArray utf8 = gameName.toUtf8();

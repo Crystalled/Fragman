@@ -13,7 +13,7 @@
 #include <array>
 #include <memory>
 
-namespace clipstudio {
+namespace fragman {
 
 class ConfigManager;
 class LinuxHotkeyBackend;
@@ -92,7 +92,7 @@ public:
     static QString actionDisplayName(HotkeyAction action);
 
 signals:
-    void actionTriggered(clipstudio::HotkeyManager::HotkeyAction action);
+    void actionTriggered(fragman::HotkeyManager::HotkeyAction action);
     void bindingsChanged();
     void conflictsChanged();
     void captureStateChanged();

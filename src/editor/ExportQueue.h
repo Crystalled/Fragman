@@ -13,7 +13,7 @@
 
 class QProcess;
 
-namespace clipstudio {
+namespace fragman {
 
 class ConfigManager;
 class Database;

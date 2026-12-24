@@ -15,7 +15,7 @@ jobs:
       - name: Check that the tag matches the version in CMakeLists.txt
         run: |
           version="${GITHUB_REF_NAME#v}"
-          grep -q "^project(ClipStudio VERSION ${version} " CMakeLists.txt
+          grep -q "^project(Fragman VERSION ${version} " CMakeLists.txt
 
   build:
     needs: check
@@ -38,6 +38,6 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           cd files
-          mv "ClipStudio-Setup-${version}.exe" ClipStudio-Setup.exe
+          mv "Fragman-Setup-${version}.exe" Fragman-Setup.exe
           sha256sum -- * > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "ClipStudio ${version}" --notes-file ../.github/release-notes.md -- *
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Fragman ${version}" --notes-file ../.github/release-notes.md -- *

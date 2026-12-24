@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import ClipStudio.UI
+import Fragman.UI
 
 // One clip or screenshot in front of the library, with its trim bar and neighbours.
 Item {

@@ -17,7 +17,7 @@ BROKEN="$(printf '%s' "${VERSION}" | tr '0-9' '9')"
 PORT=18765
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/csup.XXXXXX")"
-APP="${WORK}/apps/ClipStudio.AppImage"
+APP="${WORK}/apps/Fragman.AppImage"
 STATE="${WORK}/apps/.clipstudio-update"
 SERVER_PID=""
 
@@ -30,7 +30,7 @@ app_pids() {
     local link exe
     for link in /proc/[0-9]*/exe; do
         exe="$(readlink "${link}" 2>/dev/null)" || continue
-        if [[ "${exe}" == "${WORK}"/*/usr/bin/ClipStudio* ]]; then
+        if [[ "${exe}" == "${WORK}"/*/usr/bin/Fragman* ]]; then
             link="${link#/proc/}"
             echo "${link%/exe}"
         fi
@@ -43,7 +43,7 @@ stop_app() {
         [[ -n "$(app_pids)" ]] || return 0
         sleep 0.5
     done
-    die "ClipStudio did not stop"
+    die "Fragman did not stop"
 }
 cleanup() {
     local pid
@@ -60,7 +60,7 @@ run_app() {
     env -i PATH=/usr/bin:/bin LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen \
         HOME="${WORK}/home" XDG_RUNTIME_DIR="${WORK}/run" TMPDIR="${WORK}/tmp" \
         ${APPIMAGE_EXTRACT_AND_RUN:+APPIMAGE_EXTRACT_AND_RUN=1} \
-        CLIPSTUDIO_RELEASES_URL="${url}" "${APP}" "$@" >"${WORK}/${log}.log" 2>&1 &
+        FRAGMAN_RELEASES_URL="${url}" "${APP}" "$@" >"${WORK}/${log}.log" 2>&1 &
 }
 wait_for() {
     local seconds="$1" i
@@ -75,7 +75,7 @@ installed_version() {
     env -i PATH=/usr/bin:/bin LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen HOME="${WORK}/home" TMPDIR="${WORK}/tmp" \
         ${APPIMAGE_EXTRACT_AND_RUN:+APPIMAGE_EXTRACT_AND_RUN=1} "${APP}" --version
 }
-app_log() { find "${WORK}/home" -name clipstudio.log -exec cat {} +; }
+app_log() { find "${WORK}/home" -name fragman.log -exec cat {} +; }
 check_reported() { app_log | grep -q 'Updater: Error transferring https://github.com.*server replied'; }
 update_ready() { [[ -f "${STATE}/ready.json" ]]; }
 staging_gone() { [[ ! -e "${STATE}" ]]; }
@@ -86,12 +86,12 @@ publish() {
     mkdir -p "${dir}" "${WORK}/www/latest/download"
     mksquashfs "${WORK}/squashfs-root" "${WORK}/app.squashfs" -root-owned -noappend -no-xattrs -no-progress \
         -b 1M -comp zstd -Xcompression-level 19 >/dev/null
-    cat "${RUNTIME}" "${WORK}/app.squashfs" > "${dir}/ClipStudio-x86_64.AppImage"
+    cat "${RUNTIME}" "${WORK}/app.squashfs" > "${dir}/Fragman-x86_64.AppImage"
     rm "${WORK}/app.squashfs"
-    "${MAKE_UPDATE}" "${dir}/ClipStudio-x86_64.AppImage" "${version}" "${WORK}/www/latest/download/update-linux-x86_64.json"
+    "${MAKE_UPDATE}" "${dir}/Fragman-x86_64.AppImage" "${version}" "${WORK}/www/latest/download/update-linux-x86_64.json"
 }
 set_version() {
-    python3 -I - "${WORK}/squashfs-root/usr/bin/ClipStudio" "$1" "$2" <<'EOF'
+    python3 -I - "${WORK}/squashfs-root/usr/bin/Fragman" "$1" "$2" <<'EOF'
 import sys
 path, old, new = sys.argv[1:]
 data = open(path, "rb").read()
@@ -140,7 +140,7 @@ python3 -I "${WORK}/server.py" "${WORK}/www" "${PORT}" &
 SERVER_PID=$!
 
 # A missing release still proves that encrypted connections work.
-run_app tls "https://github.com/Crystalled/ClipStudio/releases/none"
+run_app tls "https://github.com/Crystalled/Fragman/releases/none"
 wait_for 100 check_reported || { app_log >&2; die "no answer from GitHub over HTTPS"; }
 stop_app
 echo "  HTTPS works"
@@ -150,14 +150,14 @@ publish "${GOOD}"
 run_app download "http://127.0.0.1:${PORT}"
 wait_for 120 update_ready || { app_log >&2; die "the update was not downloaded"; }
 stop_app
-[[ "$(installed_version)" == "ClipStudio ${VERSION}" ]] || die "the update was applied too early"
+[[ "$(installed_version)" == "Fragman ${VERSION}" ]] || die "the update was applied too early"
 echo "  downloaded $(awk '{s += $1} END {printf "%.1f", s / 1e6}' "${WORK}/www/served") MB of $(du -m "${APP}" | cut -f1) MB"
 
 run_app apply "http://127.0.0.1:${PORT}"
 wait_for 90 staging_gone || { ls -R "${STATE}" >&2; app_log >&2; die "the update was not completed"; }
 [[ -n "$(app_pids)" ]] || die "the new version is not running"
 stop_app
-[[ "$(installed_version)" == "ClipStudio ${GOOD}" ]] || die "the update was not applied"
+[[ "$(installed_version)" == "Fragman ${GOOD}" ]] || die "the update was not applied"
 echo "  updated to ${GOOD}"
 
 set_version "${GOOD}" "${BROKEN}"
@@ -171,5 +171,5 @@ wait_for 60 update_failed || die "the broken update was not rolled back"
 sleep 5
 [[ -n "$(app_pids)" ]] || die "the old version is not running after the rollback"
 stop_app
-[[ "$(installed_version)" == "ClipStudio ${GOOD}" ]] || die "the old version was not restored"
+[[ "$(installed_version)" == "Fragman ${GOOD}" ]] || die "the old version was not restored"
 echo "  rolled back a version that does not start"

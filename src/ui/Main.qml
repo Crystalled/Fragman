@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import ClipStudio.UI
+import Fragman.UI
 
 ApplicationWindow {
     id: root
@@ -184,7 +184,7 @@ ApplicationWindow {
     minimumWidth: 880
     minimumHeight: 560
     color: Theme.canvas
-    title: "ClipStudio"
+    title: "Fragman"
 
     Component.onCompleted: {
         Theme.fontSans = configManager.fontFamily

@@ -11,9 +11,9 @@ int main(int argc, char* argv[])
     QString error;
     bool ok = false;
     if (args.size() == 5) {
-        ok = clipstudio::update::createPackage(args[1], args[2], args[3], args[4], &error);
+        ok = fragman::update::createPackage(args[1], args[2], args[3], args[4], &error);
     } else if (args.size() == 4) {
-        ok = clipstudio::update::createImageManifest(args[1], args[2], args[3], &error);
+        ok = fragman::update::createImageManifest(args[1], args[2], args[3], &error);
     } else {
         std::fprintf(stderr, "usage: make_update <app dir> <version> <output.pack> <output.json>\n"
                              "       make_update <AppImage> <version> <output.json>\n");

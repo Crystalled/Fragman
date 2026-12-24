@@ -1,4 +1,4 @@
-name: clipstudio
+name: fragman
 arch: amd64
 platform: linux
 version: ${VERSION}
@@ -6,29 +6,32 @@ section: video
 priority: optional
 maintainer: crystalled <86270731+Crystalled@users.noreply.github.com>
 description: Game clip recorder with instant replay, screenshots and an editor.
-homepage: https://github.com/Crystalled/ClipStudio
+homepage: https://github.com/Crystalled/Fragman
 license: GPL-3.0-or-later
+# The former name of the package.
+replaces: [clipstudio]
+conflicts: [clipstudio]
 
 contents:
   - src: /appdir/AppRun
-    dst: /opt/clipstudio/AppRun
+    dst: /opt/fragman/AppRun
     file_info:
       mode: 0755
   - src: /appdir/usr/bin
-    dst: /opt/clipstudio/usr/bin
+    dst: /opt/fragman/usr/bin
     type: tree
   - src: /appdir/usr/share/icons
     dst: /usr/share/icons
     type: tree
-  - src: /appdir/usr/share/metainfo/clipstudio.metainfo.xml
-    dst: /usr/share/metainfo/clipstudio.metainfo.xml
-  - src: /appdir/usr/share/doc/clipstudio
-    dst: /usr/share/doc/clipstudio
+  - src: /appdir/usr/share/metainfo/fragman.metainfo.xml
+    dst: /usr/share/metainfo/fragman.metainfo.xml
+  - src: /appdir/usr/share/doc/fragman
+    dst: /usr/share/doc/fragman
     type: tree
-  - src: /stage/clipstudio.desktop
-    dst: /usr/share/applications/clipstudio.desktop
-  - src: /opt/clipstudio/AppRun
-    dst: /usr/bin/clipstudio
+  - src: /stage/fragman.desktop
+    dst: /usr/share/applications/fragman.desktop
+  - src: /opt/fragman/AppRun
+    dst: /usr/bin/fragman
     type: symlink
 
 overrides:

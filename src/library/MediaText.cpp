@@ -7,7 +7,7 @@
 #include <QRegularExpression>
 #include <QStringList>
 
-namespace clipstudio::media_text {
+namespace fragman::media_text {
 
 namespace {
 

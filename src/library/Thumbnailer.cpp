@@ -24,7 +24,7 @@
 #include <sys/resource.h>
 #endif
 
-namespace clipstudio {
+namespace fragman {
 
 namespace {
 constexpr int kTargetWidth = 640;
@@ -75,7 +75,7 @@ QString Thumbnailer::resolveDefaultCacheDir()
 {
     QString baseDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
     if (baseDir.isEmpty()) {
-        baseDir = QDir::homePath() + QStringLiteral("/.cache/ClipStudio");
+        baseDir = QDir::homePath() + QStringLiteral("/.cache/Fragman");
     }
     return QDir(baseDir).filePath(QStringLiteral("thumbnails"));
 }

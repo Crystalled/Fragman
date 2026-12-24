@@ -19,7 +19,7 @@
 #include <array>
 #include <filesystem>
 
-namespace clipstudio::update {
+namespace fragman::update {
 
 namespace {
 
@@ -35,9 +35,10 @@ constexpr quint64 kChunkMask = 0xffff;
 #ifdef _WIN32
 const QString kStagingName = QStringLiteral(".update");
 #else
+// Versions from before the new name look for the result of an update here.
 const QString kStagingName = QStringLiteral(".clipstudio-update");
 #endif
-const QString kExecutable = QStringLiteral("ClipStudio.exe");
+const QString kExecutable = QStringLiteral("Fragman.exe");
 
 QString statePath(const QString& appDir, const char* name)
 {
