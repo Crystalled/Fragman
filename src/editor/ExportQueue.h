@@ -57,6 +57,12 @@ public:
         bool smartDownscaled = false;
     };
 
+    struct AudioTrackMix {
+        int stream = 0;
+        bool enabled = true;
+        double gainDb = 0.0;
+    };
+
     struct Job {
         int id = 0;
         qint64 sourceMediaId = 0;
@@ -73,6 +79,7 @@ public:
         double playbackSpeed = 1.0;
         double audioVolumePct = 100.0;
         bool audioMuted = false;
+        QList<AudioTrackMix> audioMix;
         QRect cropRect;
         int maxWidth = 960;
         int animatedFps = 15;
@@ -121,7 +128,9 @@ public:
         double playbackSpeed = 1.0,
         double audioVolumePct = 100.0,
         bool audioMuted = false,
-        bool useGpuFast = false);
+        bool useGpuFast = false,
+        const QRect& cropRect = {},
+        const QVariantList& audioTracks = {});
 
     Q_INVOKABLE int enqueueTargetSizeExport(
         qint64 mediaId,
@@ -133,7 +142,8 @@ public:
         const QString& explicitOutputPath = {},
         double playbackSpeed = 1.0,
         double audioVolumePct = 100.0,
-        bool audioMuted = false);
+        bool audioMuted = false,
+        const QVariantList& audioTracks = {});
 
     Q_INVOKABLE int enqueueAnimatedExport(
         qint64 mediaId,

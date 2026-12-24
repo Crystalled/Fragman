@@ -122,6 +122,61 @@ QString buildAudioFilterChain(double speed, double volPct)
     return filters.join(QLatin1Char(','));
 }
 
+// Track ids follow the player: 1-based among the audio streams of the file.
+// An untouched mixer yields an empty list so the recorded master mix is kept.
+QList<ExportQueue::AudioTrackMix> parseAudioMix(const QVariantList& tracks)
+{
+    QList<ExportQueue::AudioTrackMix> mix;
+    bool changed = false;
+    for (const QVariant& value : tracks) {
+        const QVariantMap track = value.toMap();
+        ExportQueue::AudioTrackMix entry;
+        entry.stream = track.value(QStringLiteral("id")).toInt() - 1;
+        entry.enabled = track.value(QStringLiteral("enabled"), true).toBool();
+        entry.gainDb = std::clamp(track.value(QStringLiteral("gainDb")).toDouble(), -24.0, 12.0);
+        if (entry.stream < 0) {
+            return {};
+        }
+        changed = changed || !entry.enabled || std::abs(entry.gainDb) >= 0.05;
+        mix.append(entry);
+    }
+    return changed ? mix : QList<ExportQueue::AudioTrackMix>{};
+}
+
+bool isSilentMix(const QList<ExportQueue::AudioTrackMix>& mix)
+{
+    return !mix.isEmpty() && std::none_of(mix.cbegin(), mix.cend(), [](const auto& track) { return track.enabled; });
+}
+
+void appendAudioSource(QStringList& args, const QList<ExportQueue::AudioTrackMix>& mix, const QString& audioFilter)
+{
+    if (mix.isEmpty()) {
+        args << QStringLiteral("-map") << QStringLiteral("0:a:0?");
+        if (!audioFilter.isEmpty()) {
+            args << QStringLiteral("-af") << audioFilter;
+        }
+        return;
+    }
+    QStringList graph;
+    QString pads;
+    int inputs = 0;
+    for (const ExportQueue::AudioTrackMix& track : mix) {
+        if (track.enabled) {
+            const QString pad = QStringLiteral("[t%1]").arg(inputs++);
+            graph << QStringLiteral("[0:a:%1]volume=%2dB%3")
+                         .arg(track.stream).arg(track.gainDb, 0, 'f', 1).arg(pad);
+            pads += pad;
+        }
+    }
+    QString last = pads + QStringLiteral("amix=inputs=%1:duration=longest:normalize=0").arg(inputs);
+    if (!audioFilter.isEmpty()) {
+        last += QLatin1Char(',') + audioFilter;
+    }
+    graph << last + QStringLiteral("[mix]");
+    args << QStringLiteral("-filter_complex") << graph.join(QLatin1Char(';'))
+         << QStringLiteral("-map") << QStringLiteral("[mix]");
+}
+
 }
 
 ExportQueue::ExportQueue(
@@ -303,7 +358,9 @@ int ExportQueue::enqueueLosslessTrim(
     double playbackSpeed,
     double audioVolumePct,
     bool audioMuted,
-    bool useGpuFast)
+    bool useGpuFast,
+    const QRect& cropRect,
+    const QVariantList& audioTracks)
 {
     if (!m_db || !m_db->isOpen() || mediaId <= 0) {
         return 0;
@@ -320,9 +377,11 @@ int ExportQueue::enqueueLosslessTrim(
 
     const double speed = std::clamp(playbackSpeed, 0.25, 2.0);
     const double volPct = std::clamp(audioVolumePct, 0.0, 100.0);
-    const bool muted = audioMuted || volPct <= 0.5;
+    const QList<AudioTrackMix> mix = parseAudioMix(audioTracks);
+    const bool muted = audioMuted || volPct <= 0.5 || isSilentMix(mix);
     const bool modifiedAudioOrSpeed =
-        std::abs(speed - 1.0) >= 0.01 || muted || std::abs(volPct - 100.0) >= 0.5;
+        std::abs(speed - 1.0) >= 0.01 || muted || std::abs(volPct - 100.0) >= 0.5 ||
+        !mix.isEmpty() || !cropRect.isEmpty();
 
     const QString srcExt = QFileInfo(srcOpt->filePath).suffix().toLower();
     const QString outExt = (srcExt == QStringLiteral("mkv")) ? QStringLiteral("mkv") : QStringLiteral("mp4");
@@ -345,6 +404,8 @@ int ExportQueue::enqueueLosslessTrim(
     job.playbackSpeed = speed;
     job.audioVolumePct = volPct;
     job.audioMuted = muted;
+    job.audioMix = mix;
+    job.cropRect = cropRect;
     job.srcWidth = srcOpt->width > 0 ? srcOpt->width : 1920;
     job.srcHeight = srcOpt->height > 0 ? srcOpt->height : 1080;
     job.totalPasses = 1;
@@ -365,7 +426,8 @@ int ExportQueue::enqueueTargetSizeExport(
     const QString& explicitOutputPath,
     double playbackSpeed,
     double audioVolumePct,
-    bool audioMuted)
+    bool audioMuted,
+    const QVariantList& audioTracks)
 {
     if (!m_db || !m_db->isOpen() || mediaId <= 0) {
         return 0;
@@ -383,7 +445,8 @@ int ExportQueue::enqueueTargetSizeExport(
     const bool actuallyUseGpu = useGpuFast && !m_hardwareEncoderName.isEmpty();
     const double speed = std::clamp(playbackSpeed, 0.25, 2.0);
     const double volPct = std::clamp(audioVolumePct, 0.0, 100.0);
-    const bool muted = audioMuted || volPct <= 0.5;
+    const QList<AudioTrackMix> mix = parseAudioMix(audioTracks);
+    const bool muted = audioMuted || volPct <= 0.5 || isSilentMix(mix);
 
     Job job;
     job.id = m_nextJobId++;
@@ -402,6 +465,7 @@ int ExportQueue::enqueueTargetSizeExport(
     job.playbackSpeed = speed;
     job.audioVolumePct = volPct;
     job.audioMuted = muted;
+    job.audioMix = mix;
     job.cropRect = cropRect;
     job.srcWidth = srcOpt->width > 0 ? srcOpt->width : 1920;
     job.srcHeight = srcOpt->height > 0 ? srcOpt->height : 1080;
@@ -594,7 +658,8 @@ QStringList ExportQueue::buildArgumentsForCurrentPass(const Job& job) const
     const double speed = std::clamp(job.playbackSpeed, 0.25, 2.0);
     const bool speedChanged = std::abs(speed - 1.0) >= 0.01;
     const double volPct = std::clamp(job.audioVolumePct, 0.0, 100.0);
-    const bool effectivelyMuted = job.audioMuted || volPct <= 0.5;
+    const bool effectivelyMuted = job.audioMuted || volPct <= 0.5 || isSilentMix(job.audioMix);
+    const bool reencodeVideo = speedChanged || hasEffectiveCrop(job);
     const bool volumeChanged = !effectivelyMuted && std::abs(volPct - 100.0) >= 0.5;
     const double trimDurationSec = static_cast<double>(durationMs) / 1000.0;
     const double outputDurationSec = std::max(0.1, trimDurationSec / speed);
@@ -603,7 +668,7 @@ QStringList ExportQueue::buildArgumentsForCurrentPass(const Job& job) const
     const bool usesVaapi =
         job.useGpuFast &&
         isVaapiEncoder(m_hardwareEncoderName) &&
-        ((job.mode == ExportMode::LosslessTrim && speedChanged) ||
+        ((job.mode == ExportMode::LosslessTrim && reencodeVideo) ||
          job.mode == ExportMode::TargetSizeMp4);
 
     QStringList args{
@@ -620,11 +685,16 @@ QStringList ExportQueue::buildArgumentsForCurrentPass(const Job& job) const
          << QStringLiteral("-i") << job.sourcePath;
 
     if (job.mode == ExportMode::LosslessTrim) {
-        if (!speedChanged) {
+        if (!reencodeVideo) {
             args << QStringLiteral("-map") << QStringLiteral("0:v:0");
             if (effectivelyMuted) {
                 args << QStringLiteral("-an")
                      << QStringLiteral("-c:v") << QStringLiteral("copy");
+            } else if (!job.audioMix.isEmpty()) {
+                appendAudioSource(args, job.audioMix, audioFilter);
+                args << QStringLiteral("-c:v") << QStringLiteral("copy")
+                     << QStringLiteral("-c:a") << QStringLiteral("aac")
+                     << QStringLiteral("-b:a") << QStringLiteral("192k");
             } else if (volumeChanged) {
                 args << QStringLiteral("-map") << QStringLiteral("0:a?")
                      << QStringLiteral("-c:v") << QStringLiteral("copy")
@@ -648,7 +718,7 @@ QStringList ExportQueue::buildArgumentsForCurrentPass(const Job& job) const
             if (effectivelyMuted) {
                 args << QStringLiteral("-an");
             } else {
-                args << QStringLiteral("-map") << QStringLiteral("0:a:0?");
+                appendAudioSource(args, job.audioMix, audioFilter);
             }
             if (job.useGpuFast && !m_hardwareEncoderName.isEmpty()) {
                 args << QStringLiteral("-b:v") << QStringLiteral("16000k")
@@ -664,9 +734,6 @@ QStringList ExportQueue::buildArgumentsForCurrentPass(const Job& job) const
             if (!effectivelyMuted) {
                 args << QStringLiteral("-c:a") << QStringLiteral("aac")
                      << QStringLiteral("-b:a") << QStringLiteral("192k");
-                if (!audioFilter.isEmpty()) {
-                    args << QStringLiteral("-af") << audioFilter;
-                }
             }
         }
         if (job.outputPath.endsWith(QStringLiteral(".mp4"), Qt::CaseInsensitive)) {
@@ -697,7 +764,7 @@ QStringList ExportQueue::buildArgumentsForCurrentPass(const Job& job) const
             if (effectivelyMuted) {
                 args << QStringLiteral("-an");
             } else {
-                args << QStringLiteral("-map") << QStringLiteral("0:a:0?");
+                appendAudioSource(args, job.audioMix, audioFilter);
             }
             args << QStringLiteral("-b:v") << vBitrate
                  << QStringLiteral("-maxrate") << QStringLiteral("%1k").arg(static_cast<int>(plan.videoBitrateKbps * 1.25))
@@ -706,9 +773,6 @@ QStringList ExportQueue::buildArgumentsForCurrentPass(const Job& job) const
             if (!effectivelyMuted) {
                 args << QStringLiteral("-c:a") << QStringLiteral("aac")
                      << QStringLiteral("-b:a") << aBitrate;
-                if (!audioFilter.isEmpty()) {
-                    args << QStringLiteral("-af") << audioFilter;
-                }
             }
             args << QStringLiteral("-movflags") << QStringLiteral("+faststart")
                  << job.outputPath;
@@ -735,7 +799,7 @@ QStringList ExportQueue::buildArgumentsForCurrentPass(const Job& job) const
             if (effectivelyMuted) {
                 args << QStringLiteral("-an");
             } else {
-                args << QStringLiteral("-map") << QStringLiteral("0:a:0?");
+                appendAudioSource(args, job.audioMix, audioFilter);
             }
             args << QStringLiteral("-c:v") << QStringLiteral("libx264")
                  << QStringLiteral("-preset") << QStringLiteral("medium")
@@ -746,9 +810,6 @@ QStringList ExportQueue::buildArgumentsForCurrentPass(const Job& job) const
             if (!effectivelyMuted) {
                 args << QStringLiteral("-c:a") << QStringLiteral("aac")
                      << QStringLiteral("-b:a") << aBitrate;
-                if (!audioFilter.isEmpty()) {
-                    args << QStringLiteral("-af") << audioFilter;
-                }
             }
             args << QStringLiteral("-movflags") << QStringLiteral("+faststart")
                  << job.outputPath;
@@ -928,7 +989,8 @@ void ExportQueue::handleProcessFinished(int exitCode, int exitStatus)
         const bool actuallyUsedGpu =
             job.useGpuFast &&
             (job.mode == ExportMode::TargetSizeMp4 ||
-             (job.mode == ExportMode::LosslessTrim && std::abs(job.playbackSpeed - 1.0) >= 0.01));
+             (job.mode == ExportMode::LosslessTrim &&
+              (std::abs(job.playbackSpeed - 1.0) >= 0.01 || hasEffectiveCrop(job))));
         if (actuallyUsedGpu) {
             job.useGpuFast = false;
             job.totalPasses = (job.mode == ExportMode::TargetSizeMp4) ? 2 : 1;
