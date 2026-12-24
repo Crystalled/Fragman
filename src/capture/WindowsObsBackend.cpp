@@ -1,4 +1,6 @@
 #include "capture/WindowsObsBackend.h"
+#include "capture/AudioLevels.h"
+#include "capture/ProcessAudio.h"
 
 #include <algorithm>
 #include <atomic>
@@ -282,265 +284,6 @@ bool canStandardWasapiLoopbackInitialize(const std::string& deviceIdUtf8, HRESUL
     return ok;
 }
 
-class ProcessLoopbackCompletionHandler final : public IActivateAudioInterfaceCompletionHandler, public IAgileObject {
-public:
-    ProcessLoopbackCompletionHandler()
-        : m_doneEvent(CreateEventW(nullptr, TRUE, FALSE, nullptr))
-    {
-    }
-
-    ~ProcessLoopbackCompletionHandler()
-    {
-        if (m_client) {
-            m_client->Release();
-            m_client = nullptr;
-        }
-        if (m_doneEvent) {
-            CloseHandle(m_doneEvent);
-            m_doneEvent = nullptr;
-        }
-    }
-
-    STDMETHOD(QueryInterface)(REFIID riid, void** ppv) override
-    {
-        if (!ppv) {
-            return E_POINTER;
-        }
-        if (riid == __uuidof(IUnknown) || riid == __uuidof(IActivateAudioInterfaceCompletionHandler)) {
-            *ppv = static_cast<IActivateAudioInterfaceCompletionHandler*>(this);
-            AddRef();
-            return S_OK;
-        }
-        if (riid == __uuidof(IAgileObject)) {
-            *ppv = static_cast<IAgileObject*>(this);
-            AddRef();
-            return S_OK;
-        }
-        *ppv = nullptr;
-        return E_NOINTERFACE;
-    }
-
-    STDMETHOD_(ULONG, AddRef)() override
-    {
-        return static_cast<ULONG>(++m_refCount);
-    }
-
-    STDMETHOD_(ULONG, Release)() override
-    {
-        const long next = --m_refCount;
-        if (next == 0) {
-            delete this;
-            return 0;
-        }
-        return static_cast<ULONG>(next);
-    }
-
-    STDMETHOD(ActivateCompleted)(IActivateAudioInterfaceAsyncOperation* op) override
-    {
-        if (op) {
-            IUnknown* unk = nullptr;
-            HRESULT hr = op->GetActivateResult(&m_activateHr, &unk);
-            if (SUCCEEDED(hr) && SUCCEEDED(m_activateHr) && unk) {
-                unk->QueryInterface(__uuidof(IAudioClient), reinterpret_cast<void**>(&m_client));
-                unk->Release();
-            }
-        }
-        if (m_doneEvent) {
-            SetEvent(m_doneEvent);
-        }
-        return S_OK;
-    }
-
-    HANDLE doneEvent() const { return m_doneEvent; }
-    HRESULT activateHr() const { return m_activateHr; }
-    IAudioClient* takeClient()
-    {
-        IAudioClient* c = m_client;
-        m_client = nullptr;
-        return c;
-    }
-
-private:
-    std::atomic<long> m_refCount{1};
-    HANDLE m_doneEvent = nullptr;
-    HRESULT m_activateHr = E_FAIL;
-    IAudioClient* m_client = nullptr;
-};
-
-struct SystemProcessLoopbackSource {
-    obs_source_t* obsSource = nullptr;
-    HANDLE stopEvent = nullptr;
-    std::thread worker;
-};
-
-void systemProcessLoopbackThread(SystemProcessLoopbackSource* ctx)
-{
-    if (!ctx || !ctx->obsSource) {
-        return;
-    }
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
-    HRESULT coHr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    const bool shouldUninit = SUCCEEDED(coHr);
-
-    using ActivateAudioInterfaceAsyncFn = HRESULT(WINAPI*)(
-        LPCWSTR,
-        REFIID,
-        PROPVARIANT*,
-        IActivateAudioInterfaceCompletionHandler*,
-        IActivateAudioInterfaceAsyncOperation**);
-
-    HMODULE mmdev = LoadLibraryW(L"mmdevapi.dll");
-    auto activateAsync = mmdev
-        ? reinterpret_cast<ActivateAudioInterfaceAsyncFn>(GetProcAddress(mmdev, "ActivateAudioInterfaceAsync"))
-        : nullptr;
-
-    if (activateAsync) {
-        AUDIOCLIENT_ACTIVATION_PARAMS params{};
-        params.ActivationType = AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK;
-        params.ProcessLoopbackParams.TargetProcessId = GetCurrentProcessId();
-        params.ProcessLoopbackParams.ProcessLoopbackMode = PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE;
-
-        PROPVARIANT pv{};
-        pv.vt = VT_BLOB;
-        pv.blob.cbSize = sizeof(params);
-        pv.blob.pBlobData = reinterpret_cast<BYTE*>(&params);
-
-        auto* handler = new ProcessLoopbackCompletionHandler();
-        IActivateAudioInterfaceAsyncOperation* op = nullptr;
-        HRESULT hr = activateAsync(
-            VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
-            __uuidof(IAudioClient),
-            &pv,
-            handler,
-            &op);
-
-        IAudioClient* client = nullptr;
-        if (SUCCEEDED(hr)) {
-            if (WaitForSingleObject(handler->doneEvent(), 3000) == WAIT_OBJECT_0 && SUCCEEDED(handler->activateHr())) {
-                client = handler->takeClient();
-            }
-            if (op) {
-                op->Release();
-            }
-        }
-        handler->Release();
-
-        if (client) {
-            constexpr UINT32 kSampleRate = 48000;
-            constexpr UINT32 kChannels = 2;
-            WAVEFORMATEX wf{};
-            wf.wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
-            wf.nChannels = kChannels;
-            wf.nSamplesPerSec = kSampleRate;
-            wf.wBitsPerSample = 32;
-            wf.nBlockAlign = kChannels * 4;
-            wf.nAvgBytesPerSec = kSampleRate * wf.nBlockAlign;
-
-            hr = client->Initialize(
-                AUDCLNT_SHAREMODE_SHARED,
-                AUDCLNT_STREAMFLAGS_LOOPBACK,
-                2000000,
-                0,
-                &wf,
-                nullptr);
-
-            if (SUCCEEDED(hr)) {
-                IAudioCaptureClient* cap = nullptr;
-                hr = client->GetService(__uuidof(IAudioCaptureClient), reinterpret_cast<void**>(&cap));
-                if (SUCCEEDED(hr) && cap) {
-                    if (SUCCEEDED(client->Start())) {
-                        spdlog::info("[libobs] WASAPI Process Loopback (pre-APO 48kHz stereo) initialized");
-                        std::vector<float> pcmBuf;
-                        pcmBuf.reserve(4096 * kChannels);
-
-                        while (WaitForSingleObject(ctx->stopEvent, 10) == WAIT_TIMEOUT) {
-                            UINT32 packetFrames = 0;
-                            while (SUCCEEDED(cap->GetNextPacketSize(&packetFrames)) && packetFrames > 0) {
-                                BYTE* data = nullptr;
-                                UINT32 frames = 0;
-                                DWORD flags = 0;
-                                if (FAILED(cap->GetBuffer(&data, &frames, &flags, nullptr, nullptr))) {
-                                    break;
-                                }
-                                if (frames > 0) {
-                                    const std::size_t sampleCount = static_cast<std::size_t>(frames) * kChannels;
-                                    pcmBuf.resize(sampleCount);
-                                    if ((flags & AUDCLNT_BUFFERFLAGS_SILENT) || !data) {
-                                        std::fill(pcmBuf.begin(), pcmBuf.end(), 0.0f);
-                                    } else {
-                                        std::memcpy(pcmBuf.data(), data, sampleCount * sizeof(float));
-                                    }
-
-                                    obs_source_audio outAudio{};
-                                    outAudio.data[0] = reinterpret_cast<const uint8_t*>(pcmBuf.data());
-                                    outAudio.frames = frames;
-                                    outAudio.speakers = SPEAKERS_STEREO;
-                                    outAudio.format = AUDIO_FORMAT_FLOAT;
-                                    outAudio.samples_per_sec = kSampleRate;
-                                    const uint64_t durationNs = (static_cast<uint64_t>(frames) * 1000000000ULL) / kSampleRate;
-                                    const uint64_t nowNs = os_gettime_ns();
-                                    outAudio.timestamp = (nowNs > durationNs) ? (nowNs - durationNs) : nowNs;
-                                    obs_source_output_audio(ctx->obsSource, &outAudio);
-                                }
-                                cap->ReleaseBuffer(frames);
-                            }
-                        }
-                        client->Stop();
-                    }
-                    cap->Release();
-                }
-            }
-            client->Release();
-        }
-    }
-
-    if (mmdev) {
-        FreeLibrary(mmdev);
-    }
-    if (shouldUninit) {
-        CoUninitialize();
-    }
-}
-
-void registerSystemProcessLoopbackSource()
-{
-    static bool s_registered = false;
-    if (s_registered) {
-        return;
-    }
-    obs_source_info info{};
-    info.id = "clipstudio_system_audio_loopback";
-    info.type = OBS_SOURCE_TYPE_INPUT;
-    info.output_flags = OBS_SOURCE_AUDIO;
-    info.get_name = [](void*) -> const char* { return "ClipStudio System Audio Loopback"; };
-    info.create = [](obs_data_t*, obs_source_t* source) -> void* {
-        auto* ctx = new SystemProcessLoopbackSource();
-        ctx->obsSource = source;
-        ctx->stopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-        ctx->worker = std::thread(&systemProcessLoopbackThread, ctx);
-        return ctx;
-    };
-    info.destroy = [](void* data) {
-        auto* ctx = static_cast<SystemProcessLoopbackSource*>(data);
-        if (!ctx) {
-            return;
-        }
-        if (ctx->stopEvent) {
-            SetEvent(ctx->stopEvent);
-        }
-        if (ctx->worker.joinable()) {
-            ctx->worker.join();
-        }
-        if (ctx->stopEvent) {
-            CloseHandle(ctx->stopEvent);
-            ctx->stopEvent = nullptr;
-        }
-        delete ctx;
-    };
-    obs_register_source(&info);
-    s_registered = true;
-}
-
 void stopAndReleaseObsOutput(obs_output_t*& output, bool allowFastForceStop = false)
 {
     if (!output) {
@@ -794,8 +537,12 @@ bool WindowsObsBackend::initialize(const CaptureConfig& cfg)
         m_config = cfg;
 #if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
         for (std::size_t i = 0; i < m_audioSources.size(); ++i) {
+            const AudioTrackConfig& track = cfg.audioTracks[i];
             if (m_audioSources[i]) {
-                obs_source_set_volume(m_audioSources[i], gainDbToMultiplier(cfg.audioTracks[i].gainDb));
+                obs_source_set_volume(m_audioSources[i], gainDbToMultiplier(track.gainDb));
+                obs_source_set_muted(m_audioSources[i], !track.enabled);
+            } else if (m_audioRouter && m_audioEncoders[i]) {
+                m_audioRouter->setTrack(track.role, gainDbToMultiplier(track.gainDb), !track.enabled);
             }
         }
 #endif
@@ -872,7 +619,7 @@ bool WindowsObsBackend::initialize(const CaptureConfig& cfg)
             }
         }
         obs_post_load_modules();
-        registerSystemProcessLoopbackSource();
+        process_audio::registerSource();
         std::atexit(&shutdownObsAtProcessExit);
     }
     m_libobsLoaded = obs_initialized();
@@ -1174,10 +921,33 @@ bool WindowsObsBackend::ensureActivePipeline()
     };
     std::vector<CreatedAudioTrack> createdTracks;
     std::unordered_set<std::string> createdAudioKeys;
+    std::array<process_audio::RoutedTrack, 4> routedTracks{};
+    std::unordered_set<std::string> claimedPrograms;
+    const bool routePrograms = process_audio::isSupported();
+    const auto trackLabelFor = [](AudioTrackRole role) -> const char* {
+        switch (role) {
+        case AudioTrackRole::Game:
+            return "Game Audio";
+        case AudioTrackRole::Chat:
+            return "Chat Audio";
+        case AudioTrackRole::Microphone:
+            return "Microphone";
+        case AudioTrackRole::System:
+        default:
+            return "System Audio";
+        }
+    };
 
     for (std::size_t i = 0; i < m_config.audioTracks.size(); ++i) {
         const auto& trackCfg = m_config.audioTracks[i];
         if (!trackCfg.enabled) {
+            continue;
+        }
+        if (routePrograms && trackCfg.role != AudioTrackRole::Microphone && trackCfg.deviceOrProcessId.empty()) {
+            auto& routed = routedTracks[static_cast<std::size_t>(trackCfg.role)];
+            routed.active = true;
+            routed.gain = gainDbToMultiplier(trackCfg.gainDb);
+            createdTracks.push_back(CreatedAudioTrack{i, nullptr, trackLabelFor(trackCfg.role)});
             continue;
         }
         const char* srcId = "wasapi_output_capture";
@@ -1218,7 +988,7 @@ bool WindowsObsBackend::ensureActivePipeline()
         if (isOutput) {
             HRESULT probeHr = S_OK;
             if (!canStandardWasapiLoopbackInitialize(resolvedDeviceId, &probeHr)) {
-                effectiveSrcId = "clipstudio_system_audio_loopback";
+                effectiveSrcId = process_audio::kSourceId;
                 spdlog::info(
                     "Standard WASAPI loopback failed for '{}' (HR=0x{:08X}); using Windows Process Loopback (pre-APO stereo).",
                     resolvedDeviceId,
@@ -1229,7 +999,12 @@ bool WindowsObsBackend::ensureActivePipeline()
         obs_data_t* aSettings = obs_data_create();
         if (std::string_view(effectiveSrcId) == "wasapi_process_output_capture") {
             obs_data_set_string(aSettings, "window", resolvedDeviceId.c_str());
-        } else if (std::string_view(effectiveSrcId) != "clipstudio_system_audio_loopback") {
+            std::string program = resolvedDeviceId.substr(resolvedDeviceId.rfind(':') + 1);
+            std::transform(program.begin(), program.end(), program.begin(), [](unsigned char ch) {
+                return static_cast<char>(std::tolower(ch));
+            });
+            claimedPrograms.insert(std::move(program));
+        } else if (std::string_view(effectiveSrcId) != process_audio::kSourceId) {
             obs_data_set_string(aSettings, "device_id", resolvedDeviceId.c_str());
             obs_data_set_bool(aSettings, "use_device_timing", false);
         }
@@ -1240,23 +1015,7 @@ bool WindowsObsBackend::ensureActivePipeline()
             obs_set_output_source(static_cast<uint32_t>(i + 1), aSrc);
             m_audioSources[i] = aSrc;
 
-            const char* trackLabel = "System Audio";
-            switch (trackCfg.role) {
-            case AudioTrackRole::Game:
-                trackLabel = "Game Audio";
-                break;
-            case AudioTrackRole::Chat:
-                trackLabel = "Chat Audio";
-                break;
-            case AudioTrackRole::Microphone:
-                trackLabel = "Microphone";
-                break;
-            case AudioTrackRole::System:
-            default:
-                trackLabel = "System Audio";
-                break;
-            }
-            createdTracks.push_back(CreatedAudioTrack{i, aSrc, trackLabel});
+            createdTracks.push_back(CreatedAudioTrack{i, aSrc, trackLabelFor(trackCfg.role)});
         }
     }
 
@@ -1275,19 +1034,32 @@ bool WindowsObsBackend::ensureActivePipeline()
         return enc;
     };
 
+    std::array<int, 4> levelMixes{-1, -1, -1, -1};
     if (createMasterMix) {
         m_masterAudioEncoder = createAacEncoder("All Audio", 0);
         for (const CreatedAudioTrack& ct : createdTracks) {
             const std::size_t isoMixerIdx = ct.slot + 1;
             const std::uint32_t mixerMask = (1U << 0U) | (1U << static_cast<unsigned>(isoMixerIdx));
-            obs_source_set_audio_mixers(ct.source, mixerMask);
+            if (ct.source) {
+                obs_source_set_audio_mixers(ct.source, mixerMask);
+            } else {
+                routedTracks[static_cast<std::size_t>(m_config.audioTracks[ct.slot].role)].mixers = mixerMask;
+            }
+            levelMixes[ct.slot] = static_cast<int>(isoMixerIdx);
             m_audioEncoders[ct.slot] = createAacEncoder(ct.label, isoMixerIdx);
         }
     } else if (createdTracks.size() == 1) {
         const CreatedAudioTrack& ct = createdTracks.front();
-        obs_source_set_audio_mixers(ct.source, 1U << 0U);
+        if (ct.source) {
+            obs_source_set_audio_mixers(ct.source, 1U << 0U);
+        }
+        levelMixes[ct.slot] = 0;
         m_audioEncoders[ct.slot] = createAacEncoder(ct.label, 0);
     }
+    if (std::any_of(routedTracks.begin(), routedTracks.end(), [](const auto& track) { return track.active; })) {
+        m_audioRouter = std::make_shared<process_audio::Router>(routedTracks, std::move(claimedPrograms));
+    }
+    audio_levels::setMixes(levelMixes);
 
     m_lastAudioBitrateKbps = audioBitrateKbps;
     const SelectedEncoderSpec encSpec = selectEncoder(m_config, m_cachedCaps);
@@ -1680,6 +1452,7 @@ bool WindowsObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
     m_activeEncoderCandidateIdx = 0;
 #if defined(_WIN32) && defined(CLIPSTUDIO_HAS_LIBOBS)
     struct DetachableObsObjects {
+        std::shared_ptr<process_audio::Router> audioRouter;
         obs_output_t* replayOut = nullptr;
         obs_output_t* recordOut = nullptr;
         obs_encoder_t* videoEnc = nullptr;
@@ -1690,6 +1463,9 @@ bool WindowsObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
     };
 
     auto objs = std::make_shared<DetachableObsObjects>();
+    objs->audioRouter = std::move(m_audioRouter);
+    m_audioRouter.reset();
+    audio_levels::setMixes({-1, -1, -1, -1});
     objs->replayOut = m_replayOutput;
     m_replayOutput = nullptr;
     objs->recordOut = m_recordOutput;
@@ -1710,7 +1486,7 @@ bool WindowsObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
     }
 
     const bool hasAny = objs->replayOut || objs->recordOut || objs->videoEnc || objs->masterAudioEnc ||
-        objs->videoSrc ||
+        objs->videoSrc || objs->audioRouter ||
         std::any_of(objs->audioEncs.begin(), objs->audioEncs.end(), [](obs_encoder_t* e) { return e != nullptr; }) ||
         std::any_of(objs->audioSrcs.begin(), objs->audioSrcs.end(), [](obs_source_t* s) { return s != nullptr; });
     if (!hasAny) {
@@ -1727,6 +1503,7 @@ bool WindowsObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
     std::thread cleaner([objs, sync]() {
         stopAndReleaseObsOutput(objs->replayOut, true);
         stopAndReleaseObsOutput(objs->recordOut, false);
+        objs->audioRouter.reset();
         if (objs->videoEnc) {
             obs_encoder_release(objs->videoEnc);
             objs->videoEnc = nullptr;
@@ -2270,6 +2047,13 @@ EncoderCapabilities WindowsObsBackend::detectHardwareEncoders()
 bool WindowsObsBackend::isAvailable() const
 {
     return m_initialized.load() && m_libobsLoaded.load();
+}
+
+bool WindowsObsBackend::hasLiveAudioTrack(int trackIndex) const
+{
+    const std::unique_lock<std::timed_mutex> lock(m_mutex, std::try_to_lock);
+    return lock.owns_lock() && trackIndex >= 0 && trackIndex < static_cast<int>(m_audioEncoders.size()) &&
+        m_audioEncoders[static_cast<std::size_t>(trackIndex)] != nullptr;
 }
 
 bool WindowsObsBackend::isReplayArmed() const

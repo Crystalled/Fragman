@@ -1,3 +1,4 @@
+#include "capture/AudioRouting.h"
 #include "capture/ICaptureBackend.h"
 #include "capture/LinuxObsBackend.h"
 #include "capture/ObsCommon.h"
@@ -47,8 +48,14 @@ public:
         healthState = CaptureHealth::Idle;
     }
 
+    bool hasLiveAudioTrack(int) const override
+    {
+        return liveTracks;
+    }
+
     bool armReplay(int seconds, int maxRamMb) override
     {
+        ++armCount;
         lastReplaySeconds = seconds;
         lastReplayMaxRamMb = maxRamMb;
         replayArmedState = true;
@@ -152,6 +159,8 @@ public:
     bool failRecovery = false;
     CaptureHealth healthState = CaptureHealth::Idle;
     std::uint64_t frameCounter = 10;
+    int armCount = 0;
+    bool liveTracks = false;
     int lastReplaySeconds = 0;
     int lastReplayMaxRamMb = 0;
     int saveReplayCalls = 0;
@@ -183,6 +192,8 @@ private slots:
     void testWatchdogSelfHealingAndIdleZeroVram();
     void testAppCoreCaptureLifecycleAndUiTeardown();
     void testAudioRoutingHelpersAndTrackConfig();
+    void testProgramsGoToTheirOwnTrack();
+    void testMutingKeepsTheReplay();
     void testCaptureMethodAndMonitorSelection();
     void testReplayModeAlwaysAndAutoGame();
     void testRecordingPathNeverOverwrites();
@@ -627,6 +638,67 @@ void TestCapture::testAppCoreCaptureLifecycleAndUiTeardown()
     QVERIFY(!core.recordingActive());
     QCOMPARE(core.statusKind(), QStringLiteral("ready"));
     QCOMPARE(core.statusText(), QStringLiteral("Ready"));
+}
+
+void TestCapture::testProgramsGoToTheirOwnTrack()
+{
+    using audio_routing::ProgramAudio;
+    using audio_routing::roleForProgram;
+    constexpr auto kGame = AudioTrackRole::Game;
+    constexpr auto kChat = AudioTrackRole::Chat;
+    constexpr auto kSystem = AudioTrackRole::System;
+
+    QVERIFY(roleForProgram("C:\\Users\\a\\AppData\\Local\\Discord\\app-1.0\\Discord.exe") == kChat);
+    QVERIFY(roleForProgram("C:\\Program Files\\Mozilla Firefox\\firefox.exe") == kSystem);
+    QVERIFY(roleForProgram("C:\\Windows\\System32\\svchost.exe") == kSystem);
+    QVERIFY(roleForProgram("C:\\Users\\a\\AppData\\Local\\Programs\\notes\\notes.exe") == kSystem);
+    QVERIFY(roleForProgram("D:\\SteamLibrary\\steamapps\\common\\ELDEN RING\\Game\\eldenring.exe") == kGame);
+    QVERIFY(roleForProgram("VALORANT-Win64-Shipping.exe") == kGame);
+    QVERIFY(!roleForProgram("C:\\Apps\\ClipStudio.exe"));
+    QVERIFY(!roleForProgram("C:\\Program Files (x86)\\VB\\Voicemeeter\\voicemeeter8x64.exe"));
+    QVERIFY(!roleForProgram(""));
+
+    // 1 explorer started 2 Discord (which plays through 3) and 4 Steam, which started 5 a game with a helper 6.
+    const std::unordered_map<std::uint32_t, std::uint32_t> parents{{2, 1}, {3, 2}, {4, 1}, {5, 4}, {6, 5}, {1, 0}};
+    const std::vector<ProgramAudio> all{{1, kSystem}, {2, kChat}, {3, kChat}, {4, kSystem}, {5, kGame}, {6, kGame}};
+    QVERIFY(audio_routing::withoutOverlaps(all, parents) == (std::vector<ProgramAudio>{{2, kChat}, {5, kGame}}));
+    QVERIFY(audio_routing::withoutOverlaps({{4, kSystem}, {3, kChat}}, parents) ==
+            (std::vector<ProgramAudio>{{4, kSystem}, {3, kChat}}));
+    // A loop in the parents ends.
+    QVERIFY(audio_routing::withoutOverlaps({{7, kGame}, {9, kChat}}, {{7, 8}, {8, 7}}).size() == 2);
+}
+
+void TestCapture::testMutingKeepsTheReplay()
+{
+    QTemporaryDir tempDir;
+    auto mock = std::make_shared<MockCaptureBackend>();
+    AppCore::Options opts;
+    opts.instanceKey = QStringLiteral("ClipStudio_Mute_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/clipstudio.log"));
+    opts.enableTray = false;
+    opts.enableNativeHotkeys = false;
+    opts.enableNativeSystemIntegration = false;
+    opts.scanLibraryOnStartup = false;
+    opts.watchdogIntervalMs = 5000;
+    opts.customBackend = mock;
+    AppCore core(opts);
+    QVERIFY(core.initialize());
+    core.toggleReplayArm();
+    QTRY_VERIFY(core.replayArmed());
+
+    mock->liveTracks = true;
+    const int arms = mock->armCount;
+    core.setAudioTrackEnabled(2, false);
+    QTest::qWait(400);
+    QCOMPARE(mock->armCount, arms);
+    QCOMPARE(core.configManager()->audioTracks().at(2).toMap().value(QStringLiteral("enabled")).toBool(), false);
+    QVERIFY(core.replayArmed());
+
+    // A track the running capture does not have needs a fresh start.
+    mock->liveTracks = false;
+    core.setAudioTrackEnabled(2, true);
+    QTRY_VERIFY(mock->armCount > arms);
 }
 
 void TestCapture::testAudioRoutingHelpersAndTrackConfig()

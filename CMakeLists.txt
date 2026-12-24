@@ -216,6 +216,12 @@ endif()
 
 qt_add_library(clipstudio_core STATIC
     src/capture/ICaptureBackend.h
+    src/capture/AudioLevels.h
+    src/capture/AudioLevels.cpp
+    src/capture/AudioRouting.h
+    src/capture/AudioRouting.cpp
+    src/capture/ProcessAudio.h
+    src/capture/ProcessAudio.cpp
     src/capture/ObsCommon.h
     src/capture/ObsCommon.cpp
     src/capture/WindowsObsBackend.h

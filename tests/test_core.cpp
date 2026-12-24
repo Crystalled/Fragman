@@ -61,6 +61,7 @@ void TestCore::testConfigManagerDefaultsAndPersistence()
         QCOMPARE(cfg.densityPreset(), QStringLiteral("comfortable"));
         QCOMPARE(cfg.osdProgressStyle(), QStringLiteral("ring"));
         QCOMPARE(cfg.osdOnScreenshot(), true);
+        QCOMPARE(cfg.startPage(), QStringLiteral("home"));
         QCOMPARE(cfg.osdGlassEffect(), false);
         QCOMPARE(cfg.windowWidth(), 1180);
         QCOMPARE(cfg.windowHeight(), 740);
@@ -74,6 +75,7 @@ void TestCore::testConfigManagerDefaultsAndPersistence()
         QVERIFY(cfg.setValue(QStringLiteral("appearance"), QStringLiteral("osdProgressStyle"), QStringLiteral("bar")));
         QVERIFY(cfg.setValue(QStringLiteral("appearance"), QStringLiteral("osdGlassEffect"), true));
         QVERIFY(cfg.setValue(QStringLiteral("general"), QStringLiteral("libraryCardSize"), 2));
+        QVERIFY(cfg.setValue(QStringLiteral("general"), QStringLiteral("startPage"), QStringLiteral("clips")));
         QVERIFY(cfg.setValue(QStringLiteral("general"), QStringLiteral("exportUseGpuFast"), true));
         QVERIFY(cfg.setValue(QStringLiteral("capture"), QStringLiteral("replayDurationSec"), 45));
         QVERIFY(cfg.setWindowSize(1280, 800));
@@ -86,6 +88,7 @@ void TestCore::testConfigManagerDefaultsAndPersistence()
         QCOMPARE(reloaded.osdProgressStyle(), QStringLiteral("bar"));
         QCOMPARE(reloaded.osdGlassEffect(), true);
         QCOMPARE(reloaded.libraryCardSize(), 2);
+        QCOMPARE(reloaded.startPage(), QStringLiteral("clips"));
         QCOMPARE(reloaded.exportUseGpuFast(), true);
         QCOMPARE(reloaded.value(QStringLiteral("capture"), QStringLiteral("replayDurationSec")).toInt(), 45);
         QCOMPARE(reloaded.windowWidth(), 1280);

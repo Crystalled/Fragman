@@ -6,6 +6,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -15,6 +16,10 @@ struct obs_output;
 struct obs_encoder;
 
 namespace clipstudio {
+
+namespace process_audio {
+class Router;
+}
 
 class WindowsObsBackend final : public ICaptureBackend {
 public:
@@ -53,6 +58,7 @@ public:
     EncoderCapabilities detectHardwareEncoders() override;
 
     bool isAvailable() const override;
+    bool hasLiveAudioTrack(int trackIndex) const override;
     bool isReplayArmed() const override;
     bool isRecording() const override;
     CaptureHealthSnapshot healthSnapshot() const override;
@@ -129,6 +135,7 @@ private:
 
     obs_source* m_videoSource = nullptr;
     std::array<obs_source*, 4> m_audioSources{{nullptr, nullptr, nullptr, nullptr}};
+    std::shared_ptr<process_audio::Router> m_audioRouter;
     obs_encoder* m_videoEncoder = nullptr;
     obs_encoder* m_masterAudioEncoder = nullptr;
     std::array<obs_encoder*, 4> m_audioEncoders{{nullptr, nullptr, nullptr, nullptr}};

@@ -279,6 +279,10 @@ public:
     Q_INVOKABLE void testOsdNotification();
     Q_INVOKABLE void testOsdShowcase();
     Q_INVOKABLE void setExportUseGpuFast(bool useGpuFast);
+    Q_INVOKABLE void setStartPage(const QString& page);
+    // Loudness of the game, chat, microphone and system tracks since the last call, 0 to 1.
+    Q_INVOKABLE QList<qreal> takeAudioLevels() const;
+    Q_INVOKABLE void stopAudioLevels() const;
     Q_INVOKABLE void setLibraryCardSize(int size);
 
 signals:

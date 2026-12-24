@@ -7,6 +7,7 @@
 #include "capture/WindowsObsBackend.h"
 #endif
 #include "core/ConfigManager.h"
+#include "capture/AudioLevels.h"
 #include "core/HotkeyManager.h"
 #ifdef __linux__
 #include "core/LinuxDesktopIntegration.h"
@@ -61,6 +62,7 @@
 #include <QtQml>
 #include <QtQml/qqmlextensionplugin.h>
 
+#include <cmath>
 #include <spdlog/sinks/rotating_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
@@ -502,6 +504,7 @@ void AppCore::shutdownSubsystems()
     }
     if (m_captureBackend) {
         persistPipewireRestoreToken();
+        audio_levels::stop();
         m_captureBackend->shutdown();
         m_captureBackend.reset();
     }
@@ -2608,8 +2611,10 @@ void AppCore::setAudioTrackEnabled(int trackIndex, bool enabled)
     if (tracks.at(trackIndex).toMap().value(QStringLiteral("enabled")).toBool() == enabled) {
         return;
     }
+    // A track that is already part of the capture is muted in place, which keeps the replay buffer.
+    const bool restart = !m_captureBackend || !m_captureBackend->hasLiveAudioTrack(trackIndex);
     if (m_config->setAudioTrackEnabled(trackIndex, enabled)) {
-        syncActiveCaptureConfig(true);
+        syncActiveCaptureConfig(restart);
         emit captureStateChanged();
     }
 }
@@ -3410,6 +3415,29 @@ void AppCore::setExportUseGpuFast(bool useGpuFast)
         return;
     }
     m_config->setValue(QStringLiteral("general"), QStringLiteral("exportUseGpuFast"), useGpuFast);
+}
+
+void AppCore::setStartPage(const QString& page)
+{
+    if (m_config) {
+        m_config->setValue(QStringLiteral("general"), QStringLiteral("startPage"), page);
+    }
+}
+
+QList<qreal> AppCore::takeAudioLevels() const
+{
+    const std::array<float, 4> peaks = audio_levels::takePeaks();
+    QList<qreal> levels;
+    for (const float peak : peaks) {
+        // -60 dB to 0 dB spread evenly, close to how loudness is heard.
+        levels.append(peak > 0.001f ? std::clamp(1.0 + std::log10(static_cast<double>(peak)) / 3.0, 0.0, 1.0) : 0.0);
+    }
+    return levels;
+}
+
+void AppCore::stopAudioLevels() const
+{
+    audio_levels::stop();
 }
 
 void AppCore::setLibraryCardSize(int size)

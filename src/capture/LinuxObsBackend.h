@@ -61,6 +61,7 @@ public:
     EncoderCapabilities detectHardwareEncoders() override;
 
     bool isAvailable() const override;
+    bool hasLiveAudioTrack(int trackIndex) const override;
     bool isReplayArmed() const override;
     bool isRecording() const override;
     CaptureHealthSnapshot healthSnapshot() const override;

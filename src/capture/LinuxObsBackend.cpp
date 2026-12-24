@@ -1,4 +1,5 @@
 #include "capture/LinuxObsBackend.h"
+#include "capture/AudioLevels.h"
 #include "core/KWinWindowTracker.h"
 
 #include <cstring>
@@ -784,6 +785,7 @@ bool LinuxObsBackend::initialize(const CaptureConfig& cfg)
         for (std::size_t i = 0; i < m_audioSources.size(); ++i) {
             if (m_audioSources[i]) {
                 obs_source_set_volume(m_audioSources[i], obs_common::gainDbToMultiplier(cfg.audioTracks[i].gainDb));
+                obs_source_set_muted(m_audioSources[i], !cfg.audioTracks[i].enabled);
             }
         }
 #endif
@@ -1207,20 +1209,24 @@ bool LinuxObsBackend::ensureActivePipeline()
         return enc;
     };
 
+    std::array<int, 4> levelMixes{-1, -1, -1, -1};
     if (createMasterMix) {
         m_masterAudioEncoder = createAacEncoder("All Audio", 0);
         for (const CreatedAudioTrack& ct : createdTracks) {
             const std::size_t isoMixerIdx = ct.slot + 1;
             const std::uint32_t mixerMask = (1U << 0U) | (1U << static_cast<unsigned>(isoMixerIdx));
             obs_source_set_audio_mixers(ct.source, mixerMask);
+            levelMixes[ct.slot] = static_cast<int>(isoMixerIdx);
             m_audioEncoders[ct.slot] = createAacEncoder(ct.label, isoMixerIdx);
         }
     } else if (createdTracks.size() == 1) {
         const CreatedAudioTrack& ct = createdTracks.front();
         obs_source_set_audio_mixers(ct.source, 1U << 0U);
+        levelMixes[ct.slot] = 0;
         m_audioEncoders[ct.slot] = createAacEncoder(ct.label, 0);
     }
 
+    audio_levels::setMixes(levelMixes);
     m_lastAudioBitrateKbps = audioBitrateKbps;
     const SelectedEncoderSpec encSpec = selectEncoder(m_config, m_cachedCaps);
     m_activeEncoderSpec = encSpec;
@@ -1593,6 +1599,7 @@ bool LinuxObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
     };
 
     auto objs = std::make_shared<DetachableObsObjects>();
+    audio_levels::setMixes({-1, -1, -1, -1});
     objs->replayOut = m_replayOutput;
     m_replayOutput = nullptr;
     objs->recordOut = m_recordOutput;
@@ -2191,6 +2198,13 @@ EncoderCapabilities LinuxObsBackend::detectHardwareEncoders()
 bool LinuxObsBackend::isAvailable() const
 {
     return m_initialized.load() && m_libobsLoaded.load();
+}
+
+bool LinuxObsBackend::hasLiveAudioTrack(int trackIndex) const
+{
+    const std::unique_lock<std::timed_mutex> lock(m_mutex, std::try_to_lock);
+    return lock.owns_lock() && trackIndex >= 0 && trackIndex < static_cast<int>(m_audioEncoders.size()) &&
+        m_audioEncoders[static_cast<std::size_t>(trackIndex)] != nullptr;
 }
 
 bool LinuxObsBackend::isReplayArmed() const

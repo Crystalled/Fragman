@@ -194,6 +194,8 @@ public:
 
     virtual bool isAvailable() const { return false; }
     virtual bool isReplayArmed() const { return false; }
+    // True when the track is part of the running capture, so it can be muted without starting over.
+    virtual bool hasLiveAudioTrack(int) const { return false; }
     virtual bool isRecording() const { return false; }
     virtual CaptureHealthSnapshot healthSnapshot() const { return {}; }
     virtual bool recoverPipeline() { return false; }

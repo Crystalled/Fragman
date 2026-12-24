@@ -83,6 +83,7 @@ QJsonObject ConfigManager::defaultConfigObject()
         {QStringLiteral("runAsAdmin"), false},
         {QStringLiteral("autoUpdate"), true},
         {QStringLiteral("confirmBeforeDelete"), true},
+        {QStringLiteral("startPage"), QStringLiteral("home")},
         {QStringLiteral("libraryCardSize"), 1},
         {QStringLiteral("exportUseGpuFast"), false},
     };
@@ -347,6 +348,12 @@ bool ConfigManager::autoUpdate() const
 bool ConfigManager::confirmBeforeDelete() const
 {
     return value(QStringLiteral("general"), QStringLiteral("confirmBeforeDelete"), true).toBool();
+}
+
+QString ConfigManager::startPage() const
+{
+    const QString page = value(QStringLiteral("general"), QStringLiteral("startPage")).toString();
+    return page == QStringLiteral("clips") ? page : QStringLiteral("home");
 }
 
 int ConfigManager::libraryCardSize() const
