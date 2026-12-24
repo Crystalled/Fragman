@@ -1,58 +1,71 @@
 <div align="center">
 
-<img src="assets/icon.svg" width="88" alt="ClipStudio">
+<img src="assets/icon.svg" width="88" alt="Fragman">
 
-# ClipStudio
+# Fragman
 
-Windows ve Linux için anlık tekrar, kayıt, ekran görüntüsü ve klip düzenleme.
+Windows ve Linux için açık kaynak oyun klibi kaydedici: anlık tekrar, kayıt, ekran görüntüsü ve düzenleme.
 
-[![Windows 10+](https://img.shields.io/badge/Windows-10%2B-1ED760?style=flat-square&labelColor=121212)](https://github.com/Crystalled/ClipStudio/releases/latest)
-[![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-1ED760?style=flat-square&labelColor=121212)](https://github.com/Crystalled/ClipStudio/releases/latest)
-[![License: GPL v3+](https://img.shields.io/badge/License-GPL_v3+-1ED760?style=flat-square&labelColor=121212)](LICENSE)
-[![Build](https://github.com/Crystalled/ClipStudio/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Crystalled/ClipStudio/actions/workflows/build.yml)
+[![Windows 10+](https://img.shields.io/badge/Windows-10%2B-ffd84a?style=flat-square&labelColor=0c0c0d)](https://github.com/Crystalled/Fragman/releases/latest)
+[![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-ffd84a?style=flat-square&labelColor=0c0c0d)](https://github.com/Crystalled/Fragman/releases/latest)
+[![License: GPL v3+](https://img.shields.io/badge/License-GPL_v3+-ffd84a?style=flat-square&labelColor=0c0c0d)](LICENSE)
+[![Build](https://github.com/Crystalled/Fragman/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Crystalled/Fragman/actions/workflows/build.yml)
 
 [English](README.md) · **Türkçe**
 
-<img src="assets/screenshot.png" width="860" alt="ClipStudio ana ekranı">
+<img src="assets/screenshots/demo.webp" width="860" alt="Bir klibi açma, dalga formunda kırpma ve kopyalama">
 
 </div>
 
+## Neden Fragman
+
+- **Üyelik yok.** Hesap, yükleme ve reklam yok. Klipleriniz kendi klasörünüzde duran normal video dosyalarıdır.
+- **Andan mesaja kısa yol.** Kısayolla kaydedin, dalga formunun uçlarını çekin, sonucu sohbete yapıştırın. 10, 20 veya 50 MB sınırıyla gönderilebilecek boyutta kalır.
+- **Sonradan ayarlanabilen ses.** Oyun, sesli sohbet, mikrofon ve diğer sesler ayrı kanallara kaydedilir. Windows'ta her uygulama kendi kanalına otomatik ayrılır; sohbet, oyun sesine karışmaz.
+- **Oynarken hafif.** Kodlamayı ekran kartı yapar; pencereyi kapatınca arayüzün belleği boşalır.
+
 ## Özellikler
 
-- **Anlık Tekrar**, oyunun son anlarını hazırda tutar ve bir kısayolla kaydeder.
+- **Anlık tekrar**, oyunun son anlarını hazırda tutar ve bir kısayolla kaydeder.
 - **Kayıt** ekran kartınızı kullanır: Windows'ta NVENC, AMF ve Quick Sync, Linux'ta VAAPI.
 - **Ekran görüntüsü** tam ekrandan veya seçtiğiniz bölgeden alınır.
-- **Düzenleyici** ile kırpın, kesin, yer imi ekleyin; MP4, WebP veya GIF olarak, isterseniz hedef dosya boyutuyla dışa aktarın.
-- **Kütüphane** arama, favoriler ve depolama kotası sunar.
-- **Otomatik güncelleme** Windows'ta ve AppImage'da yalnızca değişen dosyaları indirir ve bir sonraki açılışta kurar. İsterseniz kapatabilirsiniz.
-- **Her şey yereldir.** Klipleriniz bilgisayarınızda kalır. Arayüz Türkçe ve İngilizcedir.
+- **Düzenleyici** ile süreyi ve kareyi kırpın, çizim ve yer imi ekleyin, her kanalın sesini ayarlayın; MP4, WebP veya GIF olarak dışa aktarın.
+- **Kütüphane** oturumlar, oyunlar, arama, favoriler ve depolama kotası sunar.
+- **Otomatik güncelleme** Windows'ta ve AppImage'da yalnızca değişen kısımları indirir ve bir sonraki açılışta kurar. İsterseniz kapatabilirsiniz.
+- **Türkçe ve İngilizce** arayüz.
+
+| Ana sayfa | Klipler |
+| --- | --- |
+| <img src="assets/screenshots/home-tr.webp" alt="Son oturumu gösteren ana sayfa"> | <img src="assets/screenshots/clips-tr.webp" alt="Klip kütüphanesi"> |
+
+<img src="assets/screenshots/focus-tr.webp" alt="Dalga formunda aralığı seçilmiş bir klip">
 
 ## İndir
 
 | Platform | Dosya |
 | --- | --- |
-| Windows 10, 11 | [**ClipStudio-Setup.exe**](https://github.com/Crystalled/ClipStudio/releases/latest/download/ClipStudio-Setup.exe) |
-| Linux | [**ClipStudio-x86_64.AppImage**](https://github.com/Crystalled/ClipStudio/releases/latest/download/ClipStudio-x86_64.AppImage) |
-| Debian 13+ | [clipstudio-amd64.deb](https://github.com/Crystalled/ClipStudio/releases/latest/download/clipstudio-amd64.deb) |
-| Fedora, openSUSE | [clipstudio-x86_64.rpm](https://github.com/Crystalled/ClipStudio/releases/latest/download/clipstudio-x86_64.rpm) |
-| Arch Linux | [clipstudio-x86_64.pkg.tar.zst](https://github.com/Crystalled/ClipStudio/releases/latest/download/clipstudio-x86_64.pkg.tar.zst) |
+| Windows 10, 11 | [**Fragman-Setup.exe**](https://github.com/Crystalled/Fragman/releases/latest/download/Fragman-Setup.exe) |
+| Linux | [**Fragman-x86_64.AppImage**](https://github.com/Crystalled/Fragman/releases/latest/download/Fragman-x86_64.AppImage) |
+| Debian 13+ | [fragman-amd64.deb](https://github.com/Crystalled/Fragman/releases/latest/download/fragman-amd64.deb) |
+| Fedora, openSUSE | [fragman-x86_64.rpm](https://github.com/Crystalled/Fragman/releases/latest/download/fragman-x86_64.rpm) |
+| Arch Linux | [fragman-x86_64.pkg.tar.zst](https://github.com/Crystalled/Fragman/releases/latest/download/fragman-x86_64.pkg.tar.zst) |
 
 **Windows** (PowerShell)
 
 ```powershell
-irm https://raw.githubusercontent.com/Crystalled/ClipStudio/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/Crystalled/Fragman/main/install.ps1 | iex
 ```
 
 **Linux** (dağıtımınıza uygun paketi seçer)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Crystalled/ClipStudio/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Crystalled/Fragman/main/install.sh | sh
 ```
 
 **AppImage** (root gerekmez)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Crystalled/ClipStudio/main/install.sh | sh -s -- --appimage
+curl -fsSL https://raw.githubusercontent.com/Crystalled/Fragman/main/install.sh | sh -s -- --appimage
 ```
 
 ## Derleme
@@ -70,4 +83,4 @@ Linux derlemesi için Docker veya Podman gerekir. Windows derlemesi için Visual
 
 ## Lisans
 
-[GPL-3.0-or-later](LICENSE). ClipStudio; OBS Studio, mpv, FFmpeg, Qt ve [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) dosyasında listelenen diğer açık kaynak projeleri kullanır.
+[GPL-3.0-or-later](LICENSE). Fragman'ın 0.1.4'e kadarki adı ClipStudio'ydu. OBS Studio, mpv, FFmpeg, Qt ve [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) dosyasında listelenen diğer açık kaynak projeleri kullanır.
