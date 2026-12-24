@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(ClipStudio VERSION 0.1.3 LANGUAGES CXX)
+project(ClipStudio VERSION 0.1.4 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -478,12 +478,16 @@ else()
     target_compile_options(ClipStudio PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-if(WIN32)
-    add_executable(make_update tools/make_update.cpp src/core/UpdatePackage.cpp src/core/UpdatePackage.h)
-    target_include_directories(make_update PRIVATE src)
-    target_link_libraries(make_update PRIVATE Qt6::Core)
+add_executable(make_update tools/make_update.cpp src/core/UpdatePackage.cpp src/core/UpdatePackage.h)
+target_include_directories(make_update PRIVATE src)
+target_link_libraries(make_update PRIVATE Qt6::Core)
+if(MSVC)
     target_compile_options(make_update PRIVATE /W4 /utf-8 /permissive-)
+else()
+    target_compile_options(make_update PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 
+if(WIN32)
     configure_file(assets/clipstudio.rc.in "${CMAKE_CURRENT_BINARY_DIR}/clipstudio.rc" @ONLY)
     target_sources(ClipStudio PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/clipstudio.rc" assets/clipstudio.manifest)
     set_target_properties(ClipStudio PROPERTIES
