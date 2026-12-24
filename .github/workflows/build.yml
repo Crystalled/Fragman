@@ -115,5 +115,6 @@ jobs:
             dist/release/*.deb
             dist/release/*.rpm
             dist/release/*.zst
+            dist/release/*.json
           if-no-files-found: error
           retention-days: 7

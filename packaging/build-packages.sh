@@ -28,11 +28,12 @@ nfpm_package deb clipstudio-amd64.deb
 nfpm_package rpm clipstudio-x86_64.rpm
 nfpm_package archlinux clipstudio-x86_64.pkg.tar.zst
 cp "${DIST}/ClipStudio-${VERSION}-x86_64.AppImage" "${OUT}/ClipStudio-x86_64.AppImage"
+cp "${DIST}/update-linux-x86_64.json" "${OUT}/"
 if [[ -f "${DIST}/ClipStudio-Setup-${VERSION}.exe" ]]; then
     cp "${DIST}/ClipStudio-Setup-${VERSION}.exe" "${OUT}/ClipStudio-Setup.exe"
 fi
 
 cd "${OUT}"
 shopt -s nullglob
-sha256sum -- *.exe *.AppImage *.deb *.rpm *.zst > SHA256SUMS
+sha256sum -- *.exe *.AppImage *.deb *.rpm *.zst *.json > SHA256SUMS
 ls -lh

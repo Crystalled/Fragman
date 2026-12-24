@@ -229,6 +229,7 @@ add_plugin optional xcbglintegrations/libqxcb-glx-integration.so
 add_plugin optional platforminputcontexts/libcomposeplatforminputcontextplugin.so
 add_plugin optional platforminputcontexts/libibusplatforminputcontextplugin.so
 add_plugin optional platformthemes/libqxdgdesktopportal.so
+add_plugin required tls/libqopensslbackend.so
 add_plugin required imageformats/libqjpeg.so
 add_plugin required imageformats/libqwebp.so
 add_plugin optional kf6/kwindowsystem/KF6WindowSystemKWaylandPlugin.so
@@ -273,6 +274,13 @@ elf_files() {
 SDL2="$(ldd "${BIN}/ClipStudio" | awk '$1 ~ /^libSDL2-/ {print $3}')"
 if [[ -n "${SDL2}" ]] && grep -q 'libSDL3\.so\.0' "${SDL2}"; then
     install -Dm755 "$(dirname "${SDL2}")/libSDL3.so.0" "${LIB}/libSDL3.so.0"
+fi
+
+if ! ldd "${BIN}/plugins/tls/libqopensslbackend.so" | grep -q 'libssl\.so\.3'; then
+    for name in libssl.so.3 libcrypto.so.3; do
+        path="$(PATH="${PATH}:/sbin:/usr/sbin" ldconfig -p | awk -v name="${name}" '$1 == name && /x86-64/ && !found {print $NF; found = 1}')"
+        install -Dm755 "${path}" "${LIB}/${name}"
+    done
 fi
 
 declare -A RESOLVED=() DONE=()
@@ -351,7 +359,7 @@ fi
 step "Checking the bundle"
 for required in ClipStudio ffmpeg obs-ffmpeg-mux qt.conf lib/libobs.so.30 lib/libobs-opengl.so \
         obs-plugins/linux-pipewire.so obs-plugins/linux-pulseaudio.so obs-plugins/obs-ffmpeg.so \
-        obs-plugins/obs-x264.so data/libobs/default.effect translations/qt_tr.qm; do
+        obs-plugins/obs-x264.so lib/libssl.so.3 lib/libcrypto.so.3 data/libobs/default.effect translations/qt_tr.qm; do
     [[ -e "${BIN}/${required}" ]] || die "Staged bundle is missing ${required}"
 done
 for forbidden in "${REPO_ROOT}" "${BUILD_DIR}" "${HOME}/"; do
@@ -462,8 +470,13 @@ if [[ ${RUN_SMOKE} -eq 1 ]]; then
         echo "  FUSE is not available here; only the extracting mode is tested"
     fi
     smoke extracted "${SCRATCH}/out.AppImage" --appimage-extract-and-run
+
+    step "Testing automatic updates"
+    APPIMAGE_EXTRACT_AND_RUN=1 "${SCRIPT_DIR}/test-update.sh" \
+        "${SCRATCH}/out.AppImage" "${VERSION}" "${BUILD_DIR}/make_update" "${TOOLS}/runtime-x86_64"
 fi
 mv -f "${SCRATCH}/out.AppImage" "${OUTPUT}"
+"${BUILD_DIR}/make_update" "${OUTPUT}" "${VERSION}" "${DIST_DIR}/update-linux-x86_64.json"
 
 printf '\n\033[32mDone: %s (%s)\033[0m\n' "${OUTPUT}" "$(du -h --apparent-size "${OUTPUT}" | cut -f1)"
 echo "Needs glibc >= ${NEED_GLIBC}, libstdc++ with GLIBCXX_${NEED_GLIBCXX}$([[ ${NEED_AVX2} -eq 1 ]] && echo ", CPU with AVX2 (x86-64-v3)")"
