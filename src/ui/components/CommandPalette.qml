@@ -20,9 +20,10 @@ Item {
         if (!palette.visible)
             return []
         var list = [
-            { id: "tab_clips", label: qsTr("Klipler"), hint: qsTr("Bütün klipler bir arada"), shortcut: "Ctrl+1" },
-            { id: "tab_shots", label: qsTr("Görüntüler"), hint: qsTr("Ekran görüntüleri"), shortcut: "Ctrl+2" },
-            { id: "tab_settings", label: qsTr("Ayarlar"), hint: qsTr("Dil, görünüm, depolama ve kısayollar"), shortcut: "Ctrl+3" },
+            { id: "tab_home", label: qsTr("Ana sayfa"), hint: qsTr("Kayıt durumu ve son klipler"), shortcut: "Ctrl+1" },
+            { id: "tab_clips", label: qsTr("Klipler"), hint: qsTr("Bütün klipler bir arada"), shortcut: "Ctrl+2" },
+            { id: "tab_shots", label: qsTr("Görüntüler"), hint: qsTr("Ekran görüntüleri"), shortcut: "Ctrl+3" },
+            { id: "tab_settings", label: qsTr("Ayarlar"), hint: qsTr("Dil, görünüm, depolama ve kısayollar"), shortcut: "Ctrl+4" },
             { id: "set_video", label: qsTr("Görüntü ayarları"), hint: qsTr("Çözünürlük, kare hızı ve codec"), shortcut: "" },
             { id: "set_audio", label: qsTr("Ses ayarları"), hint: qsTr("Oyun, sohbet ve mikrofon kanalları"), shortcut: "" },
             { id: "ss_region", label: qsTr("Seçili Alanı Yakala"), hint: qsTr("Ekranda seçtiğiniz alanı kaydeder"), shortcut: "" },
@@ -98,7 +99,9 @@ Item {
 
     function runCommand(cmdId) {
         palette.close()
-        if (cmdId === "tab_clips") {
+        if (cmdId === "tab_home") {
+            palette.navigateTab(4)
+        } else if (cmdId === "tab_clips") {
             palette.navigateTab(0)
         } else if (cmdId === "tab_shots") {
             palette.navigateTab(1)

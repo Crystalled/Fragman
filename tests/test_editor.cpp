@@ -593,7 +593,7 @@ void TestEditor::testHomeMetricsAndEditorUiPreview()
 
     core.openWindow();
     QVERIFY(core.isWindowOpen());
-    QCOMPARE(core.mainWindow()->property("activeTab").toInt(), 0);
+    QCOMPARE(core.mainWindow()->property("activeTab").toInt(), 4);
     QCoreApplication::processEvents();
     QTest::qWait(200);
 

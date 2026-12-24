@@ -198,11 +198,14 @@ Item {
             return qsTr("Discord ve diğer sesli sohbet uygulamalarının sesi.")
         if (role === "mic")
             return qsTr("Seçili mikrofon girişi.")
-        return qsTr("Diğer masaüstü ve tarayıcı sesleri.")
+        return qsTr("Tarayıcı, müzik ve diğer masaüstü sesleri.")
     }
 
     function audioSourceOptionsForRole(role, currentSourceId) {
-        var opts = [{ value: "", label: qsTr("Varsayılan") }]
+        var opts = [{
+            value: "",
+            label: role !== "mic" && Qt.platform.os === "windows" ? qsTr("Otomatik (uygulamaya göre ayır)") : qsTr("Varsayılan")
+        }]
         var sources = appCore.availableAudioSources || []
         var foundCurrent = (currentSourceId === "")
         for (let i = 0; i < sources.length; ++i) {
@@ -2026,6 +2029,20 @@ Item {
                         onToggled: function(val) {
                             appCore.setStartWithSystem(val)
                         }
+                    }
+                }
+
+                RowDivider {}
+
+                SettingRow {
+                    titleText: qsTr("Açılış sayfası")
+                    descriptionText: qsTr("Uygulama açıldığında gösterilen sayfa.")
+
+                    SegmentedControl {
+                        objectName: "startPageControl"
+                        options: [{ value: "home", label: qsTr("Ana sayfa") }, { value: "clips", label: qsTr("Klipler") }]
+                        currentValue: configManager.startPage
+                        onSelected: function(value) { appCore.setStartPage(value) }
                     }
                 }
 

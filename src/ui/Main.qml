@@ -8,21 +8,26 @@ import ClipStudio.UI
 ApplicationWindow {
     id: root
 
-    property int activeTab: 0
-    property int previousTab: 0
+    // 0 clips, 1 screenshots, 2 settings, 3 editor, 4 home
+    readonly property int homeTab: 4
+    property int activeTab: configManager.startPage === "clips" ? 0 : root.homeTab
+    property int previousTab: root.homeTab
     property bool editorFullscreen: false
     property int _preFullscreenVisibility: Window.Windowed
-    property var navHistory: [{ tab: 0, mediaId: 0 }]
+    property var navHistory: []
     property int navIndex: 0
     property bool _restoringHistory: false
     readonly property bool canNavigateBack: navIndex > 0 || activeTab === 3
     readonly property bool canNavigateForward: navIndex < (navHistory.length - 1)
 
     property bool viewerOpen: false
+    property bool viewerScreenshot: false
     property bool viewerMarking: false
+    readonly property bool viewerPage: root.activeTab !== 2 && root.activeTab !== 3
+    property real playerVolume: 100
     property int copyLimitMb: 0
     property string settingsCategory: "replay"
-    readonly property bool canFullscreen: activeTab === 3 || (viewerOpen && activeTab < 2)
+    readonly property bool canFullscreen: activeTab === 3 || (viewerOpen && viewerPage)
 
     readonly property int cornerRadiusCard: Theme.cardRadius(configManager.cornerRadiusPreset)
     readonly property int cornerRadiusControl: Theme.controlRadius(configManager.cornerRadiusPreset)
@@ -181,7 +186,11 @@ ApplicationWindow {
     color: Theme.canvas
     title: "ClipStudio"
 
-    Component.onCompleted: Theme.fontSans = configManager.fontFamily
+    Component.onCompleted: {
+        Theme.fontSans = configManager.fontFamily
+        root.navHistory = [{ tab: root.activeTab, mediaId: 0 }]
+        root.navIndex = 0
+    }
 
     Connections {
         target: configManager
@@ -227,8 +236,26 @@ ApplicationWindow {
     }
 
     function openViewer(mediaId) {
-        if (editorController.openMedia(mediaId))
-            root.viewerOpen = true
+        if (!editorController.openMedia(mediaId))
+            return
+        root.viewerScreenshot = editorController.isScreenshot
+        root.viewerOpen = true
+    }
+
+    function openFromHome(mediaId) {
+        root.openViewer(mediaId)
+        const list = editorController.isScreenshot ? shotModel : clipModel
+        list.section = "all"
+        list.source = "*"
+        list.searchQuery = ""
+    }
+
+    // The moment worth keeping is usually at the end of a clip.
+    function trimFromHome(mediaId) {
+        root.openFromHome(mediaId)
+        const length = editorController.durationMs
+        if (length > 1000)
+            editorController.setTrimRangeMs(Math.round(Math.max(length / 2, length - 15000)), length)
     }
 
     function closeViewer() {
@@ -256,18 +283,25 @@ ApplicationWindow {
         sequences: ["Ctrl+1"]
         enabled: !appCore.hotkeyCaptureActive
         context: Qt.WindowShortcut
-        onActivated: root.switchToTab(0)
+        onActivated: root.switchToTab(root.homeTab)
     }
 
     Shortcut {
         sequences: ["Ctrl+2"]
         enabled: !appCore.hotkeyCaptureActive
         context: Qt.WindowShortcut
-        onActivated: root.switchToTab(1)
+        onActivated: root.switchToTab(0)
     }
 
     Shortcut {
         sequences: ["Ctrl+3"]
+        enabled: !appCore.hotkeyCaptureActive
+        context: Qt.WindowShortcut
+        onActivated: root.switchToTab(1)
+    }
+
+    Shortcut {
+        sequences: ["Ctrl+4"]
         enabled: !appCore.hotkeyCaptureActive
         context: Qt.WindowShortcut
         onActivated: root.switchToTab(2)
@@ -348,6 +382,20 @@ ApplicationWindow {
         Loader {
             anchors.fill: parent
             anchors.topMargin: Theme.topBarHeight
+            active: root.activeTab === root.homeTab
+            visible: !root.editorFullscreen
+
+            sourceComponent: HomeView {
+                viewerOpen: root.viewerOpen
+                onOpenRequested: function(mediaId) { root.openFromHome(mediaId) }
+                onTrimRequested: function(mediaId) { root.trimFromHome(mediaId) }
+                onPageRequested: function(tab) { root.switchToTab(tab) }
+            }
+        }
+
+        Loader {
+            anchors.fill: parent
+            anchors.topMargin: Theme.topBarHeight
             active: root.activeTab === 0
             visible: !root.editorFullscreen
 
@@ -375,10 +423,12 @@ ApplicationWindow {
         Loader {
             anchors.fill: parent
             anchors.topMargin: root.editorFullscreen ? 0 : Theme.topBarHeight
-            active: root.viewerOpen && root.activeTab < 2
+            active: root.viewerOpen && root.viewerPage
 
             sourceComponent: FocusView {
-                screenshots: root.activeTab === 1
+                screenshots: root.viewerScreenshot
+                volume: root.playerVolume
+                onVolumePicked: function(volume) { root.playerVolume = volume }
                 fullscreen: root.editorFullscreen
                 shortcutsActive: !appCore.hotkeyCaptureActive && !commandPalette.visible
                 copyLimitMb: root.copyLimitMb
@@ -470,6 +520,12 @@ ApplicationWindow {
                 spacing: 26
 
                 TopTab {
+                    objectName: "homeTabButton"
+                    text: qsTr("Ana sayfa")
+                    active: root.activeTab === root.homeTab
+                    onClicked: root.switchToTab(root.homeTab)
+                }
+                TopTab {
                     objectName: "clipsTabButton"
                     text: qsTr("Klipler")
                     active: root.activeTab === 0
@@ -507,7 +563,7 @@ ApplicationWindow {
             Button {
                 id: recordToggleBtn
                 objectName: "primaryActionButton"
-                visible: root.activeTab !== 3 && appCore.backendAvailable
+                visible: root.activeTab !== 3 && root.activeTab !== root.homeTab && appCore.backendAvailable
                 implicitHeight: 32
                 leftPadding: 11
                 rightPadding: 11
@@ -554,7 +610,7 @@ ApplicationWindow {
             Button {
                 id: replayBtn
                 objectName: "replayStatusButton"
-                visible: root.activeTab !== 3 && appCore.backendAvailable
+                visible: root.activeTab !== 3 && root.activeTab !== root.homeTab && appCore.backendAvailable
                 Layout.leftMargin: 14
                 Layout.rightMargin: 18
                 implicitHeight: 30

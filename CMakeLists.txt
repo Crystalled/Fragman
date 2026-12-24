@@ -78,6 +78,10 @@ set_source_files_properties(src/ui/components/DeleteButton.qml
     PROPERTIES
         QT_RESOURCE_ALIAS DeleteButton.qml
 )
+set_source_files_properties(src/ui/views/HomeView.qml
+    PROPERTIES
+        QT_RESOURCE_ALIAS HomeView.qml
+)
 set_source_files_properties(src/ui/components/MediaCard.qml
     PROPERTIES
         QT_RESOURCE_ALIAS MediaCard.qml
@@ -188,6 +192,7 @@ qt_add_qml_module(clipstudio_ui
         src/ui/components/DarkSlider.qml
         src/ui/components/SmoothWheelHandler.qml
         src/ui/views/FocusView.qml
+        src/ui/views/HomeView.qml
         src/ui/views/LibraryView.qml
         src/ui/views/SettingsView.qml
         src/ui/views/EditorView.qml

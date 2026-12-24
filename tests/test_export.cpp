@@ -854,7 +854,7 @@ void TestExport::testAppCoreSettingsOsdAndPreviews()
         QCoreApplication::processEvents();
         QCOMPARE(core.mainWindow()->property("activeTab").toInt(), 2);
 
-        core.mainWindow()->setProperty("activeTab", 0);
+        core.mainWindow()->setProperty("activeTab", 4);
         QCoreApplication::processEvents();
     }
 
@@ -889,6 +889,41 @@ void TestExport::testAppCoreSettingsOsdAndPreviews()
         core.libraryModel()->reload();
         window->resize(1400, 860);
         QTest::qWait(300);
+
+        // Home: the latest session, its clips and the pages behind it.
+        QCOMPARE(window->property("activeTab").toInt(), 4);
+        QVERIFY(find(QStringLiteral("homeStatus")));
+        QVERIFY(find(QStringLiteral("homeHero")));
+        click(find(QStringLiteral("homeHero")), {20, 20});
+        QTRY_VERIFY(find(QStringLiteral("focusPicture")));
+        QCOMPARE(editor->mediaId(), clipId);
+        QVERIFY(!editor->hasTrimRange());
+        QTRY_VERIFY(window->findChild<MpvItem*>());
+        QQuickItem* volume = find(QStringLiteral("focusVolume"));
+        QVERIFY(volume);
+        click(volume, {volume->width() / 2, volume->height() / 2});
+        QTRY_VERIFY(std::abs(window->findChild<MpvItem*>()->property("volume").toReal() - 50) < 8);
+        click(find(QStringLiteral("focusNext")));
+        QTRY_COMPARE(editor->mediaId(), extraId);
+        QVERIFY(std::abs(window->findChild<MpvItem*>()->property("volume").toReal() - 50) < 8);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!find(QStringLiteral("focusPicture")));
+        QCOMPARE(window->property("activeTab").toInt(), 4);
+        click(find(QStringLiteral("homeTrimButton")));
+        QTRY_VERIFY(find(QStringLiteral("focusPicture")));
+        QCOMPARE(editor->mediaId(), clipId);
+        QTRY_VERIFY(editor->hasTrimRange());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!find(QStringLiteral("focusPicture")));
+        QVERIFY(find(QStringLiteral("homeShot_0")));
+        click(find(QStringLiteral("homeShot_0")));
+        QTRY_VERIFY(find(QStringLiteral("focusPicture")));
+        QCOMPARE(editor->mediaId(), shotId);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!find(QStringLiteral("focusPicture")));
+        click(find(QStringLiteral("clipsTabButton")));
+        QCOMPARE(window->property("activeTab").toInt(), 0);
+        QTest::qWait(200);
 
         // Grid: cards, sections and the focus view.
         QQuickItem* grid = find(QStringLiteral("libraryGrid"));

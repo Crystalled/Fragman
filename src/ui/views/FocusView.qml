@@ -17,6 +17,7 @@ Item {
     property bool immersive: false
     property bool closing: false
     property int copyLimitMb: 0
+    property real volume: 100
 
     readonly property var strip: view.screenshots ? shotModel : clipModel
     readonly property bool hasItem: editorController.hasMedia && editorController.isScreenshot === view.screenshots
@@ -43,11 +44,28 @@ Item {
     signal editRequested(real mediaId)
     signal fullscreenRequested()
     signal copyLimitPicked(int megabytes)
+    signal volumePicked(real volume)
 
     function wake() {
         view.immersive = false
         if (view.fullscreen && view.playing)
             idleTimer.restart()
+    }
+
+    function setVolume(volume) {
+        if (!view.player)
+            return
+        view.volumePicked(Math.max(0, Math.min(100, volume)))
+        view.player.muted = volume <= 0
+    }
+
+    function toggleMuted() {
+        if (!view.player)
+            return
+        if (view.player.muted && view.volume < 1)
+            view.setVolume(100)
+        else
+            view.player.muted = !view.player.muted
     }
 
     function openRow(row) {
@@ -180,7 +198,7 @@ Item {
     Shortcut {
         sequences: ["M"]
         enabled: view.keysEnabled && !view.screenshots
-        onActivated: if (view.player) view.player.muted = !view.player.muted
+        onActivated: view.toggleMuted()
     }
     Shortcut {
         sequences: [StandardKey.Copy]
@@ -257,6 +275,7 @@ Item {
                 active: view.hasItem && !view.screenshots
 
                 sourceComponent: MpvItem {
+                    volume: view.volume
                     hwdecDisabled: appCore.shouldDisableHwDecode
                     source: editorController.fileUrl
                     trimRangeActive: editorController.hasTrimRange
@@ -492,14 +511,33 @@ Item {
                 StageButton {
                     visible: !view.screenshots
                     glyph: view.player && view.player.muted ? "muted" : "volume"
-                    tip: view.player && view.player.muted ? qsTr("Sesi aç") : qsTr("Sesi kapat, tekerlekle ayarla")
-                    onClicked: if (view.player) view.player.muted = !view.player.muted
+                    tip: view.player && view.player.muted ? qsTr("Sesi aç (M)") : qsTr("Sesi kapat (M)")
+                    onClicked: view.toggleMuted()
 
                     WheelHandler {
-                        onWheel: function(event) {
-                            if (view.player)
-                                view.player.volume = Math.max(0, Math.min(100, view.player.volume + event.angleDelta.y / 24))
-                        }
+                        onWheel: function(event) { view.setVolume(view.volume + event.angleDelta.y / 24) }
+                    }
+                }
+                DarkSlider {
+                    id: volumeSlider
+                    objectName: "focusVolume"
+                    visible: !view.screenshots
+                    Layout.preferredWidth: view.narrow ? 64 : 104
+                    Layout.rightMargin: 6
+                    from: 0
+                    to: 100
+                    stepSize: 1
+                    onMoved: view.setVolume(volumeSlider.value)
+
+                    Binding {
+                        target: volumeSlider
+                        property: "value"
+                        value: view.player && view.player.muted ? 0 : view.volume
+                        when: !volumeSlider.pressed
+                        restoreMode: Binding.RestoreNone
+                    }
+                    WheelHandler {
+                        onWheel: function(event) { view.setVolume(view.volume + event.angleDelta.y / 24) }
                     }
                 }
                 StageButton {
