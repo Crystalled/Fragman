@@ -215,6 +215,9 @@ QVariantMap LibraryModel::itemAt(int row) const
         {QStringLiteral("details"), details.join(QStringLiteral(" · "))},
         {QStringLiteral("duration"), formatDuration(item.durationMs)},
         {QStringLiteral("width"), item.width},
+        {QStringLiteral("height"), item.height},
+        {QStringLiteral("durationMs"), item.durationMs},
+        {QStringLiteral("size"), formatBytes(item.fileSizeBytes)},
         {QStringLiteral("favorite"), item.favorite},
         {QStringLiteral("selected"), m_selectedIds.contains(item.id)},
     };
@@ -228,6 +231,79 @@ QList<qreal> LibraryModel::aspectRatios() const
         ratios.append(item.width > 0 && item.height > 0 ? static_cast<qreal>(item.width) / item.height : 16.0 / 9.0);
     }
     return ratios;
+}
+
+QVariantList LibraryModel::sessions(int limit) const
+{
+    constexpr qint64 kLongestBreakMs = 90 * 60 * 1000;
+    QList<const MediaItem*> clips;
+    for (const MediaItem& item : m_items) {
+        if (item.mediaType != QStringLiteral("screenshot") && item.createdAtMs > 0 && !isTrimmed(item)) {
+            clips.append(&item);
+        }
+    }
+    std::stable_sort(clips.begin(), clips.end(), [](const MediaItem* a, const MediaItem* b) {
+        return a->createdAtMs > b->createdAtMs;
+    });
+
+    QVariantList result;
+    for (qsizetype first = 0; first < clips.size() && result.size() < limit;) {
+        QVariantList ids;
+        QHash<QString, int> games;
+        qint64 bytes = 0;
+        qsizetype end = first;
+        while (end < clips.size() &&
+               (end == first || clips.at(end - 1)->createdAtMs - clips.at(end)->createdAtMs <= kLongestBreakMs)) {
+            const MediaItem& clip = *clips.at(end);
+            ids.append(clip.id);
+            bytes += clip.fileSizeBytes;
+            if (const QString game = media_text::source(clip); !game.isEmpty()) {
+                ++games[game];
+            }
+            ++end;
+        }
+        QString game;
+        for (auto it = games.cbegin(); it != games.cend(); ++it) {
+            if (game.isEmpty() || it.value() > games.value(game) || (it.value() == games.value(game) && it.key() < game)) {
+                game = it.key();
+            }
+        }
+        const auto clock = [](qint64 epochMs) {
+            return QDateTime::fromMSecsSinceEpoch(epochMs).toString(QStringLiteral("HH:mm"));
+        };
+        const QString from = clock(clips.at(end - 1)->createdAtMs);
+        const QString to = clock(clips.at(first)->createdAtMs);
+        result.append(QVariantMap{
+            {QStringLiteral("day"), media_text::dayLabel(clips.at(end - 1)->createdAtMs)},
+            {QStringLiteral("time"), from == to ? from : from + QStringLiteral("–") + to},
+            {QStringLiteral("game"), game},
+            {QStringLiteral("size"), formatBytes(bytes)},
+            {QStringLiteral("clips"), ids},
+        });
+        first = end;
+    }
+    return result;
+}
+
+QList<qint64> LibraryModel::latestScreenshots(int limit) const
+{
+    QList<const MediaItem*> shots;
+    for (const MediaItem& item : m_items) {
+        if (item.mediaType == QStringLiteral("screenshot")) {
+            shots.append(&item);
+        }
+    }
+    std::stable_sort(shots.begin(), shots.end(), [](const MediaItem* a, const MediaItem* b) {
+        return a->createdAtMs > b->createdAtMs;
+    });
+    QList<qint64> ids;
+    for (const MediaItem* shot : shots) {
+        if (ids.size() >= limit) {
+            break;
+        }
+        ids.append(shot->id);
+    }
+    return ids;
 }
 
 int LibraryModel::revision() const

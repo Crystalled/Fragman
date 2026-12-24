@@ -73,6 +73,9 @@ public:
     Q_INVOKABLE double recentBytesPerSecond() const;
     Q_INVOKABLE QVariantMap itemAt(int row) const;
     Q_INVOKABLE QList<qreal> aspectRatios() const;
+    // Clips recorded within 90 minutes of each other, latest first. Trimmed copies are left out.
+    Q_INVOKABLE QVariantList sessions(int limit) const;
+    Q_INVOKABLE QList<qint64> latestScreenshots(int limit) const;
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;

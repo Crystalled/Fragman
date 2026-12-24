@@ -102,6 +102,7 @@ private slots:
     void testTitlesAndDates();
     void testOldLibraryGameNamesAreCleaned();
     void testSectionsSourcesAndFollowers();
+    void testSessions();
     void testBackdropIsSmallAndOpaque();
 };
 
@@ -699,6 +700,50 @@ void TestLibrary::testOldLibraryGameNamesAreCleaned()
     QCOMPARE(db.assignReplayGame(1600000000000LL, QStringLiteral("VALORANT")), 1);
     QCOMPARE(db.getById(own)->gameName, QStringLiteral("VALORANT"));
     QCOMPARE(db.getById(league)->gameName, QStringLiteral("League of Legends"));
+}
+
+void TestLibrary::testSessions()
+{
+    QTemporaryDir tempDir;
+    Database db;
+    QVERIFY(db.open(tempDir.filePath(QStringLiteral("sessions.db"))));
+    const qint64 noon = QDateTime(QDate(2026, 3, 4), QTime(12, 0)).toMSecsSinceEpoch();
+    const qint64 minute = 60000;
+    const auto add = [&db](const QString& path, const QString& type, qint64 when, const QString& game) {
+        MediaItem out;
+        out.filePath = path;
+        out.fileName = QFileInfo(path).fileName();
+        out.mediaType = type;
+        out.gameName = game;
+        out.createdAtMs = when;
+        return db.upsertMedia(out);
+    };
+    const QString valorant = QStringLiteral("VALORANT");
+    const QString clip = QStringLiteral("clip");
+    const qint64 older = add(QStringLiteral("Z:/c/a.mp4"), clip, noon - 91 * minute, valorant);
+    const qint64 first = add(QStringLiteral("Z:/c/b.mp4"), clip, noon, QStringLiteral("Elden Ring"));
+    const qint64 second = add(QStringLiteral("Z:/c/c.mp4"), clip, noon + 90 * minute, valorant);
+    const qint64 third = add(QStringLiteral("Z:/c/d.mp4"), clip, noon + 100 * minute, valorant);
+    add(QStringLiteral("Z:/c/Exports/e.mp4"), clip, noon + 300 * minute, valorant);
+    const qint64 oldShot = add(QStringLiteral("Z:/c/s.png"), QStringLiteral("screenshot"), noon - minute, valorant);
+    const qint64 newShot = add(QStringLiteral("Z:/c/t.png"), QStringLiteral("screenshot"), noon + 400 * minute, valorant);
+
+    LibraryModel library(&db);
+    QVERIFY(library.sessions(5).isEmpty());
+    library.reload();
+
+    const QVariantList sessions = library.sessions(5);
+    QCOMPARE(sessions.size(), 2);
+    const QVariantMap latest = sessions.at(0).toMap();
+    QCOMPARE(latest.value(QStringLiteral("clips")).toList(), (QVariantList{third, second, first}));
+    QCOMPARE(latest.value(QStringLiteral("game")).toString(), valorant);
+    QCOMPARE(latest.value(QStringLiteral("time")).toString(), QStringLiteral("12:00–13:40"));
+    QCOMPARE(sessions.at(1).toMap().value(QStringLiteral("clips")).toList(), (QVariantList{older}));
+    QCOMPARE(sessions.at(1).toMap().value(QStringLiteral("time")).toString(), QStringLiteral("10:29"));
+    QCOMPARE(library.sessions(1).size(), 1);
+
+    QCOMPARE(library.latestScreenshots(5), (QList<qint64>{newShot, oldShot}));
+    QCOMPARE(library.latestScreenshots(1), (QList<qint64>{newShot}));
 }
 
 void TestLibrary::testSectionsSourcesAndFollowers()
