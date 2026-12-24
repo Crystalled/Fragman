@@ -630,10 +630,6 @@ QList<MediaItem> Database::queryMedia(const MediaQuery& query) const
         conditions << QStringLiteral("media_type = ?1");
     } else if (query.typeFilter == QStringLiteral("favorites")) {
         conditions << QStringLiteral("favorite = 1");
-    } else if (query.typeFilter == QStringLiteral("favorite_videos")) {
-        conditions << QStringLiteral("(favorite = 1 AND media_type IN ('clip', 'recording'))");
-    } else if (query.typeFilter == QStringLiteral("trimmed")) {
-        conditions << QStringLiteral("(media_type IN ('clip', 'recording') AND file_path LIKE '%/Exports/%')");
     }
 
     if (!query.gameFilter.isEmpty()) {
@@ -745,7 +741,7 @@ QList<MediaItem> Database::oldestNonFavoriteMedia() const
     return items;
 }
 
-QStringList Database::distinctGames(bool videosOnly) const
+QStringList Database::distinctGames() const
 {
     QMutexLocker locker(&m_mutex);
     QStringList games;
@@ -754,9 +750,8 @@ QStringList Database::distinctGames(bool videosOnly) const
     }
 
     sqlite3_stmt* stmt = nullptr;
-    if (sqlite3_prepare_v2(m_db, videosOnly
-            ? "SELECT DISTINCT game_name FROM media_items WHERE game_name <> '' AND media_type IN ('clip', 'recording') ORDER BY game_name COLLATE NOCASE ASC;"
-            : "SELECT DISTINCT game_name FROM media_items WHERE game_name <> '' ORDER BY game_name COLLATE NOCASE ASC;", -1, &stmt, nullptr) != SQLITE_OK) {
+    if (sqlite3_prepare_v2(m_db,
+            "SELECT DISTINCT game_name FROM media_items WHERE game_name <> '' ORDER BY game_name COLLATE NOCASE ASC;", -1, &stmt, nullptr) != SQLITE_OK) {
         return games;
     }
     while (sqlite3_step(stmt) == SQLITE_ROW) {

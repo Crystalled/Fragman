@@ -101,7 +101,7 @@ private slots:
     void testGameNames();
     void testTitlesAndDates();
     void testOldLibraryGameNamesAreCleaned();
-    void testTrimmedFavoriteAndDayLabels();
+    void testSectionsSourcesAndFollowers();
     void testBackdropIsSmallAndOpaque();
 };
 
@@ -227,6 +227,16 @@ void TestLibrary::testThumbnailerImageAndVideoWebp()
     QVERIFY(QFileInfo::exists(destWebp));
     QImage thumb(destWebp);
     QCOMPARE(thumb.size(), QSize(320, 180));
+
+    // Screenshots keep their shape, and small ones are not blown up.
+    const QString tallPng = tempDir.filePath(QStringLiteral("tall.png"));
+    QVERIFY(makeArtwork(400, 1600, QColor("#18324a"), QColor("#0d151e"), QString()).save(tallPng, "PNG"));
+    QVERIFY(Thumbnailer::generateImageThumbnail(tallPng, destWebp, 320, 180));
+    QCOMPARE(QImage(destWebp).size(), QSize(45, 180));
+    const QString tinyPng = tempDir.filePath(QStringLiteral("tiny.png"));
+    QVERIFY(makeArtwork(90, 50, QColor("#18324a"), QColor("#0d151e"), QString()).save(tinyPng, "PNG"));
+    QVERIFY(Thumbnailer::generateImageThumbnail(tinyPng, destWebp, 320, 180));
+    QCOMPARE(QImage(destWebp).size(), QSize(90, 50));
 
     Thumbnailer thumbnailer(tempDir.filePath(QStringLiteral("async_cache")));
     QSignalSpy readySpy(&thumbnailer, &Thumbnailer::thumbnailReady);
@@ -415,19 +425,6 @@ void TestLibrary::testAppCoreEndToEndAndUiPreview()
     core.thumbnailer()->waitForDone();
     QCoreApplication::processEvents();
 
-    core.libraryModel()->setTypeFilter(QStringLiteral("video"));
-    QCOMPARE(core.configManager()->libraryTypeFilter(), QStringLiteral("video"));
-    {
-        AppCore::Options opts2 = opts;
-        opts2.instanceKey = QStringLiteral("ClipStudio_Test2_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
-        opts2.customBackend = std::make_shared<MockGameBackend>();
-        AppCore restoredCore(opts2);
-        QVERIFY(restoredCore.initialize());
-        QCOMPARE(restoredCore.libraryModel()->typeFilter(), QStringLiteral("video"));
-    }
-    core.libraryModel()->setTypeFilter(QStringLiteral("all"));
-    QCOMPARE(core.configManager()->libraryTypeFilter(), QStringLiteral("all"));
-
     if (qEnvironmentVariableIsSet("CLIPSTUDIO_PREVIEW_DIR")) {
         const QString previewDir = qEnvironmentVariable("CLIPSTUDIO_PREVIEW_DIR");
         const QString capRoot = tempDir.filePath(QStringLiteral("Captures"));
@@ -483,7 +480,7 @@ void TestLibrary::testAppCoreEndToEndAndUiPreview()
 
         core.openWindow();
         QVERIFY(core.isWindowOpen());
-        core.mainWindow()->setProperty("activeTab", 1);
+        core.mainWindow()->setProperty("activeTab", 0);
         QCoreApplication::processEvents();
         QTest::qWait(150);
         const QImage libSnap = core.mainWindow()->grabWindow();
@@ -640,11 +637,11 @@ void TestLibrary::testTitlesAndDates()
     MediaItem item;
     item.createdAtMs = QDateTime(QDate(2020, 12, 17), QTime(14, 7)).toMSecsSinceEpoch();
     media_text::setLanguage(QStringLiteral("tr_TR"));
-    QCOMPARE(media_text::title(item), QStringLiteral("17 Aralık 2020 Perşembe"));
+    QCOMPARE(media_text::title(item), QStringLiteral("17 Aralık 2020, 14:07"));
     QCOMPARE(media_text::subtitle(item), QString());
     item.gameName = QStringLiteral("VALORANT");
-    QCOMPARE(media_text::title(item), QStringLiteral("VALORANT"));
-    QCOMPARE(media_text::subtitle(item), QStringLiteral("17 Aralık 2020"));
+    QCOMPARE(media_text::title(item), QStringLiteral("17 Aralık 2020, 14:07"));
+    QCOMPARE(media_text::subtitle(item), QStringLiteral("VALORANT"));
     item.title = QStringLiteral("Son raund");
     QCOMPARE(media_text::title(item), QStringLiteral("Son raund"));
     QVERIFY(media_text::matches(item, QStringLiteral("aralik")));
@@ -652,7 +649,16 @@ void TestLibrary::testTitlesAndDates()
     QVERIFY(media_text::matches(item, QStringLiteral("SON")));
     QVERIFY(!media_text::matches(item, QStringLiteral("ocak")));
     media_text::setLanguage(QStringLiteral("en_US"));
-    QCOMPARE(media_text::subtitle(item), QStringLiteral("December 17, 2020"));
+    QCOMPARE(media_text::subtitle(item), QStringLiteral("VALORANT · December 17, 2020, 14:07"));
+
+    MediaItem shot;
+    shot.mediaType = QStringLiteral("screenshot");
+    shot.fileName = QStringLiteral("firefox_2026-12-23_15-46-25-599.png");
+    QCOMPARE(media_text::source(shot), QStringLiteral("Firefox"));
+    shot.fileName = QStringLiteral("ClipStudio_2026-12-23_15-46-25-599.png");
+    QCOMPARE(media_text::source(shot), QString());
+    shot.fileName = QStringLiteral("holiday.png");
+    QCOMPARE(media_text::source(shot), QString());
 }
 
 void TestLibrary::testOldLibraryGameNamesAreCleaned()
@@ -695,7 +701,7 @@ void TestLibrary::testOldLibraryGameNamesAreCleaned()
     QCOMPARE(db.getById(league)->gameName, QStringLiteral("League of Legends"));
 }
 
-void TestLibrary::testTrimmedFavoriteAndDayLabels()
+void TestLibrary::testSectionsSourcesAndFollowers()
 {
     QTemporaryDir tempDir;
     Database db;
@@ -720,21 +726,45 @@ void TestLibrary::testTrimmedFavoriteAndDayLabels()
     const qint64 cut = add(QStringLiteral("Z:/c/Exports/c.mp4"), QStringLiteral("clip"), now - day, false);
     add(QStringLiteral("Z:/c/s.png"), QStringLiteral("screenshot"), now, true);
 
+    LibraryModel library(&db);
     LibraryModel model(&db);
     model.setTypeFilter(QStringLiteral("video"));
-    QCOMPARE(model.rowCount(), 3);
-    media_text::setLanguage(QStringLiteral("en_US"));
-    const auto label = [&model](int row) {
-        return model.data(model.index(row, 0), model.roleNames().key("dayLabel")).toString();
-    };
-    QVERIFY(!label(0).isEmpty());
-    QCOMPARE(label(1), QString());
-    QVERIFY(!label(2).isEmpty());
-    model.setTypeFilter(QStringLiteral("favorite_videos"));
-    QCOMPARE(model.rowCount(), 1);
-    model.setTypeFilter(QStringLiteral("trimmed"));
-    QCOMPARE(model.rowCount(), 1);
+    model.follow(&library);
+    library.reload();
+    QCOMPARE(model.count(), 3);
+    QCOMPARE(model.sectionCounts().value(QStringLiteral("favorites")).toInt(), 1);
+    QCOMPARE(model.sectionCounts().value(QStringLiteral("trimmed")).toInt(), 1);
+    QCOMPARE(model.sources().size(), 1);
+    QCOMPARE(model.sources().at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("VALORANT"));
+
+    model.setSection(QStringLiteral("favorites"));
+    QCOMPARE(model.count(), 1);
+    QCOMPARE(model.sectionCounts().value(QStringLiteral("all")).toInt(), 3);
+    model.setSection(QStringLiteral("trimmed"));
+    QCOMPARE(model.count(), 1);
     QCOMPARE(model.idAt(0), cut);
+    model.setSection(QStringLiteral("all"));
+    model.setSource(QString());
+    QCOMPARE(model.source(), QString(LibraryModel::kAnySource));
+    QCOMPARE(model.count(), 3);
+
+    QCOMPARE(model.aspectRatios().size(), 3);
+    QVERIFY(model.itemAt(0).value(QStringLiteral("title")).toString().endsWith(QStringLiteral(", 12:00")));
+    QVERIFY(model.itemAt(3).isEmpty());
+
+    // Changes made through one list reach the others, and a change is announced once per batch.
+    QTRY_VERIFY(model.revision() > 0);
+    QCoreApplication::processEvents();
+    const int revision = model.revision();
+    QSignalSpy selection(&model, &LibraryModel::selectionChanged);
+    model.toggleSelection(cut);
+    QVERIFY(model.itemAt(2).value(QStringLiteral("selected")).toBool());
+    QVERIFY(model.deleteItem(cut, false));
+    QCOMPARE(model.count(), 2);
+    QCOMPARE(library.count(), 3);
+    QVERIFY(!model.hasSelection());
+    QVERIFY(selection.count() >= 2);
+    QTRY_COMPARE(model.revision(), revision + 1);
 }
 
 void TestLibrary::testBackdropIsSmallAndOpaque()

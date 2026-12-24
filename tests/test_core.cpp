@@ -66,14 +66,14 @@ void TestCore::testConfigManagerDefaultsAndPersistence()
         QCOMPARE(cfg.windowHeight(), 740);
         QCOMPARE(cfg.value(QStringLiteral("capture"), QStringLiteral("replayEnabled")).toBool(), false);
         QCOMPARE(cfg.value(QStringLiteral("capture"), QStringLiteral("lowVramOptimization")).toBool(), true);
-        QCOMPARE(cfg.libraryTypeFilter(), QStringLiteral("all"));
+        QCOMPARE(cfg.libraryCardSize(), 1);
         QCOMPARE(cfg.exportUseGpuFast(), false);
         QCOMPARE(cfg.rootObject().value(QStringLiteral("audio")).toArray().size(), 4);
 
         QVERIFY(cfg.setValue(QStringLiteral("general"), QStringLiteral("language"), QStringLiteral("tr_TR")));
         QVERIFY(cfg.setValue(QStringLiteral("appearance"), QStringLiteral("osdProgressStyle"), QStringLiteral("bar")));
         QVERIFY(cfg.setValue(QStringLiteral("appearance"), QStringLiteral("osdGlassEffect"), true));
-        QVERIFY(cfg.setValue(QStringLiteral("general"), QStringLiteral("libraryTypeFilter"), QStringLiteral("video")));
+        QVERIFY(cfg.setValue(QStringLiteral("general"), QStringLiteral("libraryCardSize"), 2));
         QVERIFY(cfg.setValue(QStringLiteral("general"), QStringLiteral("exportUseGpuFast"), true));
         QVERIFY(cfg.setValue(QStringLiteral("capture"), QStringLiteral("replayDurationSec"), 45));
         QVERIFY(cfg.setWindowSize(1280, 800));
@@ -85,7 +85,7 @@ void TestCore::testConfigManagerDefaultsAndPersistence()
         QCOMPARE(reloaded.language(), QStringLiteral("tr_TR"));
         QCOMPARE(reloaded.osdProgressStyle(), QStringLiteral("bar"));
         QCOMPARE(reloaded.osdGlassEffect(), true);
-        QCOMPARE(reloaded.libraryTypeFilter(), QStringLiteral("video"));
+        QCOMPARE(reloaded.libraryCardSize(), 2);
         QCOMPARE(reloaded.exportUseGpuFast(), true);
         QCOMPARE(reloaded.value(QStringLiteral("capture"), QStringLiteral("replayDurationSec")).toInt(), 45);
         QCOMPARE(reloaded.windowWidth(), 1280);

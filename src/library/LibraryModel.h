@@ -7,6 +7,8 @@
 #include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QVariantList>
+#include <QVariantMap>
 
 namespace clipstudio {
 
@@ -20,11 +22,14 @@ class LibraryModel : public QAbstractListModel {
     Q_PROPERTY(qint64 totalSizeBytes READ totalSizeBytes NOTIFY statsChanged)
     Q_PROPERTY(QString formattedTotalSize READ formattedTotalSize NOTIFY statsChanged)
     Q_PROPERTY(QString typeFilter READ typeFilter WRITE setTypeFilter NOTIFY filterChanged)
-    Q_PROPERTY(QString gameFilter READ gameFilter WRITE setGameFilter NOTIFY filterChanged)
+    Q_PROPERTY(QString section READ section WRITE setSection NOTIFY filterChanged)
+    Q_PROPERTY(QString source READ source WRITE setSource NOTIFY filterChanged)
     Q_PROPERTY(QString searchQuery READ searchQuery WRITE setSearchQuery NOTIFY filterChanged)
     Q_PROPERTY(QString sortOrder READ sortOrder WRITE setSortOrder NOTIFY filterChanged)
-    Q_PROPERTY(QStringList videoGames READ videoGames NOTIFY statsChanged)
-    Q_PROPERTY(QStringList availableGames READ availableGames NOTIFY statsChanged)
+    Q_PROPERTY(QVariantMap sectionCounts READ sectionCounts NOTIFY scopeChanged)
+    Q_PROPERTY(QVariantList sources READ sources NOTIFY scopeChanged)
+    Q_PROPERTY(QString formattedScopeSize READ formattedScopeSize NOTIFY scopeChanged)
+    Q_PROPERTY(int revision READ revision NOTIFY revised)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
     Q_PROPERTY(QVariantList recentItems READ recentItems NOTIFY statsChanged)
@@ -50,9 +55,11 @@ public:
         FavoriteRole,
         TitleRole,
         SubtitleRole,
-        DayLabelRole,
         SelectedRole
     };
+
+    // Value of source() that lets every game or program through. An empty source means "unknown".
+    static constexpr QLatin1StringView kAnySource{"*"};
 
     explicit LibraryModel(Database* db, Thumbnailer* thumbnailer = nullptr, QObject* parent = nullptr);
 
@@ -64,6 +71,8 @@ public:
     Q_INVOKABLE QString thumbnailAt(int row) const;
     Q_INVOKABLE QString filePathAt(int row) const;
     Q_INVOKABLE double recentBytesPerSecond() const;
+    Q_INVOKABLE QVariantMap itemAt(int row) const;
+    Q_INVOKABLE QList<qreal> aspectRatios() const;
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
@@ -74,17 +83,21 @@ public:
     qint64 totalSizeBytes() const;
     QString formattedTotalSize() const;
     QString typeFilter() const;
-    QString gameFilter() const;
+    QString section() const;
+    QString source() const;
     QString searchQuery() const;
     QString sortOrder() const;
-    QStringList availableGames() const;
-    QStringList videoGames() const;
+    QVariantMap sectionCounts() const;
+    QVariantList sources() const;
+    QString formattedScopeSize() const;
+    int revision() const;
     int selectedCount() const;
     bool hasSelection() const;
     QVariantList recentItems() const;
 
     void setTypeFilter(const QString& filter);
-    void setGameFilter(const QString& game);
+    void setSection(const QString& section);
+    void setSource(const QString& source);
     void setSearchQuery(const QString& query);
     void setSortOrder(const QString& order);
 
@@ -110,9 +123,15 @@ signals:
     void statsChanged();
     void filterChanged();
     void selectionChanged();
+    void scopeChanged();
+    void revised();
 
 private:
     void reloadItems(bool forceReset);
+    void reloadEverywhere();
+    void scheduleRevision();
+    void updateScope(const QList<MediaItem>& scope);
+    bool passesFilters(const MediaItem& item) const;
     void applyItems(QList<MediaItem> next, bool forceReset);
     bool removeItemFiles(const MediaItem& item, bool removeMediaFile) const;
     static void openWithDesktop(const QString& localPath);
@@ -124,16 +143,21 @@ private:
     Thumbnailer* m_thumbnailer = nullptr;
     QList<MediaItem> m_items;
     QSet<qint64> m_selectedIds;
-    QStringList m_availableGames;
-    QStringList m_videoGames;
-    bool m_follower = false;
+    LibraryModel* m_leader = nullptr;
+    QVariantMap m_sectionCounts;
+    QVariantList m_sources;
+    qint64 m_scopeSizeBytes = 0;
+    double m_recentBytesPerSecond = 0.0;
+    int m_revision = 0;
+    bool m_revisionPending = false;
     QVariantList m_recentItems;
     int m_totalCount = 0;
     bool m_orphansChecked = false;
     qint64 m_totalSizeBytes = 0;
 
     QString m_typeFilter = QStringLiteral("all");
-    QString m_gameFilter;
+    QString m_section = QStringLiteral("all");
+    QString m_source = kAnySource;
     QString m_searchQuery;
     QString m_sortOrder = QStringLiteral("date_desc");
 };

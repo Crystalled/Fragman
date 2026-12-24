@@ -28,7 +28,6 @@ constexpr int kWaveformBars = 360;
 constexpr int kSampleRate = 4000;
 constexpr int kSamplesPerPeak = kSampleRate / 50;
 constexpr int kMaxCachedWaveforms = 600;
-constexpr int kFilmstripFrames = 14;
 
 void boxBlurLine(const QRgb* in, QRgb* out, int length, int inStep, int outStep, int radius)
 {
@@ -270,103 +269,10 @@ void ClipMedia::loadWaveform(qint64 mediaId)
 
 void ClipMedia::trimCache() const
 {
-    for (const QString& pattern : {QStringLiteral("*.wave"), QStringLiteral("*.jpg")}) {
-        const QFileInfoList files = QDir(m_cacheDir).entryInfoList({pattern}, QDir::Files, QDir::Time);
-        for (qsizetype i = kMaxCachedWaveforms; i < files.size(); ++i) {
-            QFile::remove(files.at(i).absoluteFilePath());
-        }
+    const QFileInfoList files = QDir(m_cacheDir).entryInfoList({QStringLiteral("*.wave")}, QDir::Files, QDir::Time);
+    for (qsizetype i = kMaxCachedWaveforms; i < files.size(); ++i) {
+        QFile::remove(files.at(i).absoluteFilePath());
     }
-}
-
-QUrl ClipMedia::filmstrip() const
-{
-    return m_filmstrip;
-}
-
-bool ClipMedia::renderFilmstrip(
-    const QString& sourcePath, qint64 durationMs, const QString& outputPath, const std::atomic<bool>* cancelled)
-{
-    const QString ffmpeg = Thumbnailer::resolveFfmpegExecutable();
-    if (ffmpeg.isEmpty() || durationMs <= 0) {
-        return false;
-    }
-    // One seek per frame keeps the cost the same for a short clip and an hour-long recording.
-    QStringList args{QStringLiteral("-y"), QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-nostdin")};
-    QString graph;
-    QString pads;
-    for (int i = 0; i < kFilmstripFrames; ++i) {
-        const double second = durationMs * (i + 0.5) / kFilmstripFrames / 1000.0;
-        args << QStringLiteral("-threads") << QStringLiteral("1") << QStringLiteral("-noaccurate_seek")
-             << QStringLiteral("-an") << QStringLiteral("-ss") << QString::number(second, 'f', 3)
-             << QStringLiteral("-i") << sourcePath;
-        graph += QStringLiteral("[%1:v:0]trim=end_frame=1,setpts=0,scale=160:90:force_original_aspect_ratio=increase:"
-                                "flags=fast_bilinear,crop=160:90,format=yuvj420p,setsar=1[f%1];").arg(i);
-        pads += QStringLiteral("[f%1]").arg(i);
-    }
-    graph += pads + QStringLiteral("hstack=inputs=%1[out]").arg(kFilmstripFrames);
-    args << QStringLiteral("-filter_complex") << graph << QStringLiteral("-map") << QStringLiteral("[out]")
-         << QStringLiteral("-frames:v") << QStringLiteral("1") << QStringLiteral("-q:v") << QStringLiteral("4")
-         << QStringLiteral("-update") << QStringLiteral("1") << outputPath;
-
-    QProcess process;
-    process.setProcessEnvironment(Thumbnailer::childEnvironment(ffmpeg));
-    process.setStandardOutputFile(QProcess::nullDevice());
-    process.setStandardErrorFile(QProcess::nullDevice());
-    process.start(ffmpeg, args, QIODevice::NotOpen);
-    QElapsedTimer elapsed;
-    elapsed.start();
-    while (!process.waitForFinished(200)) {
-        if (process.state() == QProcess::NotRunning) {
-            break;
-        }
-        if ((cancelled && *cancelled) || elapsed.elapsed() > 30000) {
-            process.kill();
-            process.waitForFinished(1000);
-            QFile::remove(outputPath);
-            return false;
-        }
-    }
-    return process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0 && QFileInfo(outputPath).size() > 0;
-}
-
-void ClipMedia::loadFilmstrip(qint64 mediaId)
-{
-    if (mediaId == m_filmstripId) {
-        return;
-    }
-    m_filmstripId = mediaId;
-    if (!m_filmstrip.isEmpty()) {
-        m_filmstrip.clear();
-        emit filmstripChanged();
-    }
-    const std::optional<MediaItem> item = m_db ? m_db->getById(mediaId) : std::nullopt;
-    if (!item || item->mediaType == QStringLiteral("screenshot")) {
-        return;
-    }
-    const QString cachePath = QDir(m_cacheDir).filePath(
-        QStringLiteral("%1-%2.jpg").arg(mediaId).arg(QFileInfo(item->filePath).size()));
-    const auto apply = [this, mediaId, cachePath]() {
-        if (mediaId == m_filmstripId) {
-            m_filmstrip = QUrl::fromLocalFile(cachePath);
-            emit filmstripChanged();
-        }
-    };
-    if (QFileInfo(cachePath).size() > 0) {
-        apply();
-        return;
-    }
-    m_pool.start([this, cachePath, apply, source = item->filePath, durationMs = item->durationMs]() {
-        QDir().mkpath(m_cacheDir);
-        const QString partial = cachePath + QStringLiteral(".part.jpg");
-        if (!renderFilmstrip(source, durationMs, partial, &m_stopping) || m_stopping) {
-            return;
-        }
-        QFile::remove(cachePath);
-        if (QFile::rename(partial, cachePath)) {
-            trimCache();
-            QMetaObject::invokeMethod(this, apply, Qt::QueuedConnection);
-        }
-    });
 }
 
 void ClipMedia::copyMedia(qint64 mediaId)

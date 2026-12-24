@@ -134,6 +134,32 @@ QString fromProcess(const QString& processName)
     return cleaned.isEmpty() ? base : cleaned;
 }
 
+QString appLabel(const QString& processName)
+{
+    static const QHash<QString, QString> apps{
+        {QStringLiteral("steam"), QStringLiteral("Steam")},
+        {QStringLiteral("steamwebhelper"), QStringLiteral("Steam")},
+        {QStringLiteral("riotclientux"), QStringLiteral("Riot Client")},
+        {QStringLiteral("riotclientservices"), QStringLiteral("Riot Client")},
+        {QStringLiteral("riot client"), QStringLiteral("Riot Client")},
+        {QStringLiteral("epicgameslauncher"), QStringLiteral("Epic Games")},
+        {QStringLiteral("discord"), QStringLiteral("Discord")},
+        {QStringLiteral("chrome"), QStringLiteral("Chrome")},
+        {QStringLiteral("firefox"), QStringLiteral("Firefox")},
+        {QStringLiteral("msedge"), QStringLiteral("Edge")},
+        {QStringLiteral("brave"), QStringLiteral("Brave")},
+        {QStringLiteral("opera"), QStringLiteral("Opera")},
+        {QStringLiteral("whatsapp"), QStringLiteral("WhatsApp")},
+        {QStringLiteral("whatsapp.root"), QStringLiteral("WhatsApp")},
+        {QStringLiteral("code"), QStringLiteral("VS Code")},
+        {QStringLiteral("t3 code"), QStringLiteral("T3 Code")},
+        {QStringLiteral("t3code"), QStringLiteral("T3 Code")},
+        {QStringLiteral("windowsterminal"), QStringLiteral("Terminal")},
+    };
+    const QString app = apps.value(baseName(processName).toLower());
+    return app.isEmpty() ? fromProcess(processName) : app;
+}
+
 QString fromWindow(const QString& processName, const QString& windowTitle, bool likelyGame)
 {
     const QString known = fromKnownProcess(processName);

@@ -80,7 +80,7 @@ public:
     QList<MediaItem> recentMedia(int limit = 4) const;
     QList<MediaItem> oldestNonFavoriteMedia() const;
 
-    QStringList distinctGames(bool videosOnly = false) const;
+    QStringList distinctGames() const;
     LibraryStats libraryStats() const;
     int totalCount() const;
     qint64 totalSizeBytes() const;

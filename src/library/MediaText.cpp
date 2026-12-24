@@ -1,8 +1,10 @@
 #include "library/MediaText.h"
+#include "library/GameNames.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QLocale>
+#include <QRegularExpression>
 #include <QStringList>
 
 namespace clipstudio::media_text {
@@ -77,17 +79,41 @@ QString dayLabel(qint64 epochMs)
     return shortDate(epochMs);
 }
 
+QString dayAndTime(qint64 epochMs)
+{
+    return epochMs <= 0
+        ? QString()
+        : dayLabel(epochMs) + QStringLiteral(", ") +
+            QDateTime::fromMSecsSinceEpoch(epochMs).toString(QStringLiteral("HH:mm"));
+}
+
+QString source(const MediaItem& item)
+{
+    if (!item.gameName.isEmpty() || item.mediaType != QStringLiteral("screenshot")) {
+        return item.gameName;
+    }
+    // Screenshots of programs that are not games keep the program only in the file name.
+    static const QRegularExpression prefix(QStringLiteral("^(.+?)_\\d{4}-\\d{2}-\\d{2}_"));
+    const QRegularExpressionMatch match = prefix.match(item.fileName);
+    return match.hasMatch() ? game_names::appLabel(match.captured(1)) : QString();
+}
+
 QString title(const MediaItem& item)
 {
     if (!item.title.isEmpty()) {
         return item.title;
     }
-    return item.gameName.isEmpty() ? longDate(item.createdAtMs) : item.gameName;
+    return dayAndTime(item.createdAtMs);
 }
 
 QString subtitle(const MediaItem& item)
 {
-    return item.title.isEmpty() && item.gameName.isEmpty() ? QString() : shortDate(item.createdAtMs);
+    QStringList parts{source(item)};
+    if (!item.title.isEmpty()) {
+        parts.append(dayAndTime(item.createdAtMs));
+    }
+    parts.removeAll(QString());
+    return parts.join(QStringLiteral(" · "));
 }
 
 bool matches(const MediaItem& item, const QString& query)
@@ -97,7 +123,7 @@ bool matches(const MediaItem& item, const QString& query)
         return true;
     }
     const QString haystack = fold(QStringList{
-        item.title, item.gameName, item.fileName, item.windowTitle,
+        item.title, item.gameName, source(item), item.fileName, item.windowTitle,
         longDate(item.createdAtMs), dayLabel(item.createdAtMs),
         QDateTime::fromMSecsSinceEpoch(item.createdAtMs).toString(QStringLiteral("dd.MM.yyyy"))}.join(QLatin1Char('\n')));
     for (const QString& word : words) {

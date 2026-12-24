@@ -83,7 +83,7 @@ QJsonObject ConfigManager::defaultConfigObject()
         {QStringLiteral("runAsAdmin"), false},
         {QStringLiteral("autoUpdate"), true},
         {QStringLiteral("confirmBeforeDelete"), true},
-        {QStringLiteral("libraryTypeFilter"), QStringLiteral("all")},
+        {QStringLiteral("libraryCardSize"), 1},
         {QStringLiteral("exportUseGpuFast"), false},
     };
 
@@ -349,16 +349,9 @@ bool ConfigManager::confirmBeforeDelete() const
     return value(QStringLiteral("general"), QStringLiteral("confirmBeforeDelete"), true).toBool();
 }
 
-QString ConfigManager::libraryTypeFilter() const
+int ConfigManager::libraryCardSize() const
 {
-    const QString f = value(QStringLiteral("general"), QStringLiteral("libraryTypeFilter"), QStringLiteral("all"))
-        .toString()
-        .trimmed()
-        .toLower();
-    if (f == QStringLiteral("video") || f == QStringLiteral("screenshot") || f == QStringLiteral("favorites")) {
-        return f;
-    }
-    return QStringLiteral("all");
+    return std::clamp(value(QStringLiteral("general"), QStringLiteral("libraryCardSize"), 1).toInt(), 0, 2);
 }
 
 bool ConfigManager::exportUseGpuFast() const

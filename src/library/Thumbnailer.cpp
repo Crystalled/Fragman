@@ -54,8 +54,8 @@ Thumbnailer::Thumbnailer(QString cacheDir, QObject* parent)
     m_pool.setMaxThreadCount(2);
     QDir().mkpath(m_cacheDir);
 
-    // Thumbnails from before the larger size are dropped once and made again on demand.
-    QFile marker(QDir(m_cacheDir).filePath(QStringLiteral(".size-640")));
+    // Thumbnails from before the larger size and the uncropped images are dropped once and made again on demand.
+    QFile marker(QDir(m_cacheDir).filePath(QStringLiteral(".size-640-whole")));
     if (!marker.exists() && marker.open(QIODevice::WriteOnly)) {
         QDir cache(m_cacheDir);
         for (const QString& name : cache.entryList({QStringLiteral("*.webp")}, QDir::Files)) {
@@ -250,7 +250,7 @@ bool Thumbnailer::generateImageThumbnail(
         if (reader.transformation() & QImageIOHandler::TransformationRotate90) {
             wanted.transpose();
         }
-        const QSize reduced = fullSize.scaled(wanted, Qt::KeepAspectRatioByExpanding);
+        const QSize reduced = fullSize.scaled(wanted, Qt::KeepAspectRatio);
         if (reduced.width() < fullSize.width()) {
             reader.setScaledSize(reduced);
         }
@@ -260,21 +260,19 @@ bool Thumbnailer::generateImageThumbnail(
         return false;
     }
 
-    const QImage scaled = src.scaled(targetW, targetH, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-    const int cropX = std::max(0, (scaled.width() - targetW) / 2);
-    const int cropY = std::max(0, (scaled.height() - targetH) / 2);
-    const QImage cropped = scaled.copy(cropX, cropY, std::min(targetW, scaled.width()), std::min(targetH, scaled.height()));
+    const bool larger = src.width() > targetW || src.height() > targetH;
+    const QImage scaled = larger ? src.scaled(targetW, targetH, Qt::KeepAspectRatio, Qt::SmoothTransformation) : src;
 
     QDir().mkpath(QFileInfo(destPath).absolutePath());
-    if (cropped.save(destPath, "WEBP", kWebpQuality)) {
+    if (scaled.save(destPath, "WEBP", kWebpQuality)) {
         return true;
     }
 
     const QString ffmpeg = resolveFfmpegExecutable();
     if (!ffmpeg.isEmpty()) {
         const QString tempPng = destPath + QStringLiteral(".tmp.png");
-        if (cropped.save(tempPng, "PNG")) {
-            const bool encoded = generateVideoThumbnail(tempPng, destPath, ffmpeg, targetW, targetH);
+        if (scaled.save(tempPng, "PNG")) {
+            const bool encoded = generateVideoThumbnail(tempPng, destPath, ffmpeg, scaled.width(), scaled.height());
             QFile::remove(tempPng);
             if (encoded) {
                 return true;
@@ -282,7 +280,7 @@ bool Thumbnailer::generateImageThumbnail(
         }
     }
 
-    return cropped.save(destPath, "PNG");
+    return scaled.save(destPath, "PNG");
 }
 
 QString Thumbnailer::resolveFfmpegExecutable()

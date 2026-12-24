@@ -38,6 +38,11 @@ bool sameContent(const MediaItem& a, const MediaItem& b)
         a.width == b.width && a.height == b.height && a.favorite == b.favorite && a.tags == b.tags && a.title == b.title;
 }
 
+bool isTrimmed(const MediaItem& item)
+{
+    return item.mediaType != QStringLiteral("screenshot") && item.filePath.contains(QStringLiteral("/Exports/"));
+}
+
 }
 
 LibraryModel::LibraryModel(Database* db, Thumbnailer* thumbnailer, QObject* parent)
@@ -45,6 +50,11 @@ LibraryModel::LibraryModel(Database* db, Thumbnailer* thumbnailer, QObject* pare
     , m_db(db)
     , m_thumbnailer(thumbnailer)
 {
+    for (const auto signal : {&LibraryModel::rowsInserted, &LibraryModel::rowsRemoved}) {
+        connect(this, signal, this, &LibraryModel::scheduleRevision);
+    }
+    connect(this, &LibraryModel::modelReset, this, &LibraryModel::scheduleRevision);
+    connect(this, &LibraryModel::dataChanged, this, &LibraryModel::scheduleRevision);
     if (m_thumbnailer) {
         connect(m_thumbnailer, &Thumbnailer::videoInfoReady, this, &LibraryModel::onVideoInfoReady);
         connect(m_thumbnailer, &Thumbnailer::thumbnailReady, this, &LibraryModel::onThumbnailReady);
@@ -79,7 +89,6 @@ QHash<int, QByteArray> LibraryModel::roleNames() const
         {SelectedRole, "selected"},
         {TitleRole, "title"},
         {SubtitleRole, "subtitle"},
-        {DayLabelRole, "dayLabel"},
     };
 }
 
@@ -134,14 +143,6 @@ QVariant LibraryModel::data(const QModelIndex& index, int role) const
         return media_text::title(item);
     case SubtitleRole:
         return media_text::subtitle(item);
-    case DayLabelRole: {
-        const QString label = media_text::dayLabel(item.createdAtMs);
-        const int row = index.row();
-        if (m_sortOrder != QStringLiteral("date_desc") && m_sortOrder != QStringLiteral("date_asc")) {
-            return QString();
-        }
-        return row > 0 && media_text::dayLabel(m_items.at(row - 1).createdAtMs) == label ? QString() : label;
-    }
     case SelectedRole:
         return m_selectedIds.contains(item.id);
     default:
@@ -151,14 +152,14 @@ QVariant LibraryModel::data(const QModelIndex& index, int role) const
 
 void LibraryModel::follow(LibraryModel* source)
 {
-    m_follower = true;
+    m_leader = source;
     connect(source, &LibraryModel::contentChanged, this, &LibraryModel::reload);
 }
 
 void LibraryModel::refreshTexts()
 {
     if (!m_items.isEmpty()) {
-        emit dataChanged(index(0), index(m_items.size() - 1), {TitleRole, SubtitleRole, DayLabelRole});
+        emit dataChanged(index(0), index(m_items.size() - 1), {TitleRole, SubtitleRole});
     }
 }
 
@@ -187,26 +188,64 @@ QString LibraryModel::thumbnailAt(int row) const
 
 double LibraryModel::recentBytesPerSecond() const
 {
-    constexpr int kSamples = 5;
-    double bytes = 0.0;
-    double seconds = 0.0;
-    int used = 0;
-    for (const MediaItem& item : m_items) {
-        if (used == kSamples) {
-            break;
-        }
-        if (item.durationMs > 0 && item.fileSizeBytes > 0 && !item.filePath.contains(QStringLiteral("/Exports/"))) {
-            bytes += static_cast<double>(item.fileSizeBytes);
-            seconds += static_cast<double>(item.durationMs) / 1000.0;
-            ++used;
-        }
-    }
-    return seconds > 0.0 ? bytes / seconds : 0.0;
+    return m_recentBytesPerSecond;
 }
 
-QStringList LibraryModel::videoGames() const
+QVariantMap LibraryModel::itemAt(int row) const
 {
-    return m_videoGames;
+    if (row < 0 || row >= m_items.size()) {
+        return {};
+    }
+    const MediaItem& item = m_items.at(row);
+    const QModelIndex idx = index(row);
+    const bool screenshot = item.mediaType == QStringLiteral("screenshot");
+    QStringList details{media_text::subtitle(item)};
+    if (!screenshot) {
+        details.append(formatBytes(item.fileSizeBytes));
+    } else if (item.width > 0 && item.height > 0) {
+        details.append(QStringLiteral("%1×%2").arg(item.width).arg(item.height));
+    }
+    details.removeAll(QString());
+    return {
+        {QStringLiteral("mediaId"), item.id},
+        {QStringLiteral("filePath"), item.filePath},
+        {QStringLiteral("mediaType"), item.mediaType},
+        {QStringLiteral("thumbnailUrl"), data(idx, ThumbnailUrlRole)},
+        {QStringLiteral("title"), media_text::title(item)},
+        {QStringLiteral("details"), details.join(QStringLiteral(" · "))},
+        {QStringLiteral("duration"), formatDuration(item.durationMs)},
+        {QStringLiteral("width"), item.width},
+        {QStringLiteral("favorite"), item.favorite},
+        {QStringLiteral("selected"), m_selectedIds.contains(item.id)},
+    };
+}
+
+QList<qreal> LibraryModel::aspectRatios() const
+{
+    QList<qreal> ratios;
+    ratios.reserve(m_items.size());
+    for (const MediaItem& item : m_items) {
+        ratios.append(item.width > 0 && item.height > 0 ? static_cast<qreal>(item.width) / item.height : 16.0 / 9.0);
+    }
+    return ratios;
+}
+
+int LibraryModel::revision() const
+{
+    return m_revision;
+}
+
+void LibraryModel::scheduleRevision()
+{
+    if (m_revisionPending) {
+        return;
+    }
+    m_revisionPending = true;
+    QMetaObject::invokeMethod(this, [this]() {
+        m_revisionPending = false;
+        ++m_revision;
+        emit revised();
+    }, Qt::QueuedConnection);
 }
 
 int LibraryModel::count() const
@@ -234,9 +273,14 @@ QString LibraryModel::typeFilter() const
     return m_typeFilter;
 }
 
-QString LibraryModel::gameFilter() const
+QString LibraryModel::section() const
 {
-    return m_gameFilter;
+    return m_section;
+}
+
+QString LibraryModel::source() const
+{
+    return m_source;
 }
 
 QString LibraryModel::searchQuery() const
@@ -249,9 +293,19 @@ QString LibraryModel::sortOrder() const
     return m_sortOrder;
 }
 
-QStringList LibraryModel::availableGames() const
+QVariantMap LibraryModel::sectionCounts() const
 {
-    return m_availableGames;
+    return m_sectionCounts;
+}
+
+QVariantList LibraryModel::sources() const
+{
+    return m_sources;
+}
+
+QString LibraryModel::formattedScopeSize() const
+{
+    return formatBytes(m_scopeSizeBytes);
 }
 
 int LibraryModel::selectedCount() const
@@ -280,12 +334,22 @@ void LibraryModel::setTypeFilter(const QString& filter)
     reloadItems(true);
 }
 
-void LibraryModel::setGameFilter(const QString& game)
+void LibraryModel::setSection(const QString& section)
 {
-    if (m_gameFilter == game) {
+    if (m_section == section) {
         return;
     }
-    m_gameFilter = game;
+    m_section = section;
+    emit filterChanged();
+    reloadItems(true);
+}
+
+void LibraryModel::setSource(const QString& source)
+{
+    if (m_source == source) {
+        return;
+    }
+    m_source = source;
     emit filterChanged();
     reloadItems(true);
 }
@@ -376,6 +440,78 @@ void LibraryModel::applyItems(QList<MediaItem> next, bool forceReset)
     }
 }
 
+bool LibraryModel::passesFilters(const MediaItem& item) const
+{
+    return (m_section != QStringLiteral("favorites") || item.favorite) &&
+        (m_section != QStringLiteral("trimmed") || isTrimmed(item)) &&
+        (m_source == kAnySource || media_text::source(item) == m_source) &&
+        media_text::matches(item, m_searchQuery);
+}
+
+void LibraryModel::updateScope(const QList<MediaItem>& scope)
+{
+    constexpr int kRateSamples = 5;
+    int favorites = 0;
+    int trimmed = 0;
+    qint64 sizeBytes = 0;
+    QHash<QString, int> perSource;
+    QList<const MediaItem*> measured;
+    for (const MediaItem& item : scope) {
+        favorites += item.favorite ? 1 : 0;
+        trimmed += isTrimmed(item) ? 1 : 0;
+        sizeBytes += item.fileSizeBytes;
+        ++perSource[media_text::source(item)];
+        if (item.durationMs > 0 && item.fileSizeBytes > 0 && !isTrimmed(item)) {
+            measured.append(&item);
+        }
+    }
+
+    std::sort(measured.begin(), measured.end(), [](const MediaItem* a, const MediaItem* b) {
+        return a->createdAtMs > b->createdAtMs;
+    });
+    double bytes = 0.0;
+    double seconds = 0.0;
+    for (qsizetype i = 0; i < std::min<qsizetype>(kRateSamples, measured.size()); ++i) {
+        bytes += static_cast<double>(measured.at(i)->fileSizeBytes);
+        seconds += static_cast<double>(measured.at(i)->durationMs) / 1000.0;
+    }
+    m_recentBytesPerSecond = seconds > 0.0 ? bytes / seconds : 0.0;
+
+    QStringList names = perSource.keys();
+    std::sort(names.begin(), names.end(), [&perSource](const QString& a, const QString& b) {
+        if (a.isEmpty() != b.isEmpty()) {
+            return b.isEmpty();
+        }
+        const int left = perSource.value(a);
+        const int right = perSource.value(b);
+        return left != right ? left > right : a.localeAwareCompare(b) < 0;
+    });
+    QVariantList sources;
+    for (const QString& name : std::as_const(names)) {
+        sources.append(QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("count"), perSource.value(name)}});
+    }
+    const QVariantMap counts{
+        {QStringLiteral("all"), static_cast<int>(scope.size())},
+        {QStringLiteral("favorites"), favorites},
+        {QStringLiteral("trimmed"), trimmed},
+    };
+    if (m_source != kAnySource && !perSource.contains(m_source)) {
+        m_source = kAnySource;
+        emit filterChanged();
+    }
+    if (m_sectionCounts != counts || m_sources != sources || m_scopeSizeBytes != sizeBytes) {
+        m_sectionCounts = counts;
+        m_sources = sources;
+        m_scopeSizeBytes = sizeBytes;
+        emit scopeChanged();
+    }
+}
+
+void LibraryModel::reloadEverywhere()
+{
+    (m_leader ? m_leader : this)->reload();
+}
+
 void LibraryModel::reloadItems(bool forceReset)
 {
     if (!m_db || !m_db->isOpen()) {
@@ -384,13 +520,11 @@ void LibraryModel::reloadItems(bool forceReset)
 
     MediaQuery query;
     query.typeFilter = m_typeFilter;
-    query.gameFilter = m_gameFilter;
     query.sortOrder = m_sortOrder;
 
     QList<MediaItem> nextItems = m_db->queryMedia(query);
-    if (!m_searchQuery.trimmed().isEmpty()) {
-        nextItems.removeIf([this](const MediaItem& item) { return !media_text::matches(item, m_searchQuery); });
-    }
+    updateScope(nextItems);
+    nextItems.removeIf([this](const MediaItem& item) { return !passesFilters(item); });
     QSet<qint64> visibleIds;
     visibleIds.reserve(nextItems.size());
     for (MediaItem& item : nextItems) {
@@ -404,16 +538,14 @@ void LibraryModel::reloadItems(bool forceReset)
     m_selectedIds.intersect(visibleIds);
 
     applyItems(std::move(nextItems), forceReset);
-    if (!m_items.isEmpty()) {
-        emit dataChanged(index(0), index(m_items.size() - 1), {DayLabelRole});
-    }
-    if (m_follower) {
+    if (m_leader) {
         emit countChanged();
+        if (m_selectedIds.size() != prevSel) {
+            emit selectionChanged();
+        }
         return;
     }
 
-    const QStringList games = m_db->distinctGames();
-    const QStringList videoGames = m_db->distinctGames(true);
     const Database::LibraryStats stats = m_db->libraryStats();
     QVariantList recent;
     const QList<MediaItem> latest = m_db->recentMedia(4);
@@ -437,10 +569,8 @@ void LibraryModel::reloadItems(bool forceReset)
         recent.append(row);
     }
 
-    const bool statsDiffer = m_availableGames != games || m_videoGames != videoGames || m_totalCount != stats.count ||
+    const bool statsDiffer = m_totalCount != stats.count ||
         m_totalSizeBytes != stats.totalSizeBytes || m_recentItems != recent;
-    m_availableGames = games;
-    m_videoGames = videoGames;
     m_totalCount = stats.count;
     m_totalSizeBytes = stats.totalSizeBytes;
     m_recentItems = std::move(recent);
@@ -533,7 +663,7 @@ void LibraryModel::toggleFavorite(qint64 mediaId)
     }
     const std::optional<MediaItem> item = m_db->getById(mediaId);
     if (item && m_db->setFavorite(mediaId, !item->favorite)) {
-        reload();
+        reloadEverywhere();
     }
 }
 
@@ -623,7 +753,7 @@ bool LibraryModel::deleteItem(qint64 mediaId, bool removeFileFromDisk)
     if (removed) {
         m_selectedIds.remove(mediaId);
         emit selectionChanged();
-        reload();
+        reloadEverywhere();
     }
     return removed;
 }
@@ -649,7 +779,7 @@ int LibraryModel::deleteSelected(bool removeFilesFromDisk)
 
     const int deleted = removable.isEmpty() ? 0 : m_db->deleteMediaBatch(removable);
     clearSelection();
-    reload();
+    reloadEverywhere();
     return deleted;
 }
 
@@ -775,7 +905,7 @@ QString LibraryModel::formatDuration(qint64 durationMs)
             .arg(mins, 2, 10, QLatin1Char('0'))
             .arg(secs, 2, 10, QLatin1Char('0'));
     }
-    return QStringLiteral("%1:%2").arg(mins, 2, 10, QLatin1Char('0')).arg(secs, 2, 10, QLatin1Char('0'));
+    return QStringLiteral("%1:%2").arg(mins).arg(secs, 2, 10, QLatin1Char('0'));
 }
 
 QString LibraryModel::formatTimestamp(qint64 epochMs)

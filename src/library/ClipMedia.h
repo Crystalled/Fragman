@@ -27,7 +27,6 @@ class ClipMedia : public QObject {
     Q_OBJECT
 
     Q_PROPERTY(QList<qreal> waveform READ waveform NOTIFY waveformChanged)
-    Q_PROPERTY(QUrl filmstrip READ filmstrip NOTIFY filmstripChanged)
     Q_PROPERTY(bool copying READ isCopying NOTIFY copyStateChanged)
 
 public:
@@ -35,12 +34,10 @@ public:
     ~ClipMedia() override;
 
     QList<qreal> waveform() const;
-    QUrl filmstrip() const;
     bool isCopying() const;
     bool ownsJob(int jobId) const;
 
     Q_INVOKABLE void loadWaveform(qint64 mediaId);
-    Q_INVOKABLE void loadFilmstrip(qint64 mediaId);
     Q_INVOKABLE void copyRange(qint64 mediaId, qint64 startMs, qint64 endMs, int targetSizeMb = 0);
     Q_INVOKABLE void copyMedia(qint64 mediaId);
     Q_INVOKABLE void copyText(const QString& text) const;
@@ -48,11 +45,7 @@ public:
 
     static QByteArray readWaveform(const QString& sourcePath, const std::atomic<bool>* cancelled = nullptr);
 
-    static bool renderFilmstrip(const QString& sourcePath, qint64 durationMs, const QString& outputPath,
-                                const std::atomic<bool>* cancelled = nullptr);
-
 signals:
-    void filmstripChanged();
     void waveformChanged();
     void copyStateChanged();
     void copied(qint64 mediaId);
@@ -70,8 +63,6 @@ private:
     std::atomic<bool> m_stopping{false};
     qint64 m_waveformId = 0;
     QList<qreal> m_waveform;
-    qint64 m_filmstripId = 0;
-    QUrl m_filmstrip;
     int m_copyJobId = 0;
     qint64 m_copyMediaId = 0;
     QString m_copyKey;

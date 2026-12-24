@@ -22,7 +22,7 @@ class ConfigManager : public QObject {
     Q_PROPERTY(bool runAsAdmin READ runAsAdmin NOTIFY generalChanged)
     Q_PROPERTY(bool autoUpdate READ autoUpdate NOTIFY generalChanged)
     Q_PROPERTY(bool confirmBeforeDelete READ confirmBeforeDelete NOTIFY generalChanged)
-    Q_PROPERTY(QString libraryTypeFilter READ libraryTypeFilter NOTIFY generalChanged)
+    Q_PROPERTY(int libraryCardSize READ libraryCardSize NOTIFY generalChanged)
     Q_PROPERTY(bool exportUseGpuFast READ exportUseGpuFast NOTIFY generalChanged)
     Q_PROPERTY(QString cornerRadiusPreset READ cornerRadiusPreset NOTIFY appearanceChanged)
     Q_PROPERTY(QString densityPreset READ densityPreset NOTIFY appearanceChanged)
@@ -78,7 +78,7 @@ public:
     bool runAsAdmin() const;
     bool autoUpdate() const;
     bool confirmBeforeDelete() const;
-    QString libraryTypeFilter() const;
+    int libraryCardSize() const;
     bool exportUseGpuFast() const;
     QString cornerRadiusPreset() const;
     QString densityPreset() const;

@@ -1184,18 +1184,6 @@ void AppCore::setupLibrarySubsystem()
 
     m_thumbnailer = std::make_unique<Thumbnailer>(thumbDir, this);
     m_libraryModel = std::make_unique<LibraryModel>(m_database.get(), m_thumbnailer.get(), this);
-    if (m_config) {
-        m_libraryModel->setTypeFilter(m_config->libraryTypeFilter());
-    }
-    connect(m_libraryModel.get(), &LibraryModel::filterChanged, this, [this]() {
-        if (!m_config || !m_libraryModel) {
-            return;
-        }
-        const QString f = m_libraryModel->typeFilter();
-        if (m_config->libraryTypeFilter() != f) {
-            m_config->setValue(QStringLiteral("general"), QStringLiteral("libraryTypeFilter"), f);
-        }
-    });
     m_clipModel = std::make_unique<LibraryModel>(m_database.get(), m_thumbnailer.get(), this);
     m_clipModel->setTypeFilter(QStringLiteral("video"));
     m_clipModel->follow(m_libraryModel.get());
@@ -2168,13 +2156,8 @@ void AppCore::announceReplaySaved()
     constexpr int settleMs = 1200;
 #endif
     QTimer::singleShot(settleMs, this, [this]() {
-        const qint64 newestBefore = m_clipModel ? m_clipModel->idAt(0) : 0;
         rescanLibrary();
         enforceStorageQuota();
-        const qint64 newest = m_clipModel ? m_clipModel->idAt(0) : 0;
-        if (newest > 0 && newest != newestBefore) {
-            emit replayClipIndexed(newest);
-        }
     });
     const QString saveLocation = formatDisplaySaveLocation(
         m_config ? m_config->outputDirectory() : QString{});
@@ -3427,6 +3410,13 @@ void AppCore::setExportUseGpuFast(bool useGpuFast)
         return;
     }
     m_config->setValue(QStringLiteral("general"), QStringLiteral("exportUseGpuFast"), useGpuFast);
+}
+
+void AppCore::setLibraryCardSize(int size)
+{
+    if (m_config) {
+        m_config->setValue(QStringLiteral("general"), QStringLiteral("libraryCardSize"), size);
+    }
 }
 
 bool AppCore::eventFilter(QObject* watched, QEvent* event)

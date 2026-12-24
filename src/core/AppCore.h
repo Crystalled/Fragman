@@ -279,6 +279,7 @@ public:
     Q_INVOKABLE void testOsdNotification();
     Q_INVOKABLE void testOsdShowcase();
     Q_INVOKABLE void setExportUseGpuFast(bool useGpuFast);
+    Q_INVOKABLE void setLibraryCardSize(int size);
 
 signals:
     void windowStateChanged();
@@ -293,7 +294,6 @@ signals:
     void hotkeyCaptureChanged();
     void metricsChanged();
     void gameActiveChanged();
-    void replayClipIndexed(qint64 mediaId);
     void osdChanged();
     void osdProgressStyleChanged();
     void osdGlassEffectChanged();
