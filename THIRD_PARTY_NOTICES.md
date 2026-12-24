@@ -12,6 +12,7 @@ ClipStudio is licensed under [GPL-3.0-or-later](LICENSE). The packages also cont
 | [Qt 6](https://www.qt.io) | LGPL-3.0-only | [download.qt.io](https://download.qt.io/official_releases/qt/) |
 | [LayerShellQt](https://invent.kde.org/plasma/layer-shell-qt), [KWindowSystem](https://invent.kde.org/frameworks/kwindowsystem) (Linux) | LGPL-2.1-or-later | [invent.kde.org](https://invent.kde.org) |
 | [spdlog](https://github.com/gabime/spdlog), [{fmt}](https://github.com/fmtlib/fmt) | MIT | GitHub |
+| [Barlow](https://github.com/jpt/barlow) fonts | [OFL-1.1](assets/fonts/OFL.txt) | [Google Fonts](https://github.com/google/fonts/tree/main/ofl/barlow) |
 | [SQLite](https://sqlite.org) | Public domain | [sqlite.org](https://sqlite.org/download.html) |
 
 Other libraries in the Linux packages come unmodified from Debian 13; their sources are available at [sources.debian.org](https://sources.debian.org).
