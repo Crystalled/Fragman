@@ -943,6 +943,24 @@ void TestExport::testAppCoreSettingsOsdAndPreviews()
         QTRY_VERIFY_WITH_TIMEOUT(window->findChild<MpvItem*>() && window->findChild<MpvItem*>()->isLoaded(), 5000);
         QTRY_VERIFY(editor->durationMs() > 2000);
 
+        // Full screen shows only the picture until the pointer reaches the bottom edge.
+        const QSize windowed = window->size();
+        QTest::keyClick(window, Qt::Key_F);
+        QTRY_VERIFY(!find(QStringLiteral("focusPlayButton")));
+        QTest::qWait(700);
+        QTest::mouseMove(window, {window->width() / 2, window->height() / 3});
+        QTest::mouseMove(window, {window->width() / 2 + 20, window->height() / 3});
+        QTest::qWait(300);
+        QVERIFY(!find(QStringLiteral("focusPlayButton")));
+        QTest::mouseMove(window, {window->width() / 2, window->height() - 20});
+        QTRY_VERIFY(find(QStringLiteral("focusPlayButton")));
+        QVERIFY(!find(QStringLiteral("focusStrip")));
+        QTest::mouseMove(window, {window->width() / 2, window->height() / 3});
+        QTRY_VERIFY(!find(QStringLiteral("focusPlayButton")));
+        QTest::keyClick(window, Qt::Key_F);
+        QTRY_VERIFY(find(QStringLiteral("focusStrip")));
+        QTRY_COMPARE(window->size(), windowed);
+
         // Trimming on the waveform bar, then copying only that part.
         QQuickItem* bar = find(QStringLiteral("focusTrimBar"));
         QVERIFY(bar);

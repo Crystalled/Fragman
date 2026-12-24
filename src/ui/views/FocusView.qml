@@ -15,6 +15,7 @@ Item {
     property bool editingTitle: false
     property bool marking: false
     property bool immersive: false
+    property bool cursorHidden: false
     property bool closing: false
     property int copyLimitMb: 0
     property real volume: 100
@@ -25,6 +26,8 @@ Item {
     readonly property bool playing: view.player !== null && view.player.playing
     readonly property bool compact: view.width < 1280
     readonly property bool narrow: view.width < 1000
+    readonly property bool deckInUse: trimBar.dragging || volumeSlider.pressed || itemMenu.visible || view.editingTitle
+        || clipMedia.copying || copiedTimer.running
     readonly property int sideMargin: 28
     readonly property int row: {
         const revision = view.strip.revision
@@ -46,10 +49,30 @@ Item {
     signal copyLimitPicked(int megabytes)
     signal volumePicked(real volume)
 
-    function wake() {
+    // Full screen shows only the picture. The deck comes up at the bottom edge and for actions that need it.
+    function reveal() {
         view.immersive = false
-        if (view.fullscreen && view.playing)
+        view.cursorHidden = false
+        if (view.fullscreen)
             idleTimer.restart()
+    }
+
+    function pointerMoved() {
+        if (!view.fullscreen || enterTimer.running)
+            return
+        if (pointer.point.position.y >= view.height - deck.height) {
+            view.reveal()
+            return
+        }
+        view.cursorHidden = false
+        idleTimer.restart()
+        if (!view.immersive && !leaveTimer.running)
+            leaveTimer.start()
+    }
+
+    function hideDeck() {
+        if (view.fullscreen && !view.deckInUse)
+            view.immersive = true
     }
 
     function setVolume(volume) {
@@ -103,15 +126,47 @@ Item {
     }
 
     Component.onCompleted: clipMedia.loadWaveform(view.screenshots ? 0 : editorController.mediaId)
-    onPlayingChanged: view.wake()
-    onFullscreenChanged: view.wake()
+    onDeckInUseChanged: view.reveal()
+    onFullscreenChanged: {
+        view.immersive = view.fullscreen
+        view.cursorHidden = false
+        idleTimer.stop()
+        leaveTimer.stop()
+        if (view.fullscreen) {
+            enterTimer.restart()
+            idleTimer.restart()
+        }
+    }
+
+    HoverHandler {
+        id: pointer
+        onPointChanged: view.pointerMoved()
+    }
+
+    // The window changing its size moves the pointer inside it, which is not the user reaching for the deck.
+    Timer {
+        id: enterTimer
+        interval: 600
+    }
+
+    Timer {
+        id: leaveTimer
+        interval: 500
+        onTriggered: {
+            if (pointer.point.position.y < view.height - deck.height)
+                view.hideDeck()
+        }
+    }
 
     Timer {
         id: idleTimer
         interval: 2500
-        onTriggered: view.immersive = view.fullscreen && view.playing && !deckHover.hovered && !trimBar.dragging
-            && !itemMenu.visible && !view.editingTitle
-        onRunningChanged: if (!running && !view.immersive && view.fullscreen && view.playing) idleTimer.restart()
+        onTriggered: {
+            if (!view.fullscreen)
+                return
+            view.hideDeck()
+            view.cursorHidden = view.immersive && !view.marking
+        }
     }
 
     // The player lets go of the file a moment after the next one opens.
@@ -183,17 +238,28 @@ Item {
     Shortcut {
         sequences: ["I"]
         enabled: view.keysEnabled && !view.screenshots
-        onActivated: if (view.player) editorController.setTrimStartMs(Math.round(view.player.position * 1000))
+        onActivated: {
+            if (view.player)
+                editorController.setTrimStartMs(Math.round(view.player.position * 1000))
+            view.reveal()
+        }
     }
     Shortcut {
         sequences: ["O"]
         enabled: view.keysEnabled && !view.screenshots
-        onActivated: if (view.player) editorController.setTrimEndMs(Math.round(view.player.position * 1000))
+        onActivated: {
+            if (view.player)
+                editorController.setTrimEndMs(Math.round(view.player.position * 1000))
+            view.reveal()
+        }
     }
     Shortcut {
         sequences: ["B"]
         enabled: view.keysEnabled && !view.screenshots
-        onActivated: editorController.addBookmark(editorController.currentPlaybackMs)
+        onActivated: {
+            editorController.addBookmark(editorController.currentPlaybackMs)
+            view.reveal()
+        }
     }
     Shortcut {
         sequences: ["M"]
@@ -220,8 +286,7 @@ Item {
         objectName: "focusBackground"
         anchors.fill: parent
         hoverEnabled: true
-        cursorShape: view.immersive ? Qt.BlankCursor : Qt.ArrowCursor
-        onPositionChanged: view.wake()
+        cursorShape: view.cursorHidden ? Qt.BlankCursor : Qt.ArrowCursor
         onWheel: function(wheel) { wheel.accepted = true }
         onClicked: {
             if (view.editingTitle)
@@ -300,8 +365,7 @@ Item {
                 anchors.fill: parent
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                cursorShape: view.immersive ? Qt.BlankCursor : Qt.ArrowCursor
-                onPositionChanged: view.wake()
+                cursorShape: view.cursorHidden ? Qt.BlankCursor : Qt.ArrowCursor
                 onClicked: function(mouse) {
                     if (view.editingTitle)
                         titleField.finish(true)
@@ -384,10 +448,6 @@ Item {
 
         Behavior on opacity { NumberAnimation { duration: 180 } }
 
-        HoverHandler {
-            id: deckHover
-        }
-
         MouseArea {
             anchors.fill: parent
             onClicked: titleField.finish(true)
@@ -443,8 +503,6 @@ Item {
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.IBeamCursor
-                            hoverEnabled: true
-                            onPositionChanged: view.wake()
                             onClicked: titleField.begin()
                         }
                     }
@@ -661,7 +719,7 @@ Item {
                 }
 
                 objectName: "focusStrip"
-                visible: view.height >= 600 && view.strip.count > 1
+                visible: !view.fullscreen && view.height >= 600 && view.strip.count > 1
                 width: parent.width
                 height: 64
                 orientation: ListView.Horizontal
@@ -727,7 +785,6 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onPositionChanged: view.wake()
                         onClicked: {
                             if (!cell.current)
                                 editorController.openMedia(cell.mediaId)
