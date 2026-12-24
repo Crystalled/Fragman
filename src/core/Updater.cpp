@@ -3,18 +3,29 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFileInfo>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QSettings>
 #include <QTemporaryFile>
+#include <QThread>
 #include <QUrl>
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include "core/LinuxDesktopIntegration.h"
+
+#include <csignal>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #endif
 
 namespace clipstudio {
+
+using Kind = Updater::Installation::Kind;
 
 namespace {
 
@@ -39,8 +50,8 @@ Updater::Updater(Options options, QObject* parent)
     : QObject(parent)
     , m_options(std::move(options))
 {
-    if (m_options.appDir.isEmpty()) {
-        m_options.appDir = QCoreApplication::applicationDirPath();
+    if (m_options.installation.dir.isEmpty()) {
+        m_options.installation = Installation::detect();
     }
     if (m_options.currentVersion.isEmpty()) {
         m_options.currentVersion = QStringLiteral(CLIPSTUDIO_VERSION);
@@ -49,7 +60,6 @@ Updater::Updater(Options options, QObject* parent)
         m_options.releasesUrl = qEnvironmentVariable("CLIPSTUDIO_RELEASES_URL",
             QStringLiteral("https://github.com/Crystalled/ClipStudio/releases"));
     }
-    m_supported = isInstalledCopy(m_options.appDir);
     m_part.setFileName(partPath());
     m_pool.setMaxThreadCount(1);
     m_pool.setThreadPriority(QThread::LowestPriority);
@@ -65,39 +75,57 @@ Updater::~Updater()
     m_pool.waitForDone();
 }
 
-bool Updater::isInstalledCopy(const QString& appDir)
+Updater::Installation Updater::Installation::detect()
 {
+    const QString dir = QCoreApplication::applicationDirPath();
 #ifdef _WIN32
-    return QFile::exists(QDir(appDir).filePath(QStringLiteral("unins000.exe")));
+    if (QFile::exists(QDir(dir).filePath(QStringLiteral("unins000.exe")))) {
+        return {Kind::Files, dir, {}};
+    }
 #else
-    Q_UNUSED(appDir);
-    return false;
+    // Child processes inherit both variables, so check that they are ours.
+    const QString mount = QFileInfo(qEnvironmentVariable("APPDIR")).canonicalFilePath();
+    const QString image = QFileInfo(qEnvironmentVariable("APPIMAGE")).canonicalFilePath();
+    if (!mount.isEmpty() && !image.isEmpty() && dir.startsWith(mount + QLatin1Char('/'))) {
+        return {Kind::Image, QFileInfo(image).absolutePath(), image};
+    }
+    if (dir.startsWith(QStringLiteral("/opt/clipstudio/"))) {
+        return {Kind::Package, dir, {}};
+    }
 #endif
+    return {};
 }
 
 QString Updater::partPath() const
 {
-    return QDir(update::stagingDir(m_options.appDir)).filePath(QStringLiteral("download.part"));
+    return QDir(update::stagingDir(appDir())).filePath(QStringLiteral("download.part"));
 }
 
 void Updater::start()
 {
-    if (!m_supported) {
+    if (!isSupported()) {
         return;
     }
+    if (m_options.installation.kind != Kind::Package) {
+        confirmStart();
+    }
+    QTimer::singleShot(kFirstTickMs, this, &Updater::tick);
+    m_timer.start(kTickIntervalMs);
+}
+
+void Updater::confirmStart()
+{
     QTimer::singleShot(kConfirmDelayMs, this, [this]() {
-        update::confirm(m_options.appDir, m_options.currentVersion);
-        if (update::isConfirmed(m_options.appDir)) {
+        update::confirm(appDir(), m_options.currentVersion);
+        if (update::isConfirmed(appDir())) {
             registerVersion();
         }
     });
     QTimer::singleShot(kCleanUpDelayMs, this, [this]() {
         if (m_state == QStringLiteral("idle")) {
-            update::cleanUp(m_options.appDir);
+            update::cleanUp(appDir());
         }
     });
-    QTimer::singleShot(kFirstTickMs, this, &Updater::tick);
-    m_timer.start(kTickIntervalMs);
 }
 
 void Updater::tick()
@@ -122,7 +150,10 @@ void Updater::setState(const QString& state)
 void Updater::finish(const QString& state)
 {
     m_part.close();
-    m_part.remove();
+    // An unfinished image is kept, the next attempt continues from there.
+    if (!isImage()) {
+        m_part.remove();
+    }
     m_ranges.clear();
     if (m_network) {
         m_network.release()->deleteLater();
@@ -135,9 +166,9 @@ void Updater::finish(const QString& state)
 void Updater::fail(const QString& reason)
 {
     qWarning("Updater: %s", qUtf8Printable(reason));
-    const QString ready = update::readyVersion(m_options.appDir, m_options.currentVersion);
+    const QString ready = update::readyVersion(appDir(), m_options.currentVersion);
     if (!ready.isEmpty()) {
-        m_manifest.version = ready;
+        m_newVersion = ready;
     }
     finish(ready.isEmpty() ? QStringLiteral("error") : QStringLiteral("ready"));
 }
@@ -163,11 +194,13 @@ QNetworkReply* Updater::get(const QString& url, const update::Range* range)
 
 void Updater::check()
 {
-    if (!m_supported || m_state == QStringLiteral("checking") || m_state == QStringLiteral("downloading")) {
+    if (!isSupported() || m_state == QStringLiteral("checking") || m_state == QStringLiteral("downloading")) {
         return;
     }
     setState(QStringLiteral("checking"));
-    QNetworkReply* reply = get(m_options.releasesUrl + QStringLiteral("/latest/download/update-windows-x64.json"));
+    const QString manifest = m_options.installation.kind == Kind::Files ? QStringLiteral("update-windows-x64.json")
+                                                                        : QStringLiteral("update-linux-x86_64.json");
+    QNetworkReply* reply = get(m_options.releasesUrl + QStringLiteral("/latest/download/") + manifest);
     connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received, qint64) {
         if (received > kMaxManifestSize) {
             reply->abort();
@@ -184,111 +217,180 @@ void Updater::check()
 
 void Updater::handleManifest(const QByteArray& json)
 {
-    std::optional<update::Manifest> manifest = update::Manifest::fromJson(json);
-    if (!manifest) {
+    const bool files = m_options.installation.kind == Kind::Files;
+    const auto manifest = files ? update::Manifest::fromJson(json) : std::nullopt;
+    const auto imageManifest = files ? std::nullopt : update::ImageManifest::fromJson(json);
+    if (!manifest && !imageManifest) {
         fail(QStringLiteral("the release manifest is not valid"));
         return;
     }
-    if (!update::isNewer(manifest->version, m_options.currentVersion) ||
-        manifest->version == update::failedVersion(m_options.appDir)) {
+    const QString version = manifest ? manifest->version : imageManifest->version;
+    if (!update::isNewer(version, m_options.currentVersion) || version == update::failedVersion(appDir())) {
         finish(QStringLiteral("current"));
         return;
     }
-    m_manifest = std::move(*manifest);
-    if (!isWritable(m_options.appDir)) {
+    m_newVersion = version;
+    if (m_options.installation.kind == Kind::Package || !isWritable(appDir())) {
         finish(QStringLiteral("available"));
         return;
     }
-    if (update::readyVersion(m_options.appDir, m_options.currentVersion) == m_manifest.version) {
+    if (update::readyVersion(appDir(), m_options.currentVersion) == version) {
         finish(QStringLiteral("ready"));
         return;
     }
 
     m_progress = 0;
     setState(QStringLiteral("downloading"));
-    m_pool.start([this, manifest = m_manifest, appDir = m_options.appDir]() {
-        const QList<update::FileEntry> changed = update::changedFiles(appDir, manifest, m_cancel);
+    if (manifest) {
+        prepareFiles(*manifest);
+    } else {
+        prepareImage(*imageManifest);
+    }
+}
+
+void Updater::prepareFiles(const update::Manifest& manifest)
+{
+    m_pool.start([this, manifest, dir = appDir()]() {
+        const QList<update::FileEntry> changed = update::changedFiles(dir, manifest, m_cancel);
+        const QStringList removed = update::removedFiles(dir, manifest);
         QList<update::FileEntry> missing;
         for (const update::FileEntry& entry : changed) {
-            if (update::hashFile(update::stagedFilePath(appDir, entry.path)) != entry.sha256) {
+            if (update::hashFile(update::stagedFilePath(dir, entry.path)) != entry.sha256) {
                 missing.append(entry);
             }
         }
-        QMetaObject::invokeMethod(this, [this, changed, missing]() { handlePlan(changed, missing); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, [this, changed, removed, missing]() {
+            m_changed = changed;
+            m_removed = removed;
+            startDownload(update::planDownload(missing));
+        }, Qt::QueuedConnection);
     });
 }
 
-void Updater::handlePlan(const QList<update::FileEntry>& changed, const QList<update::FileEntry>& missing)
+void Updater::prepareImage(const update::ImageManifest& manifest)
 {
-    m_changed = changed;
-    m_ranges = update::planDownload(missing);
+    m_image = {QFileInfo(m_options.installation.image).fileName(), manifest.size, manifest.sha256, 0, 0};
+    m_pool.start([this, manifest, source = m_options.installation.image, target = partPath()]() {
+        const auto missing = update::assembleImage(source, target, manifest, m_cancel);
+        QMetaObject::invokeMethod(this, [this, missing]() {
+            if (missing) {
+                startDownload(*missing);
+            } else {
+                fail(QStringLiteral("cannot stage the update"));
+            }
+        }, Qt::QueuedConnection);
+    });
+}
+
+void Updater::startDownload(const QList<update::Range>& ranges)
+{
+    m_ranges = ranges;
     m_doneBytes = 0;
     m_totalBytes = 0;
-    for (const update::Range& range : std::as_const(m_ranges)) {
+    for (const update::Range& range : ranges) {
         m_totalBytes += range.length;
     }
-    qInfo("Updater: downloading %s, %lld files, %lld bytes", qUtf8Printable(m_manifest.version),
-          static_cast<long long>(missing.size()), static_cast<long long>(m_totalBytes));
+    qInfo("Updater: downloading %s, %lld bytes", qUtf8Printable(m_newVersion), static_cast<long long>(m_totalBytes));
     downloadNext();
 }
 
 void Updater::downloadNext()
 {
     if (m_ranges.isEmpty()) {
-        if (!update::markReady(m_options.appDir, m_options.currentVersion, m_manifest, m_changed)) {
+        if (isImage()) {
+            finishImage();
+            return;
+        }
+        if (!update::markReady(appDir(), m_options.currentVersion, m_newVersion, m_changed, m_removed)) {
             fail(QStringLiteral("cannot stage the update"));
             return;
         }
-        qInfo("Updater: %s is ready", qUtf8Printable(m_manifest.version));
+        qInfo("Updater: %s is ready", qUtf8Printable(m_newVersion));
         finish(QStringLiteral("ready"));
         return;
     }
 
+    // Image parts go straight to their place in the assembled file.
     const update::Range range = m_ranges.takeFirst();
-    QDir().mkpath(update::stagingDir(m_options.appDir));
-    if (!m_part.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    const qint64 start = isImage() ? range.offset : 0;
+    QDir().mkpath(update::stagingDir(appDir()));
+    const QIODevice::OpenMode mode = isImage() ? QIODevice::ReadWrite : QIODevice::WriteOnly | QIODevice::Truncate;
+    if (!m_part.open(mode) || !m_part.seek(start)) {
         fail(m_part.errorString());
         return;
     }
-    QNetworkReply* reply = get(QStringLiteral("%1/download/v%2/update-windows-x64.pack")
-                                   .arg(m_options.releasesUrl, m_manifest.version), &range);
-    const auto save = [this, reply, range]() {
+    const QString asset = isImage() ? QStringLiteral("ClipStudio-x86_64.AppImage") : QStringLiteral("update-windows-x64.pack");
+    QNetworkReply* reply = get(QStringLiteral("%1/download/v%2/%3").arg(m_options.releasesUrl, m_newVersion, asset), &range);
+    const auto save = [this, reply, range, start]() {
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QByteArray data = reply->readAll();
-        if (m_part.size() + data.size() > range.length || m_part.write(data) != data.size()) {
+        if (data.isEmpty()) {
+            return;
+        }
+        if (status != 206 || m_part.pos() - start + data.size() > range.length || m_part.write(data) != data.size()) {
             reply->abort();
             return;
         }
-        const int progress = static_cast<int>((m_doneBytes + m_part.pos()) * 100 / qMax<qint64>(1, m_totalBytes));
+        const int progress = static_cast<int>((m_doneBytes + m_part.pos() - start) * 100 / qMax<qint64>(1, m_totalBytes));
         if (progress != m_progress) {
             m_progress = progress;
             emit changed();
         }
     };
     connect(reply, &QNetworkReply::readyRead, this, save);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, range, save]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, range, start, save]() {
         if (reply->error() == QNetworkReply::NoError) {
             save();
         }
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const qint64 received = m_part.pos();
+        const qint64 received = m_part.pos() - start;
+        const bool written = m_part.flush();
         m_part.close();
-        if (reply->error() != QNetworkReply::NoError || status != 206 || received != range.length) {
+        if (reply->error() != QNetworkReply::NoError || status != 206 || received != range.length || !written) {
             fail(QStringLiteral("download failed (HTTP %1, %2)").arg(status).arg(reply->errorString()));
             return;
         }
         m_doneBytes += range.length;
-        handleRange(range);
+        if (isImage()) {
+            downloadNext();
+        } else {
+            handleRange(range);
+        }
+    });
+}
+
+void Updater::finishImage()
+{
+    m_pool.start([this, entry = m_image, path = partPath(), current = m_options.installation.image,
+                  target = update::stagedFilePath(appDir(), m_image.path)]() {
+        const bool intact = update::hashFile(path) == entry.sha256;
+        if (!intact) {
+            QFile::remove(path);
+        }
+        const bool staged = intact && QDir().mkpath(QFileInfo(target).absolutePath()) &&
+            (!QFile::exists(target) || QFile::remove(target)) && QFile::rename(path, target) &&
+            QFile::setPermissions(target, QFile::permissions(current));
+        QMetaObject::invokeMethod(this, [this, entry, intact, staged]() {
+            if (!intact) {
+                fail(QStringLiteral("a downloaded file is damaged"));
+            } else if (!staged || !update::markReady(appDir(), m_options.currentVersion, m_newVersion, {entry}, {})) {
+                fail(QStringLiteral("cannot stage the update"));
+            } else {
+                qInfo("Updater: %s is ready", qUtf8Printable(m_newVersion));
+                finish(QStringLiteral("ready"));
+            }
+        }, Qt::QueuedConnection);
     });
 }
 
 void Updater::handleRange(const update::Range& range)
 {
-    m_pool.start([this, range, appDir = m_options.appDir, path = partPath()]() {
+    m_pool.start([this, range, dir = appDir(), path = partPath()]() {
         QFile part(path);
         bool ok = part.open(QIODevice::ReadOnly);
         for (const update::FileEntry& entry : range.files) {
             ok = ok && !m_cancel && part.seek(entry.offset - range.offset) &&
-                update::extractFile(part.read(entry.length), entry, update::stagedFilePath(appDir, entry.path));
+                update::extractFile(part.read(entry.length), entry, update::stagedFilePath(dir, entry.path));
         }
         part.close();
         QMetaObject::invokeMethod(this, [this, ok]() {
@@ -314,49 +416,103 @@ void Updater::registerVersion() const
         QSettings key(root + QStringLiteral("\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\"
                                             "{6F1C2B8E-4E7A-4C55-9D1E-3A2B7C9E5F41}_is1"), QSettings::Registry64Format);
         const QString location = key.value(QStringLiteral("InstallLocation")).toString();
-        if (!location.isEmpty() && QDir(location) == QDir(m_options.appDir)) {
+        if (!location.isEmpty() && QDir(location) == QDir(appDir())) {
             key.setValue(QStringLiteral("DisplayVersion"), m_options.currentVersion);
         }
     }
 #endif
 }
 
-#ifdef _WIN32
 namespace {
 
-constexpr DWORD kPollMs = 200;
-constexpr DWORD kStartTimeoutMs = 60 * 1000;
+constexpr int kPollMs = 200;
+constexpr int kStartTimeoutMs = 60 * 1000;
 
-HANDLE launch(const QString& arguments)
+#ifdef _WIN32
+using Process = HANDLE;
+const Process kNoProcess = nullptr;
+
+Process launch(const QStringList& arguments)
 {
     const QString exe = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
-    std::wstring command = QStringLiteral("\"%1\" %2").arg(exe, arguments).toStdWString();
+    std::wstring command = QStringLiteral("\"%1\" %2").arg(exe, arguments.join(QLatin1Char(' '))).toStdWString();
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process{};
     if (!CreateProcessW(exe.toStdWString().c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr,
                         &startup, &process)) {
-        return nullptr;
+        return kNoProcess;
     }
     AllowSetForegroundWindow(process.dwProcessId);
     CloseHandle(process.hThread);
     return process.hProcess;
 }
 
-bool startsUp(HANDLE process, const QString& appDir)
+bool hasExited(Process process, bool* crashed)
 {
-    if (!process) {
+    if (WaitForSingleObject(process, 0) != WAIT_OBJECT_0) {
         return false;
     }
-    for (DWORD waited = 0; waited < kStartTimeoutMs; waited += kPollMs) {
-        if (WaitForSingleObject(process, kPollMs) == WAIT_OBJECT_0) {
-            DWORD exitCode = 0;
-            GetExitCodeProcess(process, &exitCode);
-            return exitCode == 0 || update::isConfirmed(appDir);
+    DWORD exitCode = 0;
+    GetExitCodeProcess(process, &exitCode);
+    *crashed = exitCode != 0;
+    return true;
+}
+
+void release(Process process)
+{
+    CloseHandle(process);
+}
+#else
+using Process = pid_t;
+const Process kNoProcess = -1;
+
+Process launch(const QStringList& arguments)
+{
+    const QByteArray program = QFile::encodeName(launchCommandPath());
+    // Without FUSE the AppImage was started with an option the new process needs too.
+    if (qEnvironmentVariable("APPDIR").contains(QStringLiteral("/appimage_extracted_"))) {
+        qputenv("APPIMAGE_EXTRACT_AND_RUN", "1");
+    }
+    QList<QByteArray> values{program};
+    for (const QString& argument : arguments) {
+        values.append(argument.toLocal8Bit());
+    }
+    QList<char*> argv;
+    for (QByteArray& value : values) {
+        argv.append(value.data());
+    }
+    argv.append(nullptr);
+    pid_t pid = kNoProcess;
+    return posix_spawn(&pid, program.constData(), nullptr, nullptr, argv.data(), environ) == 0 ? pid : kNoProcess;
+}
+
+bool hasExited(Process process, bool* crashed)
+{
+    int status = 0;
+    if (waitpid(process, &status, WNOHANG) != process) {
+        return false;
+    }
+    // Being told to stop, for example at logout, is not a crash.
+    const int signal = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
+    *crashed = signal != 0 ? signal != SIGTERM && signal != SIGINT && signal != SIGHUP : WEXITSTATUS(status) != 0;
+    return true;
+}
+
+void release(Process) {}
+#endif
+
+bool startsUp(Process process, const QString& appDir)
+{
+    if (process == kNoProcess) {
+        return false;
+    }
+    for (int waited = 0; waited < kStartTimeoutMs && !update::isConfirmed(appDir); waited += kPollMs) {
+        bool crashed = false;
+        if (hasExited(process, &crashed)) {
+            return !crashed || update::isConfirmed(appDir);
         }
-        if (update::isConfirmed(appDir)) {
-            break;
-        }
+        QThread::msleep(kPollMs);
     }
     return true;
 }
@@ -365,27 +521,32 @@ bool startsUp(HANDLE process, const QString& appDir)
 
 bool hasPendingUpdate()
 {
-    const QString appDir = QCoreApplication::applicationDirPath();
+    const Updater::Installation installation = Updater::Installation::detect();
     const QString version = QStringLiteral(CLIPSTUDIO_VERSION);
-    return Updater::isInstalledCopy(appDir) &&
-        (update::wasInterrupted(appDir, version) || !update::readyVersion(appDir, version).isEmpty()) &&
-        isWritable(appDir);
+    return (installation.kind == Kind::Files || installation.kind == Kind::Image) &&
+        (update::wasInterrupted(installation.dir, version) ||
+         !update::readyVersion(installation.dir, version).isEmpty()) &&
+        isWritable(installation.dir);
 }
 
-void applyPendingUpdate(const QString& arguments)
+void applyPendingUpdate(const QStringList& arguments)
 {
-    const QString appDir = QCoreApplication::applicationDirPath();
+    const QString appDir = Updater::Installation::detect().dir;
     const QString version = QStringLiteral(CLIPSTUDIO_VERSION);
     if (update::wasInterrupted(appDir, version)) {
         update::rollback(appDir, false);
     } else if (update::apply(appDir, version)) {
+#ifdef _WIN32
         // A broken build must not leave a system error dialog on screen.
         const UINT mode = SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
-        HANDLE process = launch(arguments);
+#endif
+        const Process process = launch(arguments);
+#ifdef _WIN32
         SetErrorMode(mode);
+#endif
         const bool ok = startsUp(process, appDir);
-        if (process) {
-            CloseHandle(process);
+        if (process != kNoProcess) {
+            release(process);
         }
         if (ok) {
             return;
@@ -395,12 +556,12 @@ void applyPendingUpdate(const QString& arguments)
     launchApplication(arguments);
 }
 
-void launchApplication(const QString& arguments)
+void launchApplication(const QStringList& arguments)
 {
-    if (HANDLE process = launch(arguments)) {
-        CloseHandle(process);
+    const Process process = launch(arguments);
+    if (process != kNoProcess) {
+        release(process);
     }
 }
-#endif
 
 }

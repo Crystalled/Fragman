@@ -5,6 +5,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -15,6 +16,7 @@
 #include <QtEndian>
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 
 namespace clipstudio::update {
@@ -26,7 +28,15 @@ constexpr qint64 kMaxRangeLength = 32LL * 1024 * 1024;
 constexpr int kRenameAttempts = 20;
 constexpr int kRenameRetryMs = 100;
 
+constexpr qint64 kMinChunk = 16 * 1024;
+constexpr qint64 kMaxChunk = 256 * 1024;
+constexpr quint64 kChunkMask = 0xffff;
+
+#ifdef _WIN32
 const QString kStagingName = QStringLiteral(".update");
+#else
+const QString kStagingName = QStringLiteral(".clipstudio-update");
+#endif
 const QString kExecutable = QStringLiteral("ClipStudio.exe");
 
 QString statePath(const QString& appDir, const char* name)
@@ -75,6 +85,65 @@ bool moveFile(const QString& from, const QString& to)
         QThread::msleep(kRenameRetryMs);
     }
     return false;
+}
+
+// Leaves the original in place where possible, so that it can be replaced in
+// a single step and never goes missing.
+bool backUp(const QString& from, const QString& to)
+{
+#ifndef _WIN32
+    QDir().mkpath(QFileInfo(to).absolutePath());
+    std::error_code ec;
+    std::filesystem::create_hard_link(QFileInfo(from).filesystemFilePath(), QFileInfo(to).filesystemFilePath(), ec);
+    if (!ec) {
+        return true;
+    }
+#endif
+    return moveFile(from, to);
+}
+
+bool isVersion(const QString& text)
+{
+    qsizetype suffix = 0;
+    return !QVersionNumber::fromString(text, &suffix).isNull() && suffix == text.size();
+}
+
+QByteArray hashBytes(QByteArrayView data)
+{
+    return QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex();
+}
+
+// Changing this makes the next update download more, but does not break it.
+QList<Chunk> splitIntoChunks(const uchar* data, qint64 size, const std::atomic<bool>& cancel)
+{
+    static const std::array<quint64, 256> gear = []() {
+        std::array<quint64, 256> table{};
+        quint64 state = 0;
+        for (quint64& value : table) {
+            state += 0x9e3779b97f4a7c15ULL;
+            quint64 z = state;
+            z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+            z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+            value = z ^ (z >> 31);
+        }
+        return table;
+    }();
+
+    QList<Chunk> chunks;
+    qint64 start = 0;
+    quint64 hash = 0;
+    for (qint64 i = 0; i < size; ++i) {
+        hash = (hash << 1) + gear[data[i]];
+        const qint64 length = i + 1 - start;
+        if ((length >= kMinChunk && (hash & kChunkMask) == 0) || length == kMaxChunk || i + 1 == size) {
+            if (cancel) {
+                return {};
+            }
+            chunks.append({start, length, hashBytes(QByteArrayView(data + start, length))});
+            start = i + 1;
+        }
+    }
+    return chunks;
 }
 
 QStringList readFileList(const QString& appDir)
@@ -126,8 +195,7 @@ std::optional<Manifest> Manifest::fromJson(const QByteArray& json)
     const QJsonObject root = QJsonDocument::fromJson(json).object();
     Manifest manifest;
     manifest.version = root.value(QStringLiteral("version")).toString();
-    qsizetype suffix = 0;
-    if (QVersionNumber::fromString(manifest.version, &suffix).isNull() || suffix != manifest.version.size()) {
+    if (!isVersion(manifest.version)) {
         return std::nullopt;
     }
 
@@ -149,6 +217,47 @@ std::optional<Manifest> Manifest::fromJson(const QByteArray& json)
         manifest.files.append(entry);
     }
     if (manifest.files.isEmpty()) {
+        return std::nullopt;
+    }
+    return manifest;
+}
+
+QByteArray ImageManifest::toJson() const
+{
+    QJsonArray array;
+    for (const Chunk& chunk : chunks) {
+        array.append(QJsonArray{chunk.length, QString::fromLatin1(chunk.sha256)});
+    }
+    return QJsonDocument(QJsonObject{
+        {QStringLiteral("version"), version},
+        {QStringLiteral("size"), size},
+        {QStringLiteral("sha256"), QString::fromLatin1(sha256)},
+        {QStringLiteral("chunks"), array},
+    }).toJson(QJsonDocument::Compact);
+}
+
+std::optional<ImageManifest> ImageManifest::fromJson(const QByteArray& json)
+{
+    const QJsonObject root = QJsonDocument::fromJson(json).object();
+    ImageManifest manifest;
+    manifest.version = root.value(QStringLiteral("version")).toString();
+    manifest.size = root.value(QStringLiteral("size")).toInteger(-1);
+    manifest.sha256 = root.value(QStringLiteral("sha256")).toString().toLatin1();
+    if (!isVersion(manifest.version) || manifest.size <= 0 || manifest.size > kMaxFileSize ||
+        manifest.sha256.size() != 64) {
+        return std::nullopt;
+    }
+    qint64 offset = 0;
+    for (const QJsonValue& value : root.value(QStringLiteral("chunks")).toArray()) {
+        const QJsonArray pair = value.toArray();
+        const Chunk chunk{offset, pair.at(0).toInteger(-1), pair.at(1).toString().toLatin1()};
+        if (chunk.length <= 0 || chunk.length > manifest.size - offset || chunk.sha256.size() != 64) {
+            return std::nullopt;
+        }
+        offset += chunk.length;
+        manifest.chunks.append(chunk);
+    }
+    if (offset != manifest.size) {
         return std::nullopt;
     }
     return manifest;
@@ -240,6 +349,79 @@ bool createPackage(const QString& sourceDir, const QString& version,
     return writeFile(manifestPath, json) || fail(QStringLiteral("cannot write the manifest"));
 }
 
+bool createImageManifest(const QString& imagePath, const QString& version, const QString& manifestPath, QString* error)
+{
+    const std::atomic<bool> cancel{false};
+    QFile image(imagePath);
+    ImageManifest manifest;
+    if (image.open(QIODevice::ReadOnly)) {
+        if (const uchar* data = image.map(0, image.size())) {
+            manifest.version = version;
+            manifest.size = image.size();
+            manifest.sha256 = hashFile(imagePath);
+            manifest.chunks = splitIntoChunks(data, image.size(), cancel);
+        }
+    }
+    const QByteArray json = manifest.toJson();
+    if (!ImageManifest::fromJson(json) || !writeFile(manifestPath, json)) {
+        if (error) {
+            *error = QStringLiteral("cannot describe %1").arg(imagePath);
+        }
+        return false;
+    }
+    return true;
+}
+
+std::optional<QList<Range>> assembleImage(const QString& sourcePath, const QString& targetPath,
+                                          const ImageManifest& manifest, const std::atomic<bool>& cancel)
+{
+    QFile source(sourcePath);
+    QFile target(targetPath);
+    QDir().mkpath(QFileInfo(targetPath).absolutePath());
+    if (!source.open(QIODevice::ReadOnly) || !target.open(QIODevice::ReadWrite)) {
+        return std::nullopt;
+    }
+    const uchar* sourceData = source.map(0, source.size());
+    if (!sourceData) {
+        return std::nullopt;
+    }
+    QHash<QByteArray, qint64> known;
+    for (const Chunk& chunk : splitIntoChunks(sourceData, source.size(), cancel)) {
+        known.insert(chunk.sha256, chunk.offset);
+    }
+
+    // A target of the right size is left over from an interrupted download.
+    const bool resuming = target.size() == manifest.size;
+    if (!resuming && !target.resize(manifest.size)) {
+        return std::nullopt;
+    }
+    QList<Range> missing;
+    for (const Chunk& chunk : manifest.chunks) {
+        if (cancel || !target.seek(chunk.offset)) {
+            return std::nullopt;
+        }
+        if (resuming && hashBytes(target.read(chunk.length)) == chunk.sha256) {
+            continue;
+        }
+        if (const auto it = known.constFind(chunk.sha256); it != known.cend()) {
+            if (!target.seek(chunk.offset) ||
+                target.write(reinterpret_cast<const char*>(sourceData + *it), chunk.length) != chunk.length) {
+                return std::nullopt;
+            }
+            continue;
+        }
+        if (!missing.isEmpty() && missing.last().offset + missing.last().length == chunk.offset) {
+            missing.last().length += chunk.length;
+        } else {
+            missing.append({chunk.offset, chunk.length, {}});
+        }
+    }
+    if (!target.flush()) {
+        return std::nullopt;
+    }
+    return missing;
+}
+
 QList<FileEntry> changedFiles(const QString& appDir, const Manifest& manifest, const std::atomic<bool>& cancel)
 {
     QList<FileEntry> changed;
@@ -285,6 +467,21 @@ bool extractFile(const QByteArray& blob, const FileEntry& entry, const QString& 
         writeFile(targetPath, data);
 }
 
+QStringList removedFiles(const QString& appDir, const Manifest& manifest)
+{
+    QSet<QString> kept;
+    for (const FileEntry& entry : manifest.files) {
+        kept.insert(entry.path.toLower());
+    }
+    QStringList removed;
+    for (const QString& path : readFileList(appDir)) {
+        if (!kept.contains(path.toLower())) {
+            removed.append(path);
+        }
+    }
+    return removed;
+}
+
 QString stagingDir(const QString& appDir)
 {
     return QDir(appDir).filePath(kStagingName);
@@ -295,7 +492,8 @@ QString stagedFilePath(const QString& appDir, const QString& path)
     return QDir(stagingDir(appDir)).filePath(QStringLiteral("new/") + path);
 }
 
-bool markReady(const QString& appDir, const QString& currentVersion, const Manifest& manifest, const QList<FileEntry>& changed)
+bool markReady(const QString& appDir, const QString& currentVersion, const QString& version,
+               const QList<FileEntry>& changed, const QStringList& removed)
 {
     QJsonArray changedArray;
     for (const FileEntry& entry : changed) {
@@ -304,23 +502,11 @@ bool markReady(const QString& appDir, const QString& currentVersion, const Manif
             {QStringLiteral("sha256"), QString::fromLatin1(entry.sha256)},
         });
     }
-
-    QSet<QString> kept;
-    for (const FileEntry& entry : manifest.files) {
-        kept.insert(entry.path.toLower());
-    }
-    QJsonArray removed;
-    for (const QString& path : readFileList(appDir)) {
-        if (!kept.contains(path.toLower())) {
-            removed.append(path);
-        }
-    }
-
     return writeFile(readyPath(appDir), QJsonDocument(QJsonObject{
-        {QStringLiteral("version"), manifest.version},
+        {QStringLiteral("version"), version},
         {QStringLiteral("from"), currentVersion},
         {QStringLiteral("changed"), changedArray},
-        {QStringLiteral("removed"), removed},
+        {QStringLiteral("removed"), QJsonArray::fromStringList(removed)},
     }).toJson());
 }
 
@@ -388,7 +574,7 @@ bool apply(const QString& appDir, const QString& currentVersion)
     }
     for (const QString& path : std::as_const(changed)) {
         if (ok && QFile::exists(dir.filePath(path))) {
-            ok = moveFile(dir.filePath(path), backupPath(appDir, path));
+            ok = backUp(dir.filePath(path), backupPath(appDir, path));
         }
         ok = ok && moveFile(stagedFilePath(appDir, path), dir.filePath(path));
     }
@@ -450,6 +636,7 @@ void cleanUp(const QString& appDir)
         return;
     }
     QDir(staging.filePath(QStringLiteral("new"))).removeRecursively();
+    QFile::remove(staging.filePath(QStringLiteral("download.part")));
     if (QDir(staging.filePath(QStringLiteral("old"))).removeRecursively()) {
         QFile::remove(journalPath(appDir));
         QFile::remove(failedPath(appDir));

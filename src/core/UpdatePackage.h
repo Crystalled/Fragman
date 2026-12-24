@@ -28,6 +28,24 @@ struct Manifest {
     static std::optional<Manifest> fromJson(const QByteArray& json);
 };
 
+struct Chunk {
+    qint64 offset = 0;
+    qint64 length = 0;
+    QByteArray sha256;
+};
+
+// Describes a single-file release such as an AppImage. Chunk boundaries follow
+// the content, so unchanged parts are found again even when they have moved.
+struct ImageManifest {
+    QString version;
+    qint64 size = 0;
+    QByteArray sha256;
+    QList<Chunk> chunks;
+
+    QByteArray toJson() const;
+    static std::optional<ImageManifest> fromJson(const QByteArray& json);
+};
+
 struct Range {
     qint64 offset = 0;
     qint64 length = 0;
@@ -43,15 +61,24 @@ QByteArray hashFile(const QString& filePath);
 bool createPackage(const QString& sourceDir, const QString& version,
                    const QString& packPath, const QString& manifestPath, QString* error);
 
+bool createImageManifest(const QString& imagePath, const QString& version, const QString& manifestPath, QString* error);
+
 QList<FileEntry> changedFiles(const QString& appDir, const Manifest& manifest, const std::atomic<bool>& cancel);
 QList<Range> planDownload(QList<FileEntry> files);
 bool extractFile(const QByteArray& blob, const FileEntry& entry, const QString& targetPath);
+QStringList removedFiles(const QString& appDir, const Manifest& manifest);
 
-// Everything below works on <appDir>/.update. Files are swapped by renaming,
-// which Windows allows even while they are loaded.
+// Builds targetPath from the parts sourcePath already has and returns the
+// ranges that still have to be downloaded into it.
+std::optional<QList<Range>> assembleImage(const QString& sourcePath, const QString& targetPath,
+                                          const ImageManifest& manifest, const std::atomic<bool>& cancel);
+
+// Everything below works on a hidden directory in appDir. Files are swapped by
+// renaming, which Windows allows even while they are loaded.
 QString stagingDir(const QString& appDir);
 QString stagedFilePath(const QString& appDir, const QString& path);
-bool markReady(const QString& appDir, const QString& currentVersion, const Manifest& manifest, const QList<FileEntry>& changed);
+bool markReady(const QString& appDir, const QString& currentVersion, const QString& version,
+               const QList<FileEntry>& changed, const QStringList& removed);
 QString readyVersion(const QString& appDir, const QString& currentVersion);
 bool wasInterrupted(const QString& appDir, const QString& currentVersion);
 bool apply(const QString& appDir, const QString& currentVersion);

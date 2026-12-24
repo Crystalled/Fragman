@@ -8,12 +8,18 @@ int main(int argc, char* argv[])
 {
     QCoreApplication app(argc, argv);
     const QStringList args = app.arguments();
-    if (args.size() != 5) {
-        std::fprintf(stderr, "usage: make_update <app dir> <version> <output.pack> <output.json>\n");
+    QString error;
+    bool ok = false;
+    if (args.size() == 5) {
+        ok = clipstudio::update::createPackage(args[1], args[2], args[3], args[4], &error);
+    } else if (args.size() == 4) {
+        ok = clipstudio::update::createImageManifest(args[1], args[2], args[3], &error);
+    } else {
+        std::fprintf(stderr, "usage: make_update <app dir> <version> <output.pack> <output.json>\n"
+                             "       make_update <AppImage> <version> <output.json>\n");
         return 2;
     }
-    QString error;
-    if (!clipstudio::update::createPackage(args[1], args[2], args[3], args[4], &error)) {
+    if (!ok) {
         std::fprintf(stderr, "make_update: %s\n", qPrintable(error));
         return 1;
     }

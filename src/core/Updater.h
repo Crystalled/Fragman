@@ -25,14 +25,29 @@ class Updater : public QObject {
     Q_OBJECT
 
     Q_PROPERTY(bool supported READ isSupported CONSTANT)
+    Q_PROPERTY(bool selfUpdating READ isSelfUpdating CONSTANT)
     Q_PROPERTY(QString state READ state NOTIFY changed)
     Q_PROPERTY(QString currentVersion READ currentVersion CONSTANT)
     Q_PROPERTY(QString newVersion READ newVersion NOTIFY changed)
     Q_PROPERTY(int progress READ progress NOTIFY changed)
 
 public:
+    struct Installation {
+        enum class Kind {
+            Unknown,
+            Files,    // installed by the Windows setup, updated file by file
+            Image,    // an AppImage, replaced as a whole
+            Package,  // owned by a package manager, only notifies
+        };
+        Kind kind = Kind::Unknown;
+        QString dir;
+        QString image;
+
+        static Installation detect();
+    };
+
     struct Options {
-        QString appDir;
+        Installation installation;
         QString currentVersion;
         QString releasesUrl;
         std::function<bool()> automatic;
@@ -42,13 +57,12 @@ public:
     explicit Updater(Options options, QObject* parent = nullptr);
     ~Updater() override;
 
-    static bool isInstalledCopy(const QString& appDir);
-
-    bool isSupported() const { return m_supported; }
+    bool isSupported() const { return m_options.installation.kind != Installation::Kind::Unknown; }
+    bool isSelfUpdating() const { return m_options.installation.kind != Installation::Kind::Package; }
     // idle, checking, downloading, ready, current, available, error
     QString state() const { return m_state; }
     QString currentVersion() const { return m_options.currentVersion; }
-    QString newVersion() const { return m_manifest.version; }
+    QString newVersion() const { return m_newVersion; }
     int progress() const { return m_progress; }
 
     void start();
@@ -59,23 +73,30 @@ signals:
     void changed();
 
 private:
+    void confirmStart();
     void tick();
     void setState(const QString& state);
     void finish(const QString& state);
     void fail(const QString& reason);
     QNetworkReply* get(const QString& url, const update::Range* range = nullptr);
     void handleManifest(const QByteArray& json);
-    void handlePlan(const QList<update::FileEntry>& changed, const QList<update::FileEntry>& missing);
+    void prepareFiles(const update::Manifest& manifest);
+    void prepareImage(const update::ImageManifest& manifest);
+    void startDownload(const QList<update::Range>& ranges);
+    void finishImage();
     void downloadNext();
     void handleRange(const update::Range& range);
     void registerVersion() const;
+    bool isImage() const { return m_options.installation.kind == Installation::Kind::Image; }
+    QString appDir() const { return m_options.installation.dir; }
     QString partPath() const;
 
     Options m_options;
-    bool m_supported = false;
     QString m_state = QStringLiteral("idle");
     int m_progress = 0;
-    update::Manifest m_manifest;
+    QString m_newVersion;
+    update::FileEntry m_image;
+    QStringList m_removed;
     QList<update::FileEntry> m_changed;
     QList<update::Range> m_ranges;
     qint64 m_totalBytes = 0;
@@ -88,12 +109,10 @@ private:
     std::unique_ptr<QNetworkAccessManager> m_network;
 };
 
-#ifdef _WIN32
 // Applies a staged update and starts the application again. Waits until the
 // new version is up and restores the old one if it crashes on startup.
 bool hasPendingUpdate();
-void applyPendingUpdate(const QString& arguments);
-void launchApplication(const QString& arguments);
-#endif
+void applyPendingUpdate(const QStringList& arguments);
+void launchApplication(const QStringList& arguments);
 
 }

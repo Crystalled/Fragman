@@ -445,6 +445,7 @@ private:
     bool m_initialized = false;
     bool m_shuttingDown = false;
     bool m_restartRequested = false;
+    QString m_announcedVersion;
 };
 
 }

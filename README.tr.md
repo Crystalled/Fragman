@@ -24,7 +24,7 @@ Windows ve Linux için anlık tekrar, kayıt, ekran görüntüsü ve klip düzen
 - **Ekran görüntüsü** tam ekrandan veya seçtiğiniz bölgeden alınır.
 - **Düzenleyici** ile kırpın, kesin, yer imi ekleyin; MP4, WebP veya GIF olarak, isterseniz hedef dosya boyutuyla dışa aktarın.
 - **Kütüphane** arama, favoriler ve depolama kotası sunar.
-- **Otomatik güncelleme** Windows'ta yalnızca değişen dosyaları indirir ve bir sonraki açılışta kurar. İsterseniz kapatabilirsiniz.
+- **Otomatik güncelleme** Windows'ta ve AppImage'da yalnızca değişen dosyaları indirir ve bir sonraki açılışta kurar. İsterseniz kapatabilirsiniz.
 - **Her şey yereldir.** Klipleriniz bilgisayarınızda kalır. Arayüz Türkçe ve İngilizcedir.
 
 ## İndir

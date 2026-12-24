@@ -78,12 +78,14 @@ Flickable {
         case "ready":
             return qsTr("Sürüm %1 hazır. Uygulama bir sonraki açılışta güncellenir.").arg(updater.newVersion)
         case "available":
-            return qsTr("Sürüm %1 yayınlandı. Kurulum klasörüne yazılamadığı için elle kurulması gerekiyor.").arg(updater.newVersion)
+            return qsTr("Sürüm %1 yayınlandı. Elle indirip kurman gerekiyor.").arg(updater.newVersion)
         case "current":
             return qsTr("Uygulama güncel · Sürüm %1").arg(updater.currentVersion)
         case "error":
             return qsTr("Güncellemeler denetlenemedi. Daha sonra yeniden denenecek.")
         default:
+            if (!updater.selfUpdating)
+                return qsTr("Yeni bir sürüm çıktığında haber verir. Sürüm %1").arg(updater.currentVersion)
             return qsTr("Yeni sürümleri arka planda indirir, bir sonraki açılışta kurar. Sürüm %1").arg(updater.currentVersion)
         }
     }

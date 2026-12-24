@@ -638,7 +638,7 @@ bool AppCore::initialize()
 #ifdef _WIN32
     // The installation may have moved since the entry was written.
     if (m_options.enableNativeSystemIntegration && m_config->startWithSystem() &&
-        Updater::isInstalledCopy(QCoreApplication::applicationDirPath())) {
+        Updater::Installation::detect().kind == Updater::Installation::Kind::Files) {
         setStartWithSystem(true);
     }
 #endif
@@ -743,6 +743,14 @@ bool AppCore::initialize()
     updaterOptions.automatic = [this]() { return m_config && m_config->autoUpdate(); };
     updaterOptions.busy = [this]() { return recordingActive() || m_autoArmedByGame; };
     m_updater = std::make_unique<Updater>(std::move(updaterOptions));
+    connect(m_updater.get(), &Updater::changed, this, [this]() {
+        // Packages cannot update themselves, so mention a new version once.
+        if (m_updater->state() == QStringLiteral("available") && m_announcedVersion != m_updater->newVersion()) {
+            m_announcedVersion = m_updater->newVersion();
+            showOsdNotification(tr("Sürüm %1 yayınlandı").arg(m_announcedVersion),
+                                tr("Ayarlar'dan indirebilirsin."), QStringLiteral("info"));
+        }
+    });
     if (m_options.enableNativeSystemIntegration) {
         m_updater->start();
     }

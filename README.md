@@ -24,7 +24,7 @@ Instant replay, recording, screenshots and clip editing for Windows and Linux.
 - **Screenshots** of the full screen or a selected region.
 - **Editor** for trimming, cropping, bookmarks and export to MP4, WebP or GIF, with an optional target file size.
 - **Library** with search, favorites and a storage quota.
-- **Automatic updates** on Windows download only what changed and install on the next start. You can turn them off.
+- **Automatic updates** on Windows and for the AppImage download only what changed and install on the next start. You can turn them off.
 - **Local only.** Your clips stay on your computer. The interface is available in English and Turkish.
 
 ## Download

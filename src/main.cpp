@@ -177,7 +177,7 @@ int main(int argc, char* argv[])
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     int rc = 0;
-    [[maybe_unused]] bool restart = false;
+    bool restart = false;
     {
         QApplication app(argc, argv);
         QPixmapCache::setCacheLimit(2048);
@@ -215,20 +215,18 @@ int main(int argc, char* argv[])
                 return 0;
             }
 
-#ifdef _WIN32
             if (!parser.isSet(updatedOption) && clipstudio::hasPendingUpdate()) {
                 corePtr.reset();
-                QString arguments = QStringLiteral("--updated");
+                QStringList arguments{QStringLiteral("--updated")};
                 if (parser.isSet(minimizedOption)) {
-                    arguments += QStringLiteral(" --minimized");
+                    arguments += QStringLiteral("--minimized");
                 }
                 if (parser.isSet(showOption)) {
-                    arguments += QStringLiteral(" --show");
+                    arguments += QStringLiteral("--show");
                 }
                 clipstudio::applyPendingUpdate(arguments);
                 return 0;
             }
-#endif
 
             core.initialize();
 
@@ -245,12 +243,12 @@ int main(int argc, char* argv[])
 
 #ifdef _WIN32
         clipstudio::WindowsObsBackend::shutdownProcessGlobal();
-        if (restart) {
-            clipstudio::launchApplication(QStringLiteral("--show"));
-        }
 #elif defined(__linux__)
         clipstudio::LinuxObsBackend::shutdownProcessGlobal();
 #endif
+        if (restart) {
+            clipstudio::launchApplication({QStringLiteral("--show")});
+        }
     }
 
     return rc;
