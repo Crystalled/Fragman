@@ -1075,6 +1075,9 @@ void ExportQueue::finalizeCompletedJob(Job& job)
         }
 
         const qint64 newId = m_db->upsertMedia(item);
+        if (const auto source = m_db->getByPath(job.sourcePath)) {
+            m_db->assignAudioPrograms(item.createdAtMs, item.createdAtMs, source->audioPrograms);
+        }
         if (newId > 0 && m_thumbnailer) {
             m_thumbnailer->requestThumbnail(newId, item.filePath, item.mediaType);
         }

@@ -1,3 +1,4 @@
+#include "capture/AudioHistory.h"
 #include "capture/AudioRouting.h"
 #include "capture/ICaptureBackend.h"
 #include "capture/LinuxObsBackend.h"
@@ -193,6 +194,7 @@ private slots:
     void testAppCoreCaptureLifecycleAndUiTeardown();
     void testAudioRoutingHelpersAndTrackConfig();
     void testProgramsGoToTheirOwnTrack();
+    void testProgramsShareTheMixesOfATrack();
     void testMutingKeepsTheReplay();
     void testCaptureMethodAndMonitorSelection();
     void testReplayModeAlwaysAndAutoGame();
@@ -471,6 +473,16 @@ void TestCapture::testHotkeyManagerParsingConflictsAndPersistence()
         QVERIFY(hm.setBinding(HotkeyManager::HotkeyAction::AddBookmark, QStringLiteral("Mouse5")));
         QCOMPARE(hm.conflictCount(), 0);
 
+        // The long save sits next to the normal one, and clearing it survives a restart.
+        QCOMPARE(hm.bindingSequence(HotkeyManager::HotkeyAction::SaveLongReplay), QStringLiteral("Alt+Shift+F10"));
+        QVERIFY(cfg.toCaptureConfig().longReplay);
+        hm.beginCapture(HotkeyManager::HotkeyAction::SaveLongReplay);
+        QVERIFY(hm.clearBinding(HotkeyManager::HotkeyAction::SaveLongReplay));
+        QVERIFY(!hm.isCapturing());
+        QVERIFY(!cfg.toCaptureConfig().longReplay);
+        hm.loadFromConfig();
+        QVERIFY(hm.bindingSequence(HotkeyManager::HotkeyAction::SaveLongReplay).isEmpty());
+
         QSignalSpy spy(&hm, &HotkeyManager::actionTriggered);
         hm.triggerAction(HotkeyManager::HotkeyAction::SaveReplay);
         QCOMPARE(spy.count(), 1);
@@ -669,6 +681,31 @@ void TestCapture::testProgramsGoToTheirOwnTrack()
             (std::vector<ProgramAudio>{{4, kSystem}, {3, kChat}}));
     // A loop in the parents ends.
     QVERIFY(audio_routing::withoutOverlaps({{7, kGame}, {9, kChat}}, {{7, 8}, {8, 7}}).size() == 2);
+}
+
+void TestCapture::testProgramsShareTheMixesOfATrack()
+{
+    audio_routing::MixShare share({4, 5}, 1000);
+    QCOMPARE(share.mixFor("spotify.exe", 0), 4U);
+    QCOMPARE(share.mixFor("firefox.exe", 100), 5U);
+    QCOMPARE(share.mixFor("spotify.exe", 200), 4U);
+    // Nothing is free, so the last one is shared.
+    QCOMPARE(share.mixFor("vlc.exe", 300), 5U);
+    // Spotify was quiet for long enough to give its mix away.
+    QCOMPARE(share.mixFor("firefox.exe", 1250), 5U);
+    QCOMPARE(share.mixFor("steam.exe", 1300), 4U);
+    QCOMPARE(share.mixFor("spotify.exe", 1400), 5U);
+
+    audio_history::setTracks({"System Audio", "System Audio 2"});
+    audio_history::heard("System Audio", "firefox.exe", 1000);
+    audio_history::heard("System Audio", "spotify.exe", 1500);
+    audio_history::heard("System Audio", "spotify.exe", 3500);
+    const auto heard = audio_history::between(1000, 5000);
+    QCOMPARE(heard.size(), std::size_t(2));
+    QVERIFY(heard.at("System Audio") == (std::vector<std::string>{"spotify.exe", "firefox.exe"}));
+    QVERIFY(heard.at("System Audio 2").empty());
+    QVERIFY(audio_history::between(4000, 5000).at("System Audio").empty());
+    audio_history::setTracks({});
 }
 
 void TestCapture::testMutingKeepsTheReplay()

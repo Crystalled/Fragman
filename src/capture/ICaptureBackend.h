@@ -70,6 +70,8 @@ struct CaptureConfig {
     OutputResolution outputResolution = OutputResolution::Native;
     int targetClipSizeMb = 0;
     int replayDurationSec = 60;
+    // Keeps twice the replay length as well, for saveLongReplay.
+    bool longReplay = false;
     int replayMaxRamMb = 1024;
     int monitorIndex = 0;
     std::string pipewireRestoreToken;
@@ -184,6 +186,7 @@ public:
     virtual bool armReplay(int seconds, int maxRamMb) = 0;
     virtual void disarmReplay() = 0;
     virtual bool saveReplay() = 0;
+    virtual bool saveLongReplay() { return false; }
     virtual bool startRecording() = 0;
     virtual void stopRecording() = 0;
     virtual std::vector<AudioSourceInfo> enumerateAudioSources() = 0;

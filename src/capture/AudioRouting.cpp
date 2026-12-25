@@ -103,4 +103,34 @@ std::vector<ProgramAudio> withoutOverlaps(
     return result;
 }
 
+MixShare::MixShare(std::vector<std::uint32_t> mixes, std::int64_t keepMs)
+    : m_mixes(std::move(mixes))
+    , m_keepMs(keepMs)
+{
+}
+
+std::uint32_t MixShare::mixFor(const std::string& program, std::int64_t nowMs)
+{
+    if (const auto known = m_programs.find(program); known != m_programs.end()) {
+        known->second.lastHeardMs = nowMs;
+        return known->second.mix;
+    }
+    if (m_mixes.empty()) {
+        return 0;
+    }
+    std::uint32_t chosen = m_mixes.back();
+    for (const std::uint32_t mix : m_mixes) {
+        const bool taken = std::any_of(m_programs.begin(), m_programs.end(), [&](const auto& entry) {
+            return entry.second.mix == mix && nowMs - entry.second.lastHeardMs < m_keepMs;
+        });
+        if (!taken) {
+            chosen = mix;
+            std::erase_if(m_programs, [mix](const auto& entry) { return entry.second.mix == mix; });
+            break;
+        }
+    }
+    m_programs[program] = Entry{chosen, nowMs};
+    return chosen;
+}
+
 }

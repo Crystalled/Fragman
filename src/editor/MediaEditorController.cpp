@@ -13,6 +13,8 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QImageReader>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QPainter>
 #include <QPolygonF>
 #include <QSaveFile>
@@ -55,6 +57,10 @@ bool MediaEditorController::isVideo() const { return m_hasMedia && m_current.med
 bool MediaEditorController::isScreenshot() const { return m_hasMedia && m_current.mediaType == QStringLiteral("screenshot"); }
 QString MediaEditorController::gameName() const { return m_hasMedia ? m_current.gameName : QString(); }
 QString MediaEditorController::title() const { return m_hasMedia ? media_text::title(m_current) : QString(); }
+QVariantMap MediaEditorController::audioPrograms() const
+{
+    return m_hasMedia ? QJsonDocument::fromJson(m_current.audioPrograms.toUtf8()).object().toVariantMap() : QVariantMap();
+}
 QString MediaEditorController::subtitle() const { return m_hasMedia ? media_text::subtitle(m_current) : QString(); }
 int MediaEditorController::width() const { return m_hasMedia ? m_current.width : 0; }
 int MediaEditorController::height() const { return m_hasMedia ? m_current.height : 0; }

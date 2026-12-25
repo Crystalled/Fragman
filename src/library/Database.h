@@ -29,6 +29,8 @@ struct MediaItem {
     bool favorite = false;
     QString tags;
     QString title;
+    // Programs heard on every audio track as JSON, {"track title": ["program", ...]}.
+    QString audioPrograms;
 };
 
 struct BookmarkItem {
@@ -71,6 +73,7 @@ public:
     bool setFavorite(qint64 mediaId, bool favorite);
     bool setTitle(qint64 mediaId, const QString& title);
     int assignReplayGame(qint64 sinceMs, const QString& gameName);
+    int assignAudioPrograms(qint64 sinceMs, qint64 untilMs, const QString& audioPrograms);
     bool deleteMedia(qint64 mediaId);
     int deleteMediaBatch(const QList<qint64>& mediaIds);
 

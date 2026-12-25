@@ -589,8 +589,10 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             text: view.screenshots
                 ? qsTr("Aldığın ekran görüntüleri burada durur.")
-                : qsTr("Oyundayken %1 tuşlarına bas, son %2 saniye buraya gelir.")
-                    .arg(appCore.saveReplayShortcut).arg(configManager.replayDurationSec)
+                : appCore.saveReplayShortcut.length > 0
+                    ? qsTr("Oyundayken %1 tuşlarına bas, son %2 saniye buraya gelir.")
+                        .arg(appCore.saveReplayShortcut).arg(configManager.replayDurationSec)
+                    : qsTr("Klip kaydetmek için ayarlardan bir kısayol seç.")
             font.family: Theme.fontSans
             font.pixelSize: 16
             color: Theme.mute

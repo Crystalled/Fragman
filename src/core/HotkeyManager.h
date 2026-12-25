@@ -28,8 +28,10 @@ public:
         ToggleRecording = 2,
         CaptureFullscreen = 3,
         CaptureRegion = 4,
-        AddBookmark = 5
+        AddBookmark = 5,
+        SaveLongReplay = 6
     };
+    static constexpr int kActionCount = 7;
     Q_ENUM(HotkeyAction)
 
     struct HotkeyBinding {
@@ -62,6 +64,7 @@ public:
     bool saveToConfig() const;
 
     bool setBinding(HotkeyAction action, const QString& sequence);
+    bool clearBinding(HotkeyAction action);
     QString bindingSequence(HotkeyAction action) const;
     HotkeyBinding binding(HotkeyAction action) const;
     QList<HotkeyBinding> bindings() const;
@@ -101,6 +104,7 @@ protected:
     bool nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result) override;
 
 private:
+    bool applyBinding(const HotkeyBinding& next);
     void detectConflicts();
     void registerNativeHotkeys();
     void unregisterNativeHotkeys();
@@ -127,8 +131,8 @@ private:
     QSet<quint32> m_pressedRawVks;
     QElapsedTimer m_captureCooldownTimer;
     QElapsedTimer m_actionDebounceClock;
-    std::array<qint64, 6> m_lastActionTriggerMs{{-1000, -1000, -1000, -1000, -1000, -1000}};
-    std::array<bool, 6> m_polledBindingDown{{false, false, false, false, false, false}};
+    std::array<qint64, kActionCount> m_lastActionTriggerMs{{-1000, -1000, -1000, -1000, -1000, -1000, -1000}};
+    std::array<bool, kActionCount> m_polledBindingDown{};
     QTimer* m_pollTimer = nullptr;
 };
 

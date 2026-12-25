@@ -508,6 +508,40 @@ int ConfigManager::windowHeight() const
     return std::max(height, kMinWindowHeight);
 }
 
+std::optional<QPoint> ConfigManager::windowPosition() const
+{
+    const QVariant x = value(QStringLiteral("window"), QStringLiteral("x"), {});
+    const QVariant y = value(QStringLiteral("window"), QStringLiteral("y"), {});
+    return x.isValid() && y.isValid() ? std::optional<QPoint>({x.toInt(), y.toInt()}) : std::nullopt;
+}
+
+bool ConfigManager::windowMaximized() const
+{
+    return value(QStringLiteral("window"), QStringLiteral("maximized"), false).toBool();
+}
+
+void ConfigManager::setWindowPlacement(const QPoint& position, bool maximized)
+{
+    if (!maximized) {
+        setValue(QStringLiteral("window"), QStringLiteral("x"), position.x());
+        setValue(QStringLiteral("window"), QStringLiteral("y"), position.y());
+    }
+    setValue(QStringLiteral("window"), QStringLiteral("maximized"), maximized);
+}
+
+int ConfigManager::playerVolume() const
+{
+    return std::clamp(value(QStringLiteral("playback"), QStringLiteral("volume"), 100).toInt(), 0, 100);
+}
+
+void ConfigManager::setPlayerVolume(int volume)
+{
+    if (volume != playerVolume()) {
+        setValue(QStringLiteral("playback"), QStringLiteral("volume"), std::clamp(volume, 0, 100));
+        emit playerVolumeChanged();
+    }
+}
+
 QString ConfigManager::replayMode() const
 {
     return value(QStringLiteral("capture"), QStringLiteral("replayMode"), QStringLiteral("manual")).toString();
@@ -744,6 +778,8 @@ CaptureConfig ConfigManager::toCaptureConfig() const
     }
     cfg.targetClipSizeMb = targetClipSizeMb();
     cfg.replayDurationSec = replayDurationSec();
+    // Missing until the shortcuts are loaded for the first time, which gives it a key.
+    cfg.longReplay = !value(QStringLiteral("hotkeys"), QStringLiteral("saveLongReplay"), QStringLiteral("default")).toString().isEmpty();
     cfg.replayMaxRamMb = replayMaxRamMb();
     cfg.useHybridMp4 = true;
 

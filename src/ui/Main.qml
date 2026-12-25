@@ -24,7 +24,6 @@ ApplicationWindow {
     property bool viewerScreenshot: false
     property bool viewerMarking: false
     readonly property bool viewerPage: root.activeTab !== 2 && root.activeTab !== 3
-    property real playerVolume: 100
     property int copyLimitMb: 0
     property string settingsCategory: "replay"
     readonly property bool canFullscreen: activeTab === 3 || (viewerOpen && viewerPage)
@@ -217,9 +216,8 @@ ApplicationWindow {
 
     onClosing: function(close) {
         root.exitEditorFullscreen()
-        if (appCore && appCore.windowOpen && visibility === Window.Windowed) {
-            configManager.setWindowSize(width, height)
-        }
+        if (appCore && appCore.windowOpen)
+            appCore.rememberWindowPlacement()
         close.accepted = true
         if (appCore && appCore.windowOpen) {
             appCore.requestUiTeardown()
@@ -424,8 +422,8 @@ ApplicationWindow {
 
             sourceComponent: FocusView {
                 screenshots: root.viewerScreenshot
-                volume: root.playerVolume
-                onVolumePicked: function(volume) { root.playerVolume = volume }
+                volume: configManager.playerVolume
+                onVolumePicked: function(volume) { configManager.playerVolume = Math.round(volume) }
                 fullscreen: root.editorFullscreen
                 shortcutsActive: !appCore.hotkeyCaptureActive && !commandPalette.visible
                 copyLimitMb: root.copyLimitMb
@@ -647,7 +645,7 @@ ApplicationWindow {
                     }
 
                     Text {
-                        visible: appCore.replayArmed
+                        visible: appCore.replayArmed && text.length > 0
                         anchors.verticalCenter: parent.verticalCenter
                         text: appCore.saveReplayShortcut
                         font.family: Theme.fontSans

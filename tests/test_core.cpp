@@ -81,6 +81,13 @@ void TestCore::testConfigManagerDefaultsAndPersistence()
         QVERIFY(cfg.setValue(QStringLiteral("general"), QStringLiteral("exportUseGpuFast"), true));
         QVERIFY(cfg.setValue(QStringLiteral("capture"), QStringLiteral("replayDurationSec"), 45));
         QVERIFY(cfg.setWindowSize(1280, 800));
+        QVERIFY(!cfg.windowPosition());
+        cfg.setWindowPlacement(QPoint(-900, 40), false);
+        cfg.setWindowPlacement(QPoint(0, 0), true);
+        QCOMPARE(cfg.windowPosition().value(), QPoint(-900, 40));
+        QVERIFY(cfg.windowMaximized());
+        cfg.setPlayerVolume(35);
+        QCOMPARE(cfg.playerVolume(), 35);
     }
 
     {

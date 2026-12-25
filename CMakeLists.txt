@@ -227,6 +227,8 @@ qt_add_library(fragman_core STATIC
     src/capture/ICaptureBackend.h
     src/capture/AudioLevels.h
     src/capture/AudioLevels.cpp
+    src/capture/AudioHistory.h
+    src/capture/AudioHistory.cpp
     src/capture/AudioRouting.h
     src/capture/AudioRouting.cpp
     src/capture/ProcessAudio.h
@@ -308,6 +310,7 @@ if(WIN32)
             wintrust
             psapi
             winmm
+            version
             dwmapi
     )
     set(FRAGMAN_LIBOBS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libobs")

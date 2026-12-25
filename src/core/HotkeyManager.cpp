@@ -758,6 +758,8 @@ QString HotkeyManager::configKeyForAction(HotkeyAction action)
         return QStringLiteral("captureRegion");
     case HotkeyAction::AddBookmark:
         return QStringLiteral("addBookmark");
+    case HotkeyAction::SaveLongReplay:
+        return QStringLiteral("saveLongReplay");
     }
     return {};
 }
@@ -777,6 +779,8 @@ QString HotkeyManager::defaultSequence(HotkeyAction action)
         return QStringLiteral("Ctrl+Shift+S");
     case HotkeyAction::AddBookmark:
         return QStringLiteral("Alt+B");
+    case HotkeyAction::SaveLongReplay:
+        return QStringLiteral("Alt+Shift+F10");
     }
     return {};
 }
@@ -796,6 +800,8 @@ QString HotkeyManager::actionDisplayName(HotkeyAction action)
         return tr("Alan Seçimli Ekran Görüntüsü");
     case HotkeyAction::AddBookmark:
         return tr("Yer İmi Ekle");
+    case HotkeyAction::SaveLongReplay:
+        return tr("Anlık Tekrarı 2 Kat Uzun Kaydet");
     }
     return {};
 }
@@ -980,8 +986,9 @@ QString HotkeyManager::sequenceFromWin32Key(quint32 modifiers, quint32 virtualKe
 
 void HotkeyManager::loadFromConfig()
 {
-    const std::array<HotkeyAction, 6> actions{{
+    const std::array<HotkeyAction, kActionCount> actions{{
         HotkeyAction::SaveReplay,
+        HotkeyAction::SaveLongReplay,
         HotkeyAction::ToggleReplay,
         HotkeyAction::ToggleRecording,
         HotkeyAction::CaptureFullscreen,
@@ -992,11 +999,18 @@ void HotkeyManager::loadFromConfig()
     m_bindings.clear();
     for (const HotkeyAction action : actions) {
         const QString key = configKeyForAction(action);
-        const QString defSeq = defaultSequence(action);
+        QString defSeq = defaultSequence(action);
+        const HotkeyBinding save = binding(HotkeyAction::SaveReplay);
+        if (action == HotkeyAction::SaveLongReplay && save.valid && !(save.modifiers & ModShift)) {
+            defSeq = sequenceFromWin32Key(save.modifiers | ModShift, save.virtualKey, save.isMouseButton);
+        }
         const QString configured = m_config
             ? m_config->value(QStringLiteral("hotkeys"), key, defSeq).toString()
             : defSeq;
         m_bindings.append(parseSequence(action, key, configured));
+        if (m_config && action == HotkeyAction::SaveLongReplay) {
+            m_config->setValue(QStringLiteral("hotkeys"), key, m_bindings.last().sequence);
+        }
     }
 
     detectConflicts();
@@ -1045,13 +1059,19 @@ bool HotkeyManager::setBinding(HotkeyAction action, const QString& sequence)
 {
     const QString key = configKeyForAction(action);
     const HotkeyBinding parsed = parseSequence(action, key, sequence);
-    if (!parsed.valid) {
-        return false;
-    }
+    return parsed.valid && applyBinding(parsed);
+}
 
+bool HotkeyManager::clearBinding(HotkeyAction action)
+{
+    return applyBinding(parseSequence(action, configKeyForAction(action), QString()));
+}
+
+bool HotkeyManager::applyBinding(const HotkeyBinding& next)
+{
     for (HotkeyBinding& b : m_bindings) {
-        if (b.action == action) {
-            b = parsed;
+        if (b.action == next.action) {
+            b = next;
             break;
         }
     }
@@ -1065,7 +1085,7 @@ bool HotkeyManager::setBinding(HotkeyAction action, const QString& sequence)
 
     detectConflicts();
     if (m_config) {
-        m_config->setValue(QStringLiteral("hotkeys"), key, parsed.sequence);
+        m_config->setValue(QStringLiteral("hotkeys"), next.configKey, next.sequence);
     }
 
     if (m_nativeHooksEnabled) {
@@ -1633,7 +1653,7 @@ bool HotkeyManager::nativeEventFilter(const QByteArray& eventType, void* message
                 }
 
                 if (vk == VK_ESCAPE && mods == ModNone) {
-                    cancelCapture();
+                    clearBinding(m_captureAction);
                     return false;
                 }
 

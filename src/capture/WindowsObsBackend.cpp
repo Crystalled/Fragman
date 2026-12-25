@@ -1,4 +1,5 @@
 #include "capture/WindowsObsBackend.h"
+#include "capture/AudioHistory.h"
 #include "capture/AudioLevels.h"
 #include "capture/ProcessAudio.h"
 
@@ -18,6 +19,8 @@
 #include <sstream>
 #include <thread>
 #include <unordered_set>
+#include <utility>
+#include <vector>
 
 #include <spdlog/spdlog.h>
 
@@ -1023,7 +1026,8 @@ bool WindowsObsBackend::ensureActivePipeline()
         }
     }
 
-    const bool createMasterMix = createdTracks.size() >= 2;
+    const bool splitSystem = routedTracks[static_cast<std::size_t>(AudioTrackRole::System)].active;
+    const bool createMasterMix = createdTracks.size() >= 2 || splitSystem;
     const int audioBitrateKbps = (m_config.targetClipSizeMb > 0)
         ? (m_config.targetClipSizeMb <= 10 ? 96 : 128)
         : 192;
@@ -1038,7 +1042,8 @@ bool WindowsObsBackend::ensureActivePipeline()
         return enc;
     };
 
-    std::array<int, 4> levelMixes{-1, -1, -1, -1};
+    std::array<std::uint32_t, 4> levelMixes{};
+    audio_history::setTracks({});
     if (createMasterMix) {
         m_masterAudioEncoder = createAacEncoder("All Audio", 0);
         for (const CreatedAudioTrack& ct : createdTracks) {
@@ -1047,21 +1052,52 @@ bool WindowsObsBackend::ensureActivePipeline()
             if (ct.source) {
                 obs_source_set_audio_mixers(ct.source, mixerMask);
             } else {
-                routedTracks[static_cast<std::size_t>(m_config.audioTracks[ct.slot].role)].mixers = mixerMask;
+                auto& routed = routedTracks[static_cast<std::size_t>(m_config.audioTracks[ct.slot].role)];
+                routed.mixes = {static_cast<std::uint32_t>(isoMixerIdx)};
+                routed.titles = {ct.label};
             }
-            levelMixes[ct.slot] = static_cast<int>(isoMixerIdx);
+            levelMixes[ct.slot] = 1U << static_cast<unsigned>(isoMixerIdx);
             m_audioEncoders[ct.slot] = createAacEncoder(ct.label, isoMixerIdx);
+        }
+        if (splitSystem) {
+            // Players and browsers share what the other tracks leave free, so that each can have its own.
+            auto& system = routedTracks[static_cast<std::size_t>(AudioTrackRole::System)];
+            const auto slot = static_cast<std::size_t>(
+                std::find_if(createdTracks.begin(), createdTracks.end(), [&](const CreatedAudioTrack& ct) {
+                    return !ct.source && m_config.audioTracks[ct.slot].role == AudioTrackRole::System;
+                })->slot);
+            for (std::uint32_t mix = 1; mix < MAX_AUDIO_MIXES; ++mix) {
+                const bool used = std::any_of(createdTracks.begin(), createdTracks.end(), [mix](const CreatedAudioTrack& ct) {
+                    return ct.slot + 1 == mix;
+                });
+                if (used) {
+                    continue;
+                }
+                const std::string title = "System Audio " + std::to_string(system.mixes.size() + 1);
+                if (obs_encoder_t* encoder = createAacEncoder(title.c_str(), mix)) {
+                    m_extraAudioEncoders.push_back(encoder);
+                    system.mixes.push_back(mix);
+                    system.titles.push_back(title);
+                    levelMixes[slot] |= 1U << mix;
+                }
+            }
         }
     } else if (createdTracks.size() == 1) {
         const CreatedAudioTrack& ct = createdTracks.front();
         if (ct.source) {
             obs_source_set_audio_mixers(ct.source, 1U << 0U);
+        } else {
+            auto& routed = routedTracks[static_cast<std::size_t>(m_config.audioTracks[ct.slot].role)];
+            routed.mixes = {0};
+            routed.titles = {ct.label};
         }
-        levelMixes[ct.slot] = 0;
+        levelMixes[ct.slot] = 1U << 0U;
         m_audioEncoders[ct.slot] = createAacEncoder(ct.label, 0);
     }
     if (std::any_of(routedTracks.begin(), routedTracks.end(), [](const auto& track) { return track.active; })) {
-        m_audioRouter = std::make_shared<process_audio::Router>(routedTracks, std::move(claimedPrograms));
+        const std::int64_t keepMs = std::max<std::int64_t>(600, m_config.replayDurationSec * 2) * 1000;
+        m_audioRouter = std::make_shared<process_audio::Router>(
+            routedTracks, std::move(claimedPrograms), createMasterMix ? 1U : 0U, keepMs);
     }
     audio_levels::setMixes(levelMixes);
 
@@ -1076,7 +1112,8 @@ bool WindowsObsBackend::ensureActivePipeline()
         static_cast<int>(std::count_if(
             m_audioEncoders.begin(),
             m_audioEncoders.end(),
-            [](const obs_encoder* e) { return e != nullptr; }));
+            [](const obs_encoder* e) { return e != nullptr; })) +
+        static_cast<int>(m_extraAudioEncoders.size());
     const int targetVideoKbps = computeTargetVideoBitrateKbps(
         m_config.targetClipSizeMb,
         m_config.replayDurationSec,
@@ -1415,7 +1452,8 @@ bool WindowsObsBackend::tryAdvanceFallbackVideoEncoderLocked()
         static_cast<int>(std::count_if(
             m_audioEncoders.begin(),
             m_audioEncoders.end(),
-            [](const obs_encoder* e) { return e != nullptr; }));
+            [](const obs_encoder* e) { return e != nullptr; })) +
+        static_cast<int>(m_extraAudioEncoders.size());
     const int targetVideoKbps = computeTargetVideoBitrateKbps(
         m_config.targetClipSizeMb,
         m_config.replayDurationSec,
@@ -1458,10 +1496,12 @@ bool WindowsObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
     struct DetachableObsObjects {
         std::shared_ptr<process_audio::Router> audioRouter;
         obs_output_t* replayOut = nullptr;
+        obs_output_t* longReplayOut = nullptr;
         obs_output_t* recordOut = nullptr;
         obs_encoder_t* videoEnc = nullptr;
         obs_encoder_t* masterAudioEnc = nullptr;
         std::array<obs_encoder_t*, 4> audioEncs{{nullptr, nullptr, nullptr, nullptr}};
+        std::vector<obs_encoder_t*> extraAudioEncs;
         obs_source_t* videoSrc = nullptr;
         std::array<obs_source_t*, 4> audioSrcs{{nullptr, nullptr, nullptr, nullptr}};
     };
@@ -1469,9 +1509,11 @@ bool WindowsObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
     auto objs = std::make_shared<DetachableObsObjects>();
     objs->audioRouter = std::move(m_audioRouter);
     m_audioRouter.reset();
-    audio_levels::setMixes({-1, -1, -1, -1});
+    audio_levels::setMixes({});
     objs->replayOut = m_replayOutput;
     m_replayOutput = nullptr;
+    objs->longReplayOut = m_longReplayOutput;
+    m_longReplayOutput = nullptr;
     objs->recordOut = m_recordOutput;
     m_recordOutput = nullptr;
     objs->videoEnc = m_videoEncoder;
@@ -1482,6 +1524,7 @@ bool WindowsObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
         objs->audioEncs[i] = m_audioEncoders[i];
         m_audioEncoders[i] = nullptr;
     }
+    objs->extraAudioEncs = std::exchange(m_extraAudioEncoders, {});
     objs->videoSrc = m_videoSource;
     m_videoSource = nullptr;
     for (std::size_t i = 0; i < m_audioSources.size(); ++i) {
@@ -1505,6 +1548,7 @@ bool WindowsObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
     auto sync = std::make_shared<SyncState>();
 
     std::thread cleaner([objs, sync]() {
+        stopAndReleaseObsOutput(objs->longReplayOut, true);
         stopAndReleaseObsOutput(objs->replayOut, true);
         stopAndReleaseObsOutput(objs->recordOut, false);
         objs->audioRouter.reset();
@@ -1521,6 +1565,9 @@ bool WindowsObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
                 obs_encoder_release(aEnc);
                 aEnc = nullptr;
             }
+        }
+        for (obs_encoder_t* encoder : objs->extraAudioEncs) {
+            obs_encoder_release(encoder);
         }
         if (objs->videoSrc) {
             obs_set_output_source(0, nullptr);
@@ -1618,6 +1665,14 @@ bool WindowsObsBackend::armReplayLocked(int seconds, int maxRamMb)
         obs_data_set_int(settings, "max_size_mb", rSpec.maxRamMb);
 
         m_replayOutput = obs_output_create(rSpec.obsOutputId.c_str(), "fragman_replay", settings, nullptr);
+        if (m_replayOutput && m_config.longReplay) {
+            // An output keeps the settings object it was given, so the longer one needs its own.
+            obs_data_t* longSettings = obs_data_create();
+            obs_data_apply(longSettings, settings);
+            obs_data_set_int(longSettings, "max_time_sec", static_cast<long long>(rSpec.maxTimeSec) * 2);
+            m_longReplayOutput = obs_output_create(rSpec.obsOutputId.c_str(), "fragman_long_replay", longSettings, nullptr);
+            obs_data_release(longSettings);
+        }
         obs_data_release(settings);
         if (!m_replayOutput) {
             m_lastError = "Failed to create replay_buffer output";
@@ -1625,22 +1680,39 @@ bool WindowsObsBackend::armReplayLocked(int seconds, int maxRamMb)
             return false;
         }
 
-        obs_output_set_video_encoder(m_replayOutput, m_videoEncoder);
-        std::size_t replayAudioOutIdx = 0;
-        if (m_masterAudioEncoder) {
-            obs_output_set_audio_encoder(m_replayOutput, m_masterAudioEncoder, replayAudioOutIdx++);
-        }
-        for (std::size_t i = 0; i < m_audioEncoders.size(); ++i) {
-            if (m_audioEncoders[i]) {
-                obs_output_set_audio_encoder(m_replayOutput, m_audioEncoders[i], replayAudioOutIdx++);
+        for (obs_output_t* output : {m_replayOutput, m_longReplayOutput}) {
+            if (!output) {
+                continue;
+            }
+            obs_output_set_video_encoder(output, m_videoEncoder);
+            std::size_t replayAudioOutIdx = 0;
+            if (m_masterAudioEncoder) {
+                obs_output_set_audio_encoder(output, m_masterAudioEncoder, replayAudioOutIdx++);
+            }
+            for (obs_encoder_t* encoder : m_audioEncoders) {
+                if (encoder) {
+                    obs_output_set_audio_encoder(output, encoder, replayAudioOutIdx++);
+                }
+            }
+            for (obs_encoder_t* encoder : m_extraAudioEncoders) {
+                obs_output_set_audio_encoder(output, encoder, replayAudioOutIdx++);
             }
         }
         if (obs_output_start(m_replayOutput)) {
+            if (m_longReplayOutput && !obs_output_start(m_longReplayOutput)) {
+                spdlog::warn("The long replay buffer could not be started.");
+                obs_output_release(m_longReplayOutput);
+                m_longReplayOutput = nullptr;
+            }
             break;
         }
 
         obs_output_release(m_replayOutput);
         m_replayOutput = nullptr;
+        if (m_longReplayOutput) {
+            obs_output_release(m_longReplayOutput);
+            m_longReplayOutput = nullptr;
+        }
         if (!sharedEncoderInUse && tryAdvanceFallbackVideoEncoderLocked()) {
             continue;
         }
@@ -1695,6 +1767,7 @@ void WindowsObsBackend::disarmReplay()
     }
     m_replayArmed = false;
 #if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
+    stopAndReleaseObsOutput(m_longReplayOutput, true);
     stopAndReleaseObsOutput(m_replayOutput, true);
 #endif
     releasePipelineIfIdle();
@@ -1712,6 +1785,26 @@ bool WindowsObsBackend::saveReplay()
     }
 #if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
     proc_handler_t* ph = obs_output_get_proc_handler(m_replayOutput);
+    if (!ph) {
+        return false;
+    }
+    calldata_t cd{};
+    const bool ok = proc_handler_call(ph, "save", &cd);
+    calldata_free(&cd);
+    return ok;
+#else
+    return false;
+#endif
+}
+
+bool WindowsObsBackend::saveLongReplay()
+{
+    std::unique_lock<std::timed_mutex> lock(m_mutex, std::chrono::milliseconds(1000));
+    if (!lock.owns_lock() || !m_replayArmed || !m_longReplayOutput) {
+        return false;
+    }
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
+    proc_handler_t* ph = obs_output_get_proc_handler(m_longReplayOutput);
     if (!ph) {
         return false;
     }
@@ -1778,6 +1871,9 @@ bool WindowsObsBackend::startRecordingLocked()
             if (m_audioEncoders[i]) {
                 obs_output_set_audio_encoder(m_recordOutput, m_audioEncoders[i], recordAudioOutIdx++);
             }
+        }
+        for (obs_encoder_t* encoder : m_extraAudioEncoders) {
+            obs_output_set_audio_encoder(m_recordOutput, encoder, recordAudioOutIdx++);
         }
         if (obs_output_start(m_recordOutput)) {
             break;

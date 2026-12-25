@@ -3,7 +3,9 @@
 #include "capture/ICaptureBackend.h"
 
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -26,5 +28,25 @@ std::optional<AudioTrackRole> roleForProgram(std::string_view executablePath);
 std::vector<ProgramAudio> withoutOverlaps(
     std::vector<ProgramAudio> programs,
     const std::unordered_map<std::uint32_t, std::uint32_t>& parents);
+
+// Shares the mixes of one track between its programs, so that each has a mix of its own while there are enough.
+class MixShare {
+public:
+    MixShare(std::vector<std::uint32_t> mixes, std::int64_t keepMs);
+
+    // Mix for a program that is making sound now. A program keeps its mix until it has been quiet for keepMs and
+    // another one needs it.
+    std::uint32_t mixFor(const std::string& program, std::int64_t nowMs);
+
+private:
+    struct Entry {
+        std::uint32_t mix = 0;
+        std::int64_t lastHeardMs = 0;
+    };
+
+    std::vector<std::uint32_t> m_mixes;
+    std::int64_t m_keepMs = 0;
+    std::map<std::string, Entry> m_programs;
+};
 
 }

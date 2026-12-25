@@ -47,6 +47,7 @@ public:
     bool armReplay(int seconds, int maxRamMb) override;
     void disarmReplay() override;
     bool saveReplay() override;
+    bool saveLongReplay() override;
 
     bool startRecording() override;
     void stopRecording() override;
@@ -141,7 +142,11 @@ private:
     obs_encoder* m_videoEncoder = nullptr;
     obs_encoder* m_masterAudioEncoder = nullptr;
     std::array<obs_encoder*, 4> m_audioEncoders{{nullptr, nullptr, nullptr, nullptr}};
+    // Further tracks for the programs on the system track.
+    std::vector<obs_encoder*> m_extraAudioEncoders;
     obs_output* m_replayOutput = nullptr;
+    // Same encoded frames as m_replayOutput, twice as long.
+    obs_output* m_longReplayOutput = nullptr;
     obs_output* m_recordOutput = nullptr;
 };
 

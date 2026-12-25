@@ -1209,20 +1209,20 @@ bool LinuxObsBackend::ensureActivePipeline()
         return enc;
     };
 
-    std::array<int, 4> levelMixes{-1, -1, -1, -1};
+    std::array<std::uint32_t, 4> levelMixes{};
     if (createMasterMix) {
         m_masterAudioEncoder = createAacEncoder("All Audio", 0);
         for (const CreatedAudioTrack& ct : createdTracks) {
             const std::size_t isoMixerIdx = ct.slot + 1;
             const std::uint32_t mixerMask = (1U << 0U) | (1U << static_cast<unsigned>(isoMixerIdx));
             obs_source_set_audio_mixers(ct.source, mixerMask);
-            levelMixes[ct.slot] = static_cast<int>(isoMixerIdx);
+            levelMixes[ct.slot] = 1U << static_cast<unsigned>(isoMixerIdx);
             m_audioEncoders[ct.slot] = createAacEncoder(ct.label, isoMixerIdx);
         }
     } else if (createdTracks.size() == 1) {
         const CreatedAudioTrack& ct = createdTracks.front();
         obs_source_set_audio_mixers(ct.source, 1U << 0U);
-        levelMixes[ct.slot] = 0;
+        levelMixes[ct.slot] = 1U << 0U;
         m_audioEncoders[ct.slot] = createAacEncoder(ct.label, 0);
     }
 
@@ -1589,6 +1589,7 @@ bool LinuxObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
 #if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     struct DetachableObsObjects {
         obs_output_t* replayOut = nullptr;
+        obs_output_t* longReplayOut = nullptr;
         obs_output_t* recordOut = nullptr;
         obs_encoder_t* videoEnc = nullptr;
         obs_encoder_t* masterAudioEnc = nullptr;
@@ -1599,9 +1600,11 @@ bool LinuxObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
     };
 
     auto objs = std::make_shared<DetachableObsObjects>();
-    audio_levels::setMixes({-1, -1, -1, -1});
+    audio_levels::setMixes({});
     objs->replayOut = m_replayOutput;
     m_replayOutput = nullptr;
+    objs->longReplayOut = m_longReplayOutput;
+    m_longReplayOutput = nullptr;
     objs->recordOut = m_recordOutput;
     m_recordOutput = nullptr;
     objs->videoEnc = m_videoEncoder;
@@ -1637,6 +1640,7 @@ bool LinuxObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
     auto sync = std::make_shared<SyncState>();
 
     std::thread cleaner([objs, sync]() {
+        stopAndReleaseObsOutput(objs->longReplayOut, true);
         stopAndReleaseObsOutput(objs->replayOut, true);
         stopAndReleaseObsOutput(objs->recordOut, false);
         if (objs->videoEnc) {
@@ -1753,6 +1757,7 @@ void LinuxObsBackend::applyDeferredStopsLocked()
     if (disarm) {
         m_replayArmed = false;
         finishPendingReplaySaveLocked();
+        stopAndReleaseObsOutput(m_longReplayOutput, true);
         stopAndReleaseObsOutput(m_replayOutput, true);
     }
     if (stopRec) {
@@ -1853,6 +1858,14 @@ bool LinuxObsBackend::armReplayLocked(int seconds, int maxRamMb)
         obs_data_set_int(settings, "max_size_mb", rSpec.maxRamMb);
 
         m_replayOutput = obs_output_create(rSpec.obsOutputId.c_str(), "fragman_replay", settings, nullptr);
+        if (m_replayOutput && m_config.longReplay) {
+            // An output keeps the settings object it was given, so the longer one needs its own.
+            obs_data_t* longSettings = obs_data_create();
+            obs_data_apply(longSettings, settings);
+            obs_data_set_int(longSettings, "max_time_sec", static_cast<long long>(rSpec.maxTimeSec) * 2);
+            m_longReplayOutput = obs_output_create(rSpec.obsOutputId.c_str(), "fragman_long_replay", longSettings, nullptr);
+            obs_data_release(longSettings);
+        }
         obs_data_release(settings);
         if (!m_replayOutput) {
             m_lastError = "Failed to create replay_buffer output";
@@ -1860,25 +1873,42 @@ bool LinuxObsBackend::armReplayLocked(int seconds, int maxRamMb)
             return false;
         }
 
-        obs_output_set_video_encoder(m_replayOutput, m_videoEncoder);
-        std::size_t replayAudioOutIdx = 0;
-        if (m_masterAudioEncoder) {
-            obs_output_set_audio_encoder(m_replayOutput, m_masterAudioEncoder, replayAudioOutIdx++);
-        }
-        for (std::size_t i = 0; i < m_audioEncoders.size(); ++i) {
-            if (m_audioEncoders[i]) {
-                obs_output_set_audio_encoder(m_replayOutput, m_audioEncoders[i], replayAudioOutIdx++);
+        for (obs_output_t* output : {m_replayOutput, m_longReplayOutput}) {
+            if (!output) {
+                continue;
+            }
+            obs_output_set_video_encoder(output, m_videoEncoder);
+            std::size_t replayAudioOutIdx = 0;
+            if (m_masterAudioEncoder) {
+                obs_output_set_audio_encoder(output, m_masterAudioEncoder, replayAudioOutIdx++);
+            }
+            for (obs_encoder_t* encoder : m_audioEncoders) {
+                if (encoder) {
+                    obs_output_set_audio_encoder(output, encoder, replayAudioOutIdx++);
+                }
             }
         }
         if (obs_output_start(m_replayOutput)) {
-            signal_handler_connect(
-                obs_output_get_signal_handler(m_replayOutput), "saved", &onReplaySaved, m_replayOutput);
+            if (m_longReplayOutput && !obs_output_start(m_longReplayOutput)) {
+                spdlog::warn("The long replay buffer could not be started.");
+                obs_output_release(m_longReplayOutput);
+                m_longReplayOutput = nullptr;
+            }
+            for (obs_output_t* output : {m_replayOutput, m_longReplayOutput}) {
+                if (output) {
+                    signal_handler_connect(obs_output_get_signal_handler(output), "saved", &onReplaySaved, output);
+                }
+            }
             break;
         }
 
         const std::string startError = outputError("Failed to start replay buffer", m_replayOutput);
         obs_output_release(m_replayOutput);
         m_replayOutput = nullptr;
+        if (m_longReplayOutput) {
+            obs_output_release(m_longReplayOutput);
+            m_longReplayOutput = nullptr;
+        }
         if (!sharedEncoderInUse && tryAdvanceFallbackVideoEncoderLocked()) {
             continue;
         }
@@ -1916,6 +1946,7 @@ void LinuxObsBackend::disarmReplay()
     m_replayArmed = false;
 #if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     finishPendingReplaySaveLocked();
+    stopAndReleaseObsOutput(m_longReplayOutput, true);
     stopAndReleaseObsOutput(m_replayOutput, true);
 #endif
     releasePipelineIfIdle();
@@ -1923,12 +1954,22 @@ void LinuxObsBackend::disarmReplay()
 
 bool LinuxObsBackend::saveReplay()
 {
+    return saveReplayFrom(m_replayOutput);
+}
+
+bool LinuxObsBackend::saveLongReplay()
+{
+    return saveReplayFrom(m_longReplayOutput);
+}
+
+bool LinuxObsBackend::saveReplayFrom(obs_output* const& output)
+{
     std::unique_lock<std::timed_mutex> lock(m_mutex, std::chrono::milliseconds(1000));
     if (!lock.owns_lock()) {
         spdlog::warn("LinuxObsBackend::saveReplay timed out waiting for capture mutex.");
         return false;
     }
-    if (!m_replayArmed || !m_replayOutput) {
+    if (!m_replayArmed || !output) {
         return false;
     }
 #if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
@@ -1950,7 +1991,7 @@ bool LinuxObsBackend::saveReplay()
         !hasFreeSpaceLocked(m_config.outputDirectory)) {
         return false;
     }
-    proc_handler_t* ph = obs_output_get_proc_handler(m_replayOutput);
+    proc_handler_t* ph = obs_output_get_proc_handler(output);
     if (!ph) {
         return false;
     }

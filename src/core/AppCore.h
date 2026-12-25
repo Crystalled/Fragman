@@ -213,6 +213,7 @@ public:
 
     Q_INVOKABLE bool toggleReplayArm();
     Q_INVOKABLE bool saveReplayClip();
+    bool saveLongReplayClip();
     Q_INVOKABLE bool toggleRecording();
     Q_INVOKABLE bool captureFullscreenScreenshot();
     Q_INVOKABLE bool captureRegionScreenshot();
@@ -243,6 +244,8 @@ public:
     Q_INVOKABLE bool updateHotkey(int action, const QString& sequence);
     Q_INVOKABLE void beginHotkeyCapture(int action);
     Q_INVOKABLE void cancelHotkeyCapture();
+    Q_INVOKABLE void clearHotkey(int action);
+    Q_INVOKABLE void rememberWindowPlacement();
     Q_INVOKABLE bool openSystemShortcutConfig();
 
     Q_INVOKABLE int enforceStorageQuota();
@@ -340,8 +343,13 @@ private:
     void pollAutoGameReplay();
     void logCaptureTelemetry(const char* trigger);
     void updateTelemetryTimerState();
+    bool saveClip(bool longReplay);
+    void followLongReplayShortcut();
+    // Programs heard since the moment, as stored in the library.
+    QString audioProgramsSince(qint64 fromMs, const QString& game) const;
+    QVariantMap startPlacement() const;
     void announceReplaySaved();
-    void rememberReplayGame();
+    void rememberReplayGame(int seconds);
     void applyReplayGames();
     void updateGameActive();
     void pollReplaySaves();
@@ -405,10 +413,13 @@ private:
     struct SavedReplay {
         qint64 sinceMs = 0;
         QString game;
+        QString audioPrograms;
     };
     QList<SavedReplay> m_savedReplays;
     bool m_gameActive = false;
     int m_pendingReplaySaves = 0;
+    qint64 m_recordingSinceMs = 0;
+    bool m_longReplayShortcut = false;
     quint64 m_replayRearmGeneration = 0;
     bool m_replayBeforeRecovery = false;
     bool m_recordingBeforeRecovery = false;
@@ -450,6 +461,7 @@ private:
     QLabel* m_trayStatus = nullptr;
     QAction* m_toggleReplayAction = nullptr;
     QAction* m_saveReplayAction = nullptr;
+    QAction* m_saveLongReplayAction = nullptr;
     QAction* m_toggleRecordAction = nullptr;
     QAction* m_captureFullscreenAction = nullptr;
     QAction* m_captureRegionAction = nullptr;

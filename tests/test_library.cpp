@@ -679,12 +679,16 @@ void TestLibrary::testOldLibraryGameNamesAreCleaned()
     };
     qint64 own = 0;
     qint64 league = 0;
+    qint64 savedReplay = 0;
     {
         Database db;
         QVERIFY(db.open(path));
         own = db.upsertMedia(item(QStringLiteral("Fragman_1.mp4"), QStringLiteral("Fragman")));
         league = db.upsertMedia(item(QStringLiteral("b.mp4"), QStringLiteral("LeagueClientUx")));
         QVERIFY(own > 0 && league > 0);
+        MediaItem replay = item(QStringLiteral("Fragman_2026-12-25_07-02-38.mp4"), QString());
+        replay.mediaType = QStringLiteral("recording");
+        savedReplay = db.upsertMedia(replay);
     }
     sqlite3* raw = nullptr;
     QCOMPARE(sqlite3_open(path.toUtf8().constData(), &raw), SQLITE_OK);
@@ -693,13 +697,16 @@ void TestLibrary::testOldLibraryGameNamesAreCleaned()
 
     Database db;
     QVERIFY(db.open(path));
+    QCOMPARE(db.getById(savedReplay)->mediaType, QStringLiteral("clip"));
     QCOMPARE(db.getById(own)->gameName, QString());
     QCOMPARE(db.getById(league)->gameName, QStringLiteral("League of Legends"));
     QVERIFY(db.setTitle(own, QStringLiteral("Benim klibim")));
     QCOMPARE(db.getById(own)->title, QStringLiteral("Benim klibim"));
 
     QCOMPARE(db.assignReplayGame(1800000000000LL, QStringLiteral("VALORANT")), 0);
-    QCOMPARE(db.assignReplayGame(1600000000000LL, QStringLiteral("VALORANT")), 1);
+    QCOMPARE(db.assignReplayGame(1600000000000LL, QStringLiteral("VALORANT")), 2);
+    QCOMPARE(db.assignAudioPrograms(1500000000000LL, 1500000000001LL, QStringLiteral("{}")), 0);
+    QVERIFY(db.assignAudioPrograms(1600000000000LL, 4000000000000LL, QStringLiteral("{\"Chat Audio\":[\"Discord\"]}")) >= 1);
     QCOMPARE(db.getById(own)->gameName, QStringLiteral("VALORANT"));
     QCOMPARE(db.getById(league)->gameName, QStringLiteral("League of Legends"));
 }

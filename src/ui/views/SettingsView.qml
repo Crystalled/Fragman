@@ -54,7 +54,7 @@ Item {
             return [{ value: String(active), label: qsTr("Açık kanal") }]
         }
         case "keys":
-            return [{ value: view.keyLabel(appCore.saveReplayShortcut), label: qsTr("Klibi kaydet") }]
+            return [{ value: view.keyLabel(appCore.saveReplayShortcut) || qsTr("Yok"), label: qsTr("Klibi kaydet") }]
         case "osd":
             return [
                 { value: configManager.osdEnabled ? qsTr("Açık") : qsTr("Kapalı"), label: qsTr("Köşe bildirimi") },
@@ -627,7 +627,7 @@ Item {
                 return
             event.accepted = true
             if (event.key === Qt.Key_Escape && (event.modifiers & ~Qt.KeypadModifier) === 0) {
-                appCore.cancelHotkeyCapture()
+                appCore.clearHotkey(appCore.hotkeyCaptureAction)
                 return
             }
             if (!appCore.nativeHotkeyCaptureSupported) {
@@ -796,7 +796,9 @@ Item {
                 SettingRow {
                     visible: appCore.backendAvailable
                     titleText: qsTr("Anlık tekrarı aç")
-                    descriptionText: qsTr("Son anları arka planda bellekte tutar; %1 tuşuna basınca klibi kaydeder.").arg(appCore.saveReplayShortcut)
+                    descriptionText: appCore.saveReplayShortcut.length > 0
+                        ? qsTr("Son anları arka planda bellekte tutar; %1 tuşuna basınca klibi kaydeder.").arg(appCore.saveReplayShortcut)
+                        : qsTr("Son anları arka planda bellekte tutar. Kaydetmek için bir kısayol seç.")
 
                     ToggleSwitch {
                         checked: appCore.replayArmed
@@ -1452,6 +1454,8 @@ Item {
 
                                     readonly property bool capturing: appCore.hotkeyCaptureActive &&
                                         appCore.hotkeyCaptureAction === hkDelegate.modelData.action
+                                    readonly property string keys:
+                                        view.keyLabel(hkDelegate.modelData.displaySequence || hkDelegate.modelData.sequence)
 
                                     implicitHeight: 32
                                     implicitWidth: Math.max(138, keyText.implicitWidth + 28)
@@ -1470,12 +1474,13 @@ Item {
                                         text: keyCaptureBox.capturing
                                             ? (appCore.hotkeyCapturePreview.length > 0
                                                 ? view.keyLabel(appCore.hotkeyCapturePreview)
-                                                : qsTr("Tuşa basın..."))
-                                            : view.keyLabel(hkDelegate.modelData.displaySequence || hkDelegate.modelData.sequence)
+                                                : qsTr("Tuşa basın, Esc kaldırır"))
+                                            : keyCaptureBox.keys || qsTr("Yok")
                                         font: appCore.monoFont(12, false, 0.0, true)
                                         color: keyCaptureBox.capturing
                                             ? Theme.primary
-                                            : (hkDelegate.modelData.conflicted ? Theme.statusWarning : Theme.ink)
+                                            : (hkDelegate.modelData.conflicted ? Theme.statusWarning
+                                                : (keyCaptureBox.keys.length > 0 ? Theme.ink : Theme.mute))
                                     }
 
                                     MouseArea {

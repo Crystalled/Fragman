@@ -40,6 +40,18 @@ Item {
 
     readonly property real speed: view.player ? view.player.playbackSpeed : 1
     readonly property real volume: view.player ? view.player.volume : 100
+    function trackName(title, index) {
+        switch (title) {
+        case "Game Audio": return qsTr("Oyun sesi")
+        case "Chat Audio": return qsTr("Sohbet sesi")
+        case "Microphone": return qsTr("Mikrofon")
+        case "System Audio": return qsTr("Sistem sesi")
+        }
+        if (title.startsWith("System Audio "))
+            return qsTr("Sistem sesi") + title.slice(12)
+        return title.length > 0 ? title : qsTr("Ses izi %1").arg(index + 1)
+    }
+
     readonly property var tracks: view.player ? view.player.audioTracks : []
     readonly property bool silent: view.player !== null
         && (view.player.muted || view.volume < 1 || (view.tracks.length > 0 && !view.tracks.some(track => track.enabled)))
@@ -974,6 +986,10 @@ Item {
                         required property var modelData
                         required property int index
 
+                        // Undefined for clips without the information, empty when nothing was heard.
+                        readonly property var programs: editorController.audioPrograms[track.modelData.title]
+
+                        visible: track.programs === undefined || track.programs.length > 0
                         spacing: 10
                         rightPadding: 20
 
@@ -984,7 +1000,7 @@ Item {
                         }
                         Label {
                             width: Math.min(implicitWidth, 150)
-                            text: track.modelData.title.length > 0 ? track.modelData.title : qsTr("Ses izi %1").arg(track.index + 1)
+                            text: track.programs !== undefined ? track.programs.join(", ") : view.trackName(track.modelData.title, track.index)
                             color: track.modelData.enabled ? Theme.ink : Theme.faint
                             elide: Text.ElideRight
                         }

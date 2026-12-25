@@ -9,6 +9,7 @@
 #include <QHash>
 #include <QImageReader>
 #include <QMutexLocker>
+#include <QRegularExpression>
 #include <QPair>
 #include <QStorageInfo>
 
@@ -33,7 +34,9 @@ QString inferMediaType(const QFileInfo& info)
         extLower == QStringLiteral("jpg") || extLower == QStringLiteral("jpeg")) {
         return QStringLiteral("screenshot");
     }
-    if (inExports || baseName.contains(QStringLiteral("replay"), Qt::CaseInsensitive) ||
+    // Name of saved replays. Recordings start with the program they show.
+    static const QRegularExpression savedReplay(QStringLiteral("^Fragman_\\d{4}-"));
+    if (inExports || savedReplay.match(baseName).hasMatch() || baseName.contains(QStringLiteral("replay"), Qt::CaseInsensitive) ||
         baseName.contains(QStringLiteral("clip"), Qt::CaseInsensitive)) {
         return QStringLiteral("clip");
     }
@@ -300,15 +303,21 @@ bool Database::migrateSchema()
 {
     sqlite3_stmt* stmt = nullptr;
     bool hasTitle = false;
+    bool hasAudioPrograms = false;
     if (sqlite3_prepare_v2(m_db, "PRAGMA table_info(media_items);", -1, &stmt, nullptr) != SQLITE_OK) {
         return false;
     }
     while (sqlite3_step(stmt) == SQLITE_ROW) {
         const unsigned char* name = sqlite3_column_text(stmt, 1);
         hasTitle = hasTitle || (name && qstrcmp(reinterpret_cast<const char*>(name), "title") == 0);
+        hasAudioPrograms = hasAudioPrograms ||
+            (name && qstrcmp(reinterpret_cast<const char*>(name), "audio_programs") == 0);
     }
     sqlite3_finalize(stmt);
     if (!hasTitle && !executeSql("ALTER TABLE media_items ADD COLUMN title TEXT NOT NULL DEFAULT '';")) {
+        return false;
+    }
+    if (!hasAudioPrograms && !executeSql("ALTER TABLE media_items ADD COLUMN audio_programs TEXT NOT NULL DEFAULT '';")) {
         return false;
     }
 
@@ -319,9 +328,15 @@ bool Database::migrateSchema()
         }
         sqlite3_finalize(stmt);
     }
+    constexpr int kReplayTypeVersion = 2;
+    if (version < kReplayTypeVersion &&
+        !executeSql("UPDATE media_items SET media_type = 'clip' "
+                    "WHERE media_type = 'recording' AND file_name GLOB 'Fragman_[0-9][0-9][0-9][0-9]-*';")) {
+        return false;
+    }
     constexpr int kGameNamesVersion = 1;
     if (version >= kGameNamesVersion) {
-        return true;
+        return version >= kReplayTypeVersion || executeSql("PRAGMA user_version = 2;");
     }
 
     QStringList stored;
@@ -351,7 +366,7 @@ bool Database::migrateSchema()
         ok = sqlite3_step(stmt) == SQLITE_DONE;
     }
     sqlite3_finalize(stmt);
-    ok = ok && executeSql("PRAGMA user_version = 1;");
+    ok = ok && executeSql("PRAGMA user_version = 2;");
     executeSql(ok ? "COMMIT;" : "ROLLBACK;");
     return ok;
 }
@@ -379,6 +394,7 @@ MediaItem Database::readRow(sqlite3_stmt* stmt)
     item.favorite = sqlite3_column_int(stmt, 12) != 0;
     item.tags = textCol(13);
     item.title = textCol(14);
+    item.audioPrograms = textCol(15);
     return item;
 }
 
@@ -512,6 +528,25 @@ int Database::assignReplayGame(qint64 sinceMs, const QString& gameName)
     return changed;
 }
 
+int Database::assignAudioPrograms(qint64 sinceMs, qint64 untilMs, const QString& audioPrograms)
+{
+    QMutexLocker locker(&m_mutex);
+    sqlite3_stmt* stmt = nullptr;
+    if (!m_db || audioPrograms.isEmpty() ||
+        sqlite3_prepare_v2(m_db,
+            "UPDATE media_items SET audio_programs = ?1 WHERE audio_programs = '' AND media_type <> 'screenshot' "
+            "AND created_at_ms BETWEEN ?2 AND ?3;", -1, &stmt, nullptr) != SQLITE_OK) {
+        return 0;
+    }
+    const QByteArray utf8 = audioPrograms.toUtf8();
+    sqlite3_bind_text(stmt, 1, utf8.constData(), utf8.size(), SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 2, sinceMs);
+    sqlite3_bind_int64(stmt, 3, untilMs);
+    const int changed = sqlite3_step(stmt) == SQLITE_DONE ? sqlite3_changes(m_db) : 0;
+    sqlite3_finalize(stmt);
+    return changed;
+}
+
 bool Database::deleteMedia(qint64 mediaId)
 {
     QMutexLocker locker(&m_mutex);
@@ -569,7 +604,7 @@ std::optional<MediaItem> Database::getById(qint64 mediaId) const
 
     const char* sql =
         "SELECT id, file_path, file_name, media_type, game_name, window_title, "
-        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title "
+        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title, audio_programs "
         "FROM media_items WHERE id = ?1;";
 
     sqlite3_stmt* stmt = nullptr;
@@ -595,7 +630,7 @@ std::optional<MediaItem> Database::getByPath(const QString& filePath) const
 
     const char* sql =
         "SELECT id, file_path, file_name, media_type, game_name, window_title, "
-        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title "
+        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title, audio_programs "
         "FROM media_items WHERE file_path = ?1;";
 
     sqlite3_stmt* stmt = nullptr;
@@ -652,7 +687,7 @@ QList<MediaItem> Database::queryMedia(const MediaQuery& query) const
 
     QString sql = QStringLiteral(
         "SELECT id, file_path, file_name, media_type, game_name, window_title, "
-        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title "
+        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title, audio_programs "
         "FROM media_items");
     if (!conditions.isEmpty()) {
         sql += QStringLiteral(" WHERE ") + conditions.join(QStringLiteral(" AND "));
@@ -703,7 +738,7 @@ QList<MediaItem> Database::recentMedia(int limit) const
     const int clampedLimit = std::clamp(limit, 1, 100);
     const char* sql =
         "SELECT id, file_path, file_name, media_type, game_name, window_title, "
-        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title "
+        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title, audio_programs "
         "FROM media_items ORDER BY created_at_ms DESC, id DESC LIMIT ?1;";
     sqlite3_stmt* stmt = nullptr;
     if (sqlite3_prepare_v2(m_db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
@@ -727,7 +762,7 @@ QList<MediaItem> Database::oldestNonFavoriteMedia() const
 
     const char* sql =
         "SELECT id, file_path, file_name, media_type, game_name, window_title, "
-        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title "
+        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title, audio_programs "
         "FROM media_items WHERE favorite = 0 ORDER BY created_at_ms ASC, id ASC;";
     sqlite3_stmt* stmt = nullptr;
     if (sqlite3_prepare_v2(m_db, sql, -1, &stmt, nullptr) != SQLITE_OK) {

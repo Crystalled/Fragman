@@ -189,8 +189,11 @@ Item {
                     Text {
                         visible: view.armed
                         width: parent.width
-                        text: qsTr("Son %1 saniye hazır. Oyundayken %2 ile kaydet.")
-                            .arg(configManager.replayDurationSec).arg(appCore.saveReplayShortcut)
+                        text: appCore.saveReplayShortcut.length > 0
+                            ? qsTr("Son %1 saniye hazır. Oyundayken %2 ile kaydet.")
+                                .arg(configManager.replayDurationSec).arg(appCore.saveReplayShortcut)
+                            : qsTr("Son %1 saniye hazır. Kaydetmek için ayarlardan bir kısayol seç.")
+                                .arg(configManager.replayDurationSec)
                         font.family: Theme.fontSans
                         font.pixelSize: 15
                         color: Theme.mute
@@ -278,8 +281,10 @@ Item {
                     visible: !view.session
                     y: sessionHead.height + 8
                     font.pixelSize: 16
-                    text: qsTr("Oyundayken %1 tuşlarına bas, son %2 saniye buraya gelir.")
-                        .arg(appCore.saveReplayShortcut).arg(configManager.replayDurationSec)
+                    text: appCore.saveReplayShortcut.length > 0
+                        ? qsTr("Oyundayken %1 tuşlarına bas, son %2 saniye buraya gelir.")
+                            .arg(appCore.saveReplayShortcut).arg(configManager.replayDurationSec)
+                        : qsTr("Klip kaydetmek için ayarlardan bir kısayol seç.")
                 }
 
                 Picture {

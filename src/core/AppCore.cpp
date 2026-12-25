@@ -7,6 +7,7 @@
 #include "capture/WindowsObsBackend.h"
 #endif
 #include "core/ConfigManager.h"
+#include "capture/AudioHistory.h"
 #include "capture/AudioLevels.h"
 #include "core/FilePicker.h"
 #include "core/FormerName.h"
@@ -42,6 +43,9 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QJSEngine>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QLockFile>
@@ -54,6 +58,7 @@
 #include <QQmlContext>
 #include <QSet>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QStandardPaths>
 #include <QStorageInfo>
 #include <QSystemTrayIcon>
@@ -1139,12 +1144,17 @@ void AppCore::setupCaptureSubsystem()
     m_hotkeyManager = std::make_unique<HotkeyManager>(m_config.get(), this);
     m_hotkeyManager->initialize(m_options.enableNativeHotkeys);
     connect(m_hotkeyManager.get(), &HotkeyManager::bindingsChanged, this, &AppCore::hotkeysChanged);
+    m_longReplayShortcut = m_hotkeyManager->binding(HotkeyManager::HotkeyAction::SaveLongReplay).valid;
+    connect(m_hotkeyManager.get(), &HotkeyManager::bindingsChanged, this, &AppCore::followLongReplayShortcut);
     connect(m_hotkeyManager.get(), &HotkeyManager::conflictsChanged, this, &AppCore::hotkeysChanged);
     connect(m_hotkeyManager.get(), &HotkeyManager::captureStateChanged, this, &AppCore::hotkeyCaptureChanged);
     connect(m_hotkeyManager.get(), &HotkeyManager::actionTriggered, this, [this](HotkeyManager::HotkeyAction action) {
         switch (action) {
         case HotkeyManager::HotkeyAction::SaveReplay:
             saveReplayClip();
+            break;
+        case HotkeyManager::HotkeyAction::SaveLongReplay:
+            saveLongReplayClip();
             break;
         case HotkeyManager::HotkeyAction::ToggleReplay:
             toggleReplayArm();
@@ -1526,6 +1536,7 @@ void AppCore::setupTrayIcon()
     m_openAction = m_trayMenu->addAction(QString());
     m_trayMenu->addSeparator();
     m_saveReplayAction = m_trayMenu->addAction(QString());
+    m_saveLongReplayAction = m_trayMenu->addAction(QString());
     m_toggleRecordAction = m_trayMenu->addAction(QString());
     m_toggleReplayAction = m_trayMenu->addAction(QString());
     m_trayMenu->addSeparator();
@@ -1543,6 +1554,7 @@ void AppCore::setupTrayIcon()
     connect(m_captureRegionAction, &QAction::triggered, this, &AppCore::captureRegionScreenshot);
     connect(m_toggleReplayAction, &QAction::triggered, this, &AppCore::toggleReplayArm);
     connect(m_saveReplayAction, &QAction::triggered, this, &AppCore::saveReplayClip);
+    connect(m_saveLongReplayAction, &QAction::triggered, this, &AppCore::saveLongReplayClip);
     connect(m_toggleRecordAction, &QAction::triggered, this, &AppCore::toggleRecording);
     connect(m_openFolderAction, &QAction::triggered, this, &AppCore::openOutputDirectory);
     connect(m_openSettingsAction, &QAction::triggered, this, [this]() {
@@ -1604,6 +1616,10 @@ void AppCore::updateTrayMenuTexts()
     m_openAction->setText(tr("Fragman’ı aç"));
     m_saveReplayAction->setText(withShortcut(tr("Son %1 saniyeyi kaydet").arg(durationSec), HotkeyManager::HotkeyAction::SaveReplay));
     m_saveReplayAction->setEnabled(avail && armed);
+    m_saveLongReplayAction->setText(
+        withShortcut(tr("Son %1 saniyeyi kaydet").arg(durationSec * 2), HotkeyManager::HotkeyAction::SaveLongReplay));
+    m_saveLongReplayAction->setEnabled(avail && armed);
+    m_saveLongReplayAction->setVisible(m_longReplayShortcut);
     m_toggleRecordAction->setText(withShortcut(rec ? tr("Kaydı durdur") : tr("Kaydı başlat"),
                                                HotkeyManager::HotkeyAction::ToggleRecording));
     m_toggleRecordAction->setEnabled(avail);
@@ -2150,13 +2166,35 @@ void AppCore::rescanLibrary()
     refreshSystemMetrics();
 }
 
-void AppCore::rememberReplayGame()
+QString AppCore::audioProgramsSince(qint64 fromMs, const QString& game) const
+{
+    const auto tracks = audio_history::between(fromMs, QDateTime::currentMSecsSinceEpoch());
+    if (tracks.empty()) {
+        return {};
+    }
+    QJsonObject stored;
+    for (const auto& [track, programs] : tracks) {
+        QStringList names;
+        for (const std::string& program : programs) {
+            names.append(game_names::programLabel(QString::fromStdString(program)));
+        }
+        names.removeDuplicates();
+        if (track == "Game Audio" && names.size() == 1 && !game.isEmpty()) {
+            names = QStringList{game};
+        }
+        stored.insert(QString::fromStdString(track), QJsonArray::fromStringList(names));
+    }
+    return QString::fromUtf8(QJsonDocument(stored).toJson(QJsonDocument::Compact));
+}
+
+void AppCore::rememberReplayGame(int seconds)
 {
     const ActiveWindowInfo active = m_captureBackend->getActiveWindow();
     const QString game = game_names::fromWindow(
         QString::fromStdString(active.processName), QString::fromStdString(active.title), active.isLikelyGame);
     constexpr qint64 kFileTimeToleranceMs = 1000;
-    m_savedReplays.append({QDateTime::currentMSecsSinceEpoch() - kFileTimeToleranceMs, game});
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    m_savedReplays.append({now - kFileTimeToleranceMs, game, audioProgramsSince(now - seconds * 1000LL, game)});
 }
 
 void AppCore::applyReplayGames()
@@ -2165,6 +2203,7 @@ void AppCore::applyReplayGames()
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     for (auto it = m_savedReplays.crbegin(); it != m_savedReplays.crend(); ++it) {
         m_database->assignReplayGame(it->sinceMs, it->game);
+        m_database->assignAudioPrograms(it->sinceMs, it->sinceMs + kKeepMs, it->audioPrograms);
     }
     m_savedReplays.removeIf([now](const SavedReplay& saved) { return now - saved.sinceMs > kKeepMs; });
 }
@@ -2236,6 +2275,16 @@ bool AppCore::toggleReplayArm()
 
 bool AppCore::saveReplayClip()
 {
+    return saveClip(false);
+}
+
+bool AppCore::saveLongReplayClip()
+{
+    return saveClip(true);
+}
+
+bool AppCore::saveClip(bool longReplay)
+{
     if (!m_captureBackend || !m_captureBackend->isReplayArmed()) {
         return false;
     }
@@ -2245,8 +2294,8 @@ bool AppCore::saveReplayClip()
     }
 
     const CaptureHealthSnapshot before = m_captureBackend->healthSnapshot();
-    rememberReplayGame();
-    const bool ok = m_captureBackend->saveReplay();
+    rememberReplayGame((m_config ? m_config->replayDurationSec() : 60) * (longReplay ? 2 : 1));
+    const bool ok = longReplay ? m_captureBackend->saveLongReplay() : m_captureBackend->saveReplay();
     if (m_logger) {
         m_logger->info("Save replay trigger {}.", ok ? "succeeded" : "failed");
     }
@@ -2377,7 +2426,11 @@ bool AppCore::toggleRecording()
     if (m_captureBackend->isRecording()) {
         logCaptureTelemetry("stop");
         const bool broken = m_captureBackend->healthSnapshot().state == CaptureHealth::EncoderError;
+        const QString audioPrograms = audioProgramsSince(m_recordingSinceMs, QString());
+        const qint64 stoppedAtMs = QDateTime::currentMSecsSinceEpoch();
         m_captureBackend->stopRecording();
+        constexpr qint64 kFileTimeToleranceMs = 1000;
+        m_savedReplays.append({stoppedAtMs - kFileTimeToleranceMs, QString(), audioPrograms});
         persistPipewireRestoreToken();
         updateTelemetryTimerState();
         QTimer::singleShot(1200, this, [this]() {
@@ -2396,6 +2449,7 @@ bool AppCore::toggleRecording()
             m_logger->info("Recording stopped.");
         }
     } else {
+        m_recordingSinceMs = QDateTime::currentMSecsSinceEpoch();
         ok = m_captureBackend->startRecording();
         persistPipewireRestoreToken();
         updateTelemetryTimerState();
@@ -3624,7 +3678,7 @@ bool AppCore::eventFilter(QObject* watched, QEvent* event)
 
 bool AppCore::updateHotkey(int action, const QString& sequence)
 {
-    if (!m_hotkeyManager || action < 0 || action > static_cast<int>(HotkeyManager::HotkeyAction::AddBookmark)) {
+    if (!m_hotkeyManager || action < 0 || action >= HotkeyManager::kActionCount) {
         return false;
     }
     return m_hotkeyManager->setBinding(static_cast<HotkeyManager::HotkeyAction>(action), sequence);
@@ -3632,7 +3686,7 @@ bool AppCore::updateHotkey(int action, const QString& sequence)
 
 void AppCore::beginHotkeyCapture(int action)
 {
-    if (!m_hotkeyManager || action < 0 || action > static_cast<int>(HotkeyManager::HotkeyAction::AddBookmark)) {
+    if (!m_hotkeyManager || action < 0 || action >= HotkeyManager::kActionCount) {
         return;
     }
     m_hotkeyManager->beginCapture(static_cast<HotkeyManager::HotkeyAction>(action));
@@ -3643,6 +3697,60 @@ void AppCore::cancelHotkeyCapture()
     if (m_hotkeyManager) {
         m_hotkeyManager->cancelCapture();
     }
+}
+
+void AppCore::clearHotkey(int action)
+{
+    if (m_hotkeyManager && action >= 0 && action < HotkeyManager::kActionCount) {
+        m_hotkeyManager->clearBinding(static_cast<HotkeyManager::HotkeyAction>(action));
+    }
+}
+
+void AppCore::followLongReplayShortcut()
+{
+    const bool wanted = m_hotkeyManager->binding(HotkeyManager::HotkeyAction::SaveLongReplay).valid;
+    if (wanted == m_longReplayShortcut) {
+        return;
+    }
+    // The longer buffer is only kept in memory while something can save it.
+    m_longReplayShortcut = wanted;
+    syncActiveCaptureConfig(true);
+    updateTrayMenuTexts();
+}
+
+void AppCore::rememberWindowPlacement()
+{
+    if (!m_config || !m_mainWindow || m_mainWindow->width() <= 0 || m_mainWindow->height() <= 0 ||
+        (m_mainWindow->windowStates() & (Qt::WindowMinimized | Qt::WindowFullScreen))) {
+        return;
+    }
+    const bool maximized = m_mainWindow->windowStates() & Qt::WindowMaximized;
+    if (!maximized) {
+        m_config->setWindowSize(m_mainWindow->width(), m_mainWindow->height());
+    }
+    m_config->setWindowPlacement(m_mainWindow->position(), maximized);
+}
+
+QVariantMap AppCore::startPlacement() const
+{
+    const QScreen* primary = QGuiApplication::primaryScreen();
+    if (!m_config || !primary) {
+        return {};
+    }
+    const QSize size(m_config->windowWidth(), m_config->windowHeight());
+    if (const auto saved = m_config->windowPosition()) {
+        // The title bar has to be within reach, a monitor can be gone since the last time.
+        const QRect titleBar(*saved, QSize(size.width(), 40));
+        for (const QScreen* screen : QGuiApplication::screens()) {
+            const QRect visible = screen->availableGeometry().intersected(titleBar);
+            if (visible.width() >= 160 && visible.height() >= 30) {
+                return {{QStringLiteral("x"), saved->x()}, {QStringLiteral("y"), saved->y()}};
+            }
+        }
+    }
+    const QRect area = primary->availableGeometry();
+    return {{QStringLiteral("x"), area.x() + std::max(0, (area.width() - size.width()) / 2)},
+            {QStringLiteral("y"), area.y() + std::max(0, (area.height() - size.height()) / 2)}};
 }
 
 bool AppCore::openSystemShortcutConfig()
@@ -3721,6 +3829,7 @@ void AppCore::openWindow()
     engine->rootContext()->setContextProperty(QStringLiteral("appCore"), this);
     engine->addImageProvider(QStringLiteral("backdrop"), new BackdropProvider);
 
+    engine->setInitialProperties(startPlacement());
     engine->loadFromModule(QStringLiteral("Fragman.UI"), QStringLiteral("Main"));
 
     QQuickWindow* rootWindow = nullptr;
@@ -3754,6 +3863,9 @@ void AppCore::openWindow()
     rootWindow->installEventFilter(this);
     ++m_engineGeneration;
 
+    if (m_config && m_config->windowMaximized()) {
+        m_mainWindow->showMaximized();
+    }
     m_mainWindow->raise();
     m_mainWindow->requestActivate();
 
@@ -3922,6 +4034,9 @@ void AppCore::destroyUiEngine()
 
     std::unique_ptr<QQmlApplicationEngine> engine = std::move(m_engine);
     if (m_mainWindow) {
+        if (m_mainWindow->isVisible()) {
+            rememberWindowPlacement();
+        }
         m_mainWindow->removeEventFilter(this);
     }
     m_mainWindow.clear();
@@ -3930,10 +4045,6 @@ void AppCore::destroyUiEngine()
     const QList<QObject*> roots = engine->rootObjects();
     for (QObject* obj : roots) {
         if (auto* win = qobject_cast<QQuickWindow*>(obj)) {
-            if (m_config && win->width() > 0 && win->height() > 0 &&
-                !(win->windowStates() & (Qt::WindowMaximized | Qt::WindowFullScreen))) {
-                m_config->setWindowSize(win->width(), win->height());
-            }
             win->close();
             win->releaseResources();
         }

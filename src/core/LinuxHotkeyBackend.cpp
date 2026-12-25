@@ -60,13 +60,14 @@ constexpr int kConfigureTimeoutMs = 2000;
 constexpr int kMaxRegisterAttempts = 5;
 constexpr int kRegisterRetryMs = 1000;
 
-constexpr std::array<HotkeyManager::HotkeyAction, 6> kAllActions{{
+constexpr std::array<HotkeyManager::HotkeyAction, HotkeyManager::kActionCount> kAllActions{{
     HotkeyManager::HotkeyAction::SaveReplay,
     HotkeyManager::HotkeyAction::ToggleReplay,
     HotkeyManager::HotkeyAction::ToggleRecording,
     HotkeyManager::HotkeyAction::CaptureFullscreen,
     HotkeyManager::HotkeyAction::CaptureRegion,
     HotkeyManager::HotkeyAction::AddBookmark,
+    HotkeyManager::HotkeyAction::SaveLongReplay,
 }};
 
 void ensurePortalMetaTypesRegistered()

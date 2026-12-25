@@ -1,8 +1,18 @@
 #include "library/GameNames.h"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QHash>
 #include <QRegularExpression>
+
+#ifdef Q_OS_WIN
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include <string>
+#include <vector>
+#endif
 
 namespace fragman::game_names {
 
@@ -158,6 +168,41 @@ QString appLabel(const QString& processName)
     };
     const QString app = apps.value(baseName(processName).toLower());
     return app.isEmpty() ? fromProcess(processName) : app;
+}
+
+QString programLabel(const QString& executablePath)
+{
+    const QString name = QFileInfo(executablePath).fileName();
+    const QString label = appLabel(name);
+    if (!fromKnownProcess(name).isEmpty() || (!label.isEmpty() && label != fromProcess(name))) {
+        return label;
+    }
+#ifdef Q_OS_WIN
+    const std::wstring path = QDir::toNativeSeparators(executablePath).toStdWString();
+    const DWORD size = GetFileVersionInfoSizeW(path.c_str(), nullptr);
+    std::vector<char> data(size);
+    struct Translation {
+        WORD language;
+        WORD codepage;
+    }* translation = nullptr;
+    UINT length = 0;
+    if (size > 0 && GetFileVersionInfoW(path.c_str(), 0, size, data.data()) &&
+        VerQueryValueW(data.data(), L"\\VarFileInfo\\Translation", reinterpret_cast<void**>(&translation), &length) &&
+        length >= sizeof(Translation)) {
+        const QString key = QStringLiteral("\\StringFileInfo\\%1%2\\FileDescription")
+                                .arg(translation->language, 4, 16, QLatin1Char('0'))
+                                .arg(translation->codepage, 4, 16, QLatin1Char('0'));
+        wchar_t* text = nullptr;
+        if (VerQueryValueW(data.data(), key.toStdWString().c_str(), reinterpret_cast<void**>(&text), &length) && length > 1) {
+            const QString described = QString::fromWCharArray(text).trimmed();
+            constexpr int kLongestName = 40;
+            if (!described.isEmpty() && described.size() <= kLongestName) {
+                return described;
+            }
+        }
+    }
+#endif
+    return label.isEmpty() ? QFileInfo(name).completeBaseName() : label;
 }
 
 QString fromWindow(const QString& processName, const QString& windowTitle, bool likelyGame)

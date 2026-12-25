@@ -8,6 +8,7 @@
 #include <QString>
 #include <QUrl>
 #include <QVariantList>
+#include <QVariantMap>
 
 namespace fragman {
 
@@ -28,6 +29,8 @@ class MediaEditorController : public QObject {
     Q_PROPERTY(bool isScreenshot READ isScreenshot NOTIFY mediaChanged)
     Q_PROPERTY(QString gameName READ gameName NOTIFY mediaChanged)
     Q_PROPERTY(QString title READ title NOTIFY mediaChanged)
+    // Names of the programs heard on every audio track, by track title. Empty for clips without that information.
+    Q_PROPERTY(QVariantMap audioPrograms READ audioPrograms NOTIFY mediaChanged)
     Q_PROPERTY(QString subtitle READ subtitle NOTIFY mediaChanged)
     Q_PROPERTY(int width READ width NOTIFY mediaChanged)
     Q_PROPERTY(int height READ height NOTIFY mediaChanged)
@@ -76,6 +79,7 @@ public:
     bool isScreenshot() const;
     QString gameName() const;
     QString title() const;
+    QVariantMap audioPrograms() const;
     QString subtitle() const;
     int width() const;
     int height() const;

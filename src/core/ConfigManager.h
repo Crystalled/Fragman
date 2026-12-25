@@ -5,10 +5,13 @@
 #include <QElapsedTimer>
 #include <QJsonObject>
 #include <QObject>
+#include <QPoint>
 #include <QString>
 #include <QTimer>
 #include <QVariant>
 #include <QVariantList>
+
+#include <optional>
 
 namespace fragman {
 
@@ -46,6 +49,7 @@ class ConfigManager : public QObject {
     Q_PROPERTY(int quotaMaxGb READ quotaMaxGb NOTIFY storageChanged)
     Q_PROPERTY(int windowWidth READ windowWidth NOTIFY windowGeometryChanged)
     Q_PROPERTY(int windowHeight READ windowHeight NOTIFY windowGeometryChanged)
+    Q_PROPERTY(int playerVolume READ playerVolume WRITE setPlayerVolume NOTIFY playerVolumeChanged)
 
     Q_PROPERTY(bool hideDesktop READ hideDesktop NOTIFY captureChanged)
     Q_PROPERTY(QString replayMode READ replayMode NOTIFY captureChanged)
@@ -110,6 +114,12 @@ public:
     int quotaMaxGb() const;
     int windowWidth() const;
     int windowHeight() const;
+    // Empty until the window was closed once.
+    std::optional<QPoint> windowPosition() const;
+    bool windowMaximized() const;
+    void setWindowPlacement(const QPoint& position, bool maximized);
+    int playerVolume() const;
+    void setPlayerVolume(int volume);
 
     bool hideDesktop() const;
     QString replayMode() const;
@@ -154,6 +164,7 @@ signals:
     void audioChanged();
     void screenshotChanged();
     void hotkeysChanged();
+    void playerVolumeChanged();
     void configChanged(const QString& section, const QString& key);
 
 private:

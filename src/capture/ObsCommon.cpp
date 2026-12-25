@@ -181,7 +181,7 @@ int computeTargetVideoBitrateKbps(
         return 0;
     }
     const int safeDuration = std::clamp(durationSec, 5, 600);
-    const int safeTracks = std::clamp(audioTrackCount, 0, 5);
+    const int safeTracks = std::clamp(audioTrackCount, 0, 6);
     const int safeAudioKbps = std::clamp(audioBitrateKbpsPerTrack, 64, 320);
 
     const double totalBudgetBits = static_cast<double>(targetSizeMb) * 1000000.0 * 8.0 * 0.86;

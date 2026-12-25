@@ -50,6 +50,7 @@ public:
     bool armReplay(int seconds, int maxRamMb) override;
     void disarmReplay() override;
     bool saveReplay() override;
+    bool saveLongReplay() override;
 
     bool startRecording() override;
     void stopRecording() override;
@@ -73,6 +74,8 @@ public:
 
 private:
     bool armReplayLocked(int seconds, int maxRamMb);
+    // Takes the member itself, it can change until the lock is held.
+    bool saveReplayFrom(obs_output* const& output);
     bool startRecordingLocked();
     bool ensureActivePipeline();
     std::vector<std::string> buildEncoderCandidateListLocked(const SelectedEncoderSpec& encSpec) const;
@@ -141,6 +144,8 @@ private:
     obs_encoder* m_masterAudioEncoder = nullptr;
     std::array<obs_encoder*, 4> m_audioEncoders{{nullptr, nullptr, nullptr, nullptr}};
     obs_output* m_replayOutput = nullptr;
+    // Same encoded frames as m_replayOutput, twice as long.
+    obs_output* m_longReplayOutput = nullptr;
     obs_output* m_recordOutput = nullptr;
 };
 
