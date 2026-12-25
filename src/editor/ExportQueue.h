@@ -66,6 +66,7 @@ public:
         qint64 durationMs = 0;
         double fps = 0.0;
         bool hasAudio = false;
+        bool hdr = false;
     };
 
     struct Job {
@@ -90,6 +91,8 @@ public:
         int animatedFps = 15;
         int srcWidth = 0;
         int srcHeight = 0;
+        // Encoding again turns HDR clips into ordinary colours, most places show HDR files washed out.
+        bool hdr = false;
         int passIndex = 0;
         int totalPasses = 1;
         double progress = 0.0;

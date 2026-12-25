@@ -1,5 +1,6 @@
 #include "editor/ScrubFrames.h"
 
+#include "library/HdrColors.h"
 #include "library/Thumbnailer.h"
 
 #include <QProcess>
@@ -47,7 +48,7 @@ void ScrubFrames::clear()
     m_rate = 0.0;
 }
 
-void ScrubFrames::load(const QString& path, double durationSec)
+void ScrubFrames::load(const QString& path, double durationSec, bool isHdr)
 {
     if (path == m_path) {
         return;
@@ -56,6 +57,14 @@ void ScrubFrames::load(const QString& path, double durationSec)
     const QString ffmpeg = Thumbnailer::resolveFfmpegExecutable();
     if (ffmpeg.isEmpty() || durationSec <= 0.2 || durationSec > kLongestClipSec) {
         return;
+    }
+    QString colors;
+    if (isHdr) {
+        colors = hdr::toSdrFilter();
+        if (colors.isEmpty()) {
+            return;
+        }
+        colors += QLatin1Char(',');
     }
     m_path = path;
     m_rate = std::min(kFramesPerSecond, kMostFrames / durationSec);
@@ -77,8 +86,8 @@ void ScrubFrames::load(const QString& path, double durationSec)
         QStringLiteral("-i"), path,
         QStringLiteral("-map"), QStringLiteral("0:v:0"),
         QStringLiteral("-vf"),
-        QStringLiteral("fps=%1,scale='min(1920,iw)':-2:flags=fast_bilinear:out_color_matrix=bt601:out_range=full,format=yuvj420p")
-            .arg(m_rate, 0, 'f', 4),
+        QStringLiteral("fps=%1,").arg(m_rate, 0, 'f', 4) + colors +
+            QStringLiteral("scale='min(1920,iw)':-2:flags=fast_bilinear:out_color_matrix=bt601:out_range=full,format=yuvj420p"),
         QStringLiteral("-c:v"), QStringLiteral("mjpeg"), QStringLiteral("-q:v"), QStringLiteral("4"),
         QStringLiteral("-f"), QStringLiteral("image2pipe"), QStringLiteral("pipe:1")}, QIODevice::ReadOnly);
 }

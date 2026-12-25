@@ -47,6 +47,7 @@ public:
         qint64 durationMs = 0;
         int width = 0;
         int height = 0;
+        bool hdr = false;
     };
     static VideoInfo probeVideo(const QString& path);
 

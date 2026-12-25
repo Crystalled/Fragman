@@ -2,6 +2,7 @@
 #include "core/ConfigManager.h"
 #include "library/Database.h"
 #include "library/LibraryModel.h"
+#include "library/HdrColors.h"
 #include "library/Thumbnailer.h"
 
 #include <QCoreApplication>
@@ -609,6 +610,8 @@ ExportQueue::MergeSource ExportQueue::readMergeSource(const QByteArray& listing,
     }
     static const QRegularExpression rate(QStringLiteral("Video:.*?([\\d.]+) fps"));
     source.fps = rate.match(log).captured(1).toDouble();
+    static const QRegularExpression pq(QStringLiteral("Video:[^\\n]*smpte2084"));
+    source.hdr = pq.match(log).hasMatch();
     return source;
 }
 
@@ -668,9 +671,11 @@ QStringList ExportQueue::buildMergeArguments(const Job& job) const
         QString pads;
         for (qsizetype i = 0; i < job.mergePaths.size(); ++i) {
             args << QStringLiteral("-i") << job.mergePaths.at(i);
+            const QString colors = job.mergeSources.at(i).hdr ? hdr::toSdrVideoFilter() : QString();
             graph << QStringLiteral("[%1:v:0]scale=%2:%3:force_original_aspect_ratio=decrease,pad=%2:%3:-1:-1,setsar=1,"
-                                    "fps=%4,format=yuv420p[v%1]")
-                         .arg(i).arg(width).arg(height).arg(fps, 0, 'f', 3);
+                                    "fps=%4,")
+                         .arg(i).arg(width).arg(height).arg(fps, 0, 'f', 3) +
+                (colors.isEmpty() ? QString() : colors + QLatin1Char(',')) + QStringLiteral("format=yuv420p[v%1]").arg(i);
             const double seconds = static_cast<double>(job.mergeSources.at(i).durationMs) / 1000.0;
             graph << (job.mergeSources.at(i).hasAudio
                 ? QStringLiteral("[%1:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a%1]").arg(i)
@@ -792,6 +797,10 @@ QString ExportQueue::buildVideoFilter(const Job& job, const TargetSizePlan* plan
     } else if (job.mode == ExportMode::AnimatedWebp || job.mode == ExportMode::AnimatedGif) {
         filters.append(QStringLiteral("fps=%1").arg(job.animatedFps));
         filters.append(QStringLiteral("scale='min(%1,iw)':-2:flags=lanczos").arg(job.maxWidth));
+    }
+
+    if (const QString colors = job.hdr ? hdr::toSdrVideoFilter() : QString(); !colors.isEmpty()) {
+        filters.append(colors);
     }
 
     return filters.join(QLatin1Char(','));
@@ -1036,6 +1045,9 @@ void ExportQueue::launchCurrentPass()
         handleProcessFinished(exitCode, static_cast<int>(exitStatus));
     });
 
+    if (job.passIndex == 1 && job.mode != ExportMode::Merge) {
+        job.hdr = Thumbnailer::probeVideo(job.sourcePath).hdr;
+    }
     const QStringList args = buildArgumentsForCurrentPass(job);
     m_process->start(ffmpeg, args);
     if (!m_process->waitForStarted(3000)) {

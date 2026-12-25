@@ -1,6 +1,7 @@
 #include "editor/MpvItem.h"
 
 #include "editor/ScrubFrames.h"
+#include "library/HdrColors.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -222,6 +223,7 @@ void MpvItem::initMpv()
     mpv_observe_property(m_mpv, 0, "track-list", MPV_FORMAT_NONE);
     mpv_observe_property(m_mpv, 0, "eof-reached", MPV_FORMAT_FLAG);
     mpv_observe_property(m_mpv, 0, "video-out-params", MPV_FORMAT_NONE);
+    mpv_observe_property(m_mpv, 0, "video-params/gamma", MPV_FORMAT_STRING);
 
     mpv_set_wakeup_callback(m_mpv, &MpvItem::onMpvEvents, this);
 
@@ -385,7 +387,20 @@ void MpvItem::handlePropertyChange(const char* name, int format, void* data)
     if (!name) {
         return;
     }
-    if (std::strcmp(name, "video-out-params") == 0) {
+    if (std::strcmp(name, "video-params/gamma") == 0) {
+        // The picture is drawn in software, where mpv does not convert HDR itself.
+        const char* gamma = format == MPV_FORMAT_STRING && data ? *static_cast<char**>(data) : nullptr;
+        const bool isHdr = gamma && std::strcmp(gamma, "pq") == 0;
+        if (gamma && isHdr != m_hdrFilter) {
+            const QByteArray graph = isHdr ? hdr::toSdrVideoFilter().toUtf8() : QByteArray();
+            const QByteArray filter = graph.isEmpty()
+                ? graph
+                : "lavfi=graph=%" + QByteArray::number(graph.size()) + '%' + graph;
+            const char* value = filter.constData();
+            mpv_set_property_async(m_mpv, 0, "vf", MPV_FORMAT_STRING, &value);
+            m_hdrFilter = isHdr;
+        }
+    } else if (std::strcmp(name, "video-out-params") == 0) {
         int64_t videoWidth = 0;
         int64_t videoHeight = 0;
         if (mpv_get_property(m_mpv, "dwidth", MPV_FORMAT_INT64, &videoWidth) >= 0 &&
@@ -1083,12 +1098,12 @@ void MpvItem::prepareScrub()
     if (!m_mpv || !m_loaded || !m_source.isLocalFile()) {
         return;
     }
-    // The prepared pictures would show HDR video in the wrong colours.
     char* transfer = mpv_get_property_string(m_mpv, "video-params/gamma");
     const QByteArray gamma(transfer);
     mpv_free(transfer);
-    if (gamma != "pq" && gamma != "hlg") {
-        m_scrubFrames->load(m_source.toLocalFile(), m_duration);
+    // The prepared pictures would show HLG video in the wrong colours.
+    if (gamma != "hlg") {
+        m_scrubFrames->load(m_source.toLocalFile(), m_duration, gamma == "pq");
     }
 #endif
 }

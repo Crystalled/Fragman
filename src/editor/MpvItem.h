@@ -190,6 +190,7 @@ private:
     std::optional<double> m_nextScrub;
     QImage m_scrubImage;
     ScrubFrames* m_scrubFrames = nullptr;
+    bool m_hdrFilter = false;
     QThreadPool m_scrubDecoder;
     QByteArray m_nextScrubFrame;
     bool m_scrubDecoding = false;

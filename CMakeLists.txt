@@ -254,6 +254,8 @@ qt_add_library(fragman_core STATIC
     src/library/MediaText.cpp
     src/library/Database.h
     src/library/Database.cpp
+    src/library/HdrColors.h
+    src/library/HdrColors.cpp
     src/library/Thumbnailer.h
     src/library/Thumbnailer.cpp
     src/library/LibraryModel.h

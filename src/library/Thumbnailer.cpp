@@ -1,5 +1,7 @@
 #include "library/Thumbnailer.h"
 
+#include "library/HdrColors.h"
+
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -382,6 +384,8 @@ Thumbnailer::VideoInfo Thumbnailer::probeVideo(const QString& path)
             std::swap(result.width, result.height);
         }
     }
+    static const QRegularExpression hdrRe(QStringLiteral("Stream #[^\\n]*Video:[^\\n]*smpte2084"));
+    result.hdr = hdrRe.match(text).hasMatch();
     return result;
 }
 
@@ -411,6 +415,7 @@ bool Thumbnailer::runVideoThumbnail(
 
     QDir().mkpath(QFileInfo(destPath).absolutePath());
 
+    const QString colors = !isImageFile(srcPath) && probeVideo(srcPath).hdr ? hdr::toSdrVideoFilter() : QString();
     auto runAtOffset = [&](const QString& seekStr) -> bool {
         QProcess proc;
 #ifdef _WIN32
@@ -421,9 +426,12 @@ bool Thumbnailer::runVideoThumbnail(
         proc.setChildProcessModifier([]() { setpriority(PRIO_PROCESS, 0, 10); });
 #endif
         proc.setProcessEnvironment(childEnvironment(ffmpeg));
-        const QString filter = QStringLiteral("scale=%1:%2:force_original_aspect_ratio=increase,crop=%1:%2")
-                                   .arg(targetW)
-                                   .arg(targetH);
+        QString filter = QStringLiteral("scale=%1:%2:force_original_aspect_ratio=increase,crop=%1:%2")
+                             .arg(targetW)
+                             .arg(targetH);
+        if (!colors.isEmpty()) {
+            filter += QLatin1Char(',') + colors;
+        }
         const QStringList args{
             QStringLiteral("-y"),
             QStringLiteral("-hide_banner"),

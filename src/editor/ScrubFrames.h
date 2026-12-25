@@ -18,7 +18,7 @@ public:
     explicit ScrubFrames(QObject* parent = nullptr);
     ~ScrubFrames() override;
 
-    void load(const QString& path, double durationSec);
+    void load(const QString& path, double durationSec, bool hdr);
     void clear();
     // The picture at that moment as JPEG, empty while it is not ready.
     QByteArray at(double seconds) const;

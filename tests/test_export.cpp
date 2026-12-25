@@ -9,6 +9,7 @@
 #include "library/ClipMedia.h"
 #include "library/Database.h"
 #include "library/LibraryModel.h"
+#include "library/HdrColors.h"
 #include "library/Thumbnailer.h"
 
 #include <algorithm>
@@ -153,6 +154,7 @@ private slots:
     void testExportFallbackNamingAndPartialCleanup();
     void testTrackMixAndCropReachTheOutput();
     void testClipsAreMergedInOrder();
+    void testHdrClip();
 };
 
 void TestExport::initTestCase()
@@ -1630,6 +1632,99 @@ void TestExport::testClipsAreMergedInOrder()
     QVERIFY(colorAt(mixed, QStringLiteral("5")).blue() > 200);
     QVERIFY(db.getByPath(mixed)->gameName != QStringLiteral("VALORANT"));
     QCOMPARE(failed.count(), 0);
+}
+
+void TestExport::testHdrClip()
+{
+    const QString ffmpeg = Thumbnailer::resolveFfmpegExecutable();
+    if (ffmpeg.isEmpty()) {
+        QSKIP("ffmpeg is not available");
+    }
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    Database db;
+    QVERIFY(db.open(tempDir.filePath(QStringLiteral("hdr.db"))));
+
+    const auto clip = [&](const QString& name, const QString& picture, const QString& pixels) {
+        const QString path = tempDir.filePath(name);
+        QProcess proc;
+        proc.start(ffmpeg, {QStringLiteral("-y"), QStringLiteral("-loglevel"), QStringLiteral("error"),
+            QStringLiteral("-f"), QStringLiteral("lavfi"), QStringLiteral("-i"), picture,
+            QStringLiteral("-c:v"), QStringLiteral("libx264"), QStringLiteral("-preset"), QStringLiteral("ultrafast"),
+            QStringLiteral("-pix_fmt"), pixels, path});
+        proc.waitForFinished(25000);
+        MediaItem item;
+        item.filePath = path;
+        item.fileName = name;
+        item.mediaType = QStringLiteral("clip");
+        item.createdAtMs = 1700000000000LL;
+        item.durationMs = 2000;
+        item.width = 640;
+        item.height = 360;
+        return db.upsertMedia(item);
+    };
+    // Grey at 100 nits, which is 170 of 255 on an ordinary screen. Shown without conversion it would be 129.
+    const qint64 hdrClip = clip(QStringLiteral("hdr.mp4"), QStringLiteral(
+        "color=c=black:s=640x360:r=30:d=2,format=yuv420p10le,geq=lum=509:cb=512:cr=512,"
+        "setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc"), QStringLiteral("yuv420p10le"));
+    const qint64 plainClip = clip(QStringLiteral("plain.mp4"),
+        QStringLiteral("color=c=0x282828:s=640x360:r=30:d=2"), QStringLiteral("yuv420p"));
+    const QString hdrPath = db.getById(hdrClip)->filePath;
+    if (!Thumbnailer::probeVideo(hdrPath).hdr) {
+        QSKIP("this ffmpeg cannot write a 10 bit clip");
+    }
+    QVERIFY(!Thumbnailer::probeVideo(db.getById(plainClip)->filePath).hdr);
+
+    const auto greyAt = [&](const QString& path, const QString& second) {
+        QProcess proc;
+        proc.start(ffmpeg, {QStringLiteral("-loglevel"), QStringLiteral("error"), QStringLiteral("-ss"), second,
+            QStringLiteral("-i"), path, QStringLiteral("-frames:v"), QStringLiteral("1"), QStringLiteral("-vf"),
+            QStringLiteral("scale=1:1"), QStringLiteral("-f"), QStringLiteral("rawvideo"),
+            QStringLiteral("-pix_fmt"), QStringLiteral("rgb24"), QStringLiteral("-")});
+        proc.waitForFinished(25000);
+        const QByteArray rgb = proc.readAllStandardOutput();
+        return rgb.size() < 3 ? -1 : static_cast<int>(static_cast<uchar>(rgb[1]));
+    };
+    const auto isNear = [](int value, int wanted) { return std::abs(value - wanted) <= 5; };
+
+    const QString thumbnail = tempDir.filePath(QStringLiteral("hdr.webp"));
+    QVERIFY(Thumbnailer::generateVideoThumbnail(hdrPath, thumbnail, ffmpeg));
+    QVERIFY(isNear(qGreen(QImage(thumbnail).pixel(100, 100)), 170));
+
+    ExportQueue queue(&db, nullptr, nullptr, nullptr);
+    QSignalSpy completed(&queue, &ExportQueue::jobCompleted);
+    const auto finished = [&](int job) {
+        const qsizetype before = completed.count();
+        return job != 0 && queue.waitForIdle() && completed.count() == before + 1 ? completed.last().at(1).toString() : QString();
+    };
+    const QString sized = finished(queue.enqueueTargetSizeExport(hdrClip, 0, 2000, 5.0, false));
+    QVERIFY(isNear(greyAt(sized, QStringLiteral("1")), 170));
+    QVERIFY(!Thumbnailer::probeVideo(sized).hdr);
+
+    const QString gif = finished(queue.enqueueAnimatedExport(hdrClip, 0, 2000, QStringLiteral("gif"), 320, 10));
+    QVERIFY(isNear(greyAt(gif, QStringLiteral("1")), 170));
+
+    const QString merged = finished(queue.enqueueMerge({hdrClip, plainClip}));
+    QVERIFY(isNear(greyAt(merged, QStringLiteral("1")), 170));
+    QVERIFY(isNear(greyAt(merged, QStringLiteral("3")), 40));
+
+    // A plain trim copies the picture and stays HDR.
+    QVERIFY(Thumbnailer::probeVideo(finished(queue.enqueueLosslessTrim(hdrClip, 0, 1500))).hdr);
+
+    // The colour table lives below the user's name, which may hold anything.
+    const QString odd = tempDir.filePath(QStringLiteral("o'n [a], b;c"));
+    QVERIFY(QDir().mkpath(odd));
+    const QString table = odd + QStringLiteral("/t.cube");
+    QFile file(table);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n");
+    file.close();
+    QProcess proc;
+    proc.start(ffmpeg, {QStringLiteral("-loglevel"), QStringLiteral("error"), QStringLiteral("-i"), hdrPath,
+        QStringLiteral("-vf"), QStringLiteral("format=gbrp10le,lut3d=file=%1").arg(hdr::escapeFilterPath(table)),
+        QStringLiteral("-frames:v"), QStringLiteral("1"), QStringLiteral("-f"), QStringLiteral("null"), QStringLiteral("-")});
+    QVERIFY(proc.waitForFinished(25000));
+    QCOMPARE(proc.exitCode(), 0);
 }
 
 QTEST_MAIN(TestExport)
