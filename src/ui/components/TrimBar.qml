@@ -13,6 +13,20 @@ Item {
     property bool hasRange: false
     property var bookmarks: []
     readonly property bool dragging: area.pressed
+    readonly property bool hovered: area.containsMouse
+    // Where the pointer asked to be; the picture follows a moment later.
+    property double askedMs: -1
+
+    onPositionMsChanged: {
+        if (!area.pressed && Math.abs(bar.positionMs - bar.askedMs) < 60)
+            bar.askedMs = -1
+    }
+
+    Timer {
+        running: bar.askedMs >= 0 && !area.pressed
+        interval: 400
+        onTriggered: bar.askedMs = -1
+    }
 
     signal seekRequested(double ms, bool settled)
     signal rangeRequested(double startMs, double endMs)
@@ -107,7 +121,7 @@ Item {
 
     Rectangle {
         visible: bar.durationMs > 0
-        x: Math.round(Math.max(0, Math.min(1, bar.positionMs / Math.max(1, bar.durationMs))) * (bar.width - width))
+        x: Math.round(Math.max(0, Math.min(1, (bar.askedMs >= 0 ? bar.askedMs : bar.positionMs) / Math.max(1, bar.durationMs))) * (bar.width - width))
         y: -5
         width: 2
         height: parent.height + 10
@@ -169,6 +183,7 @@ Item {
             if (area.part === "slide") {
                 const start = Math.max(0, Math.min(bar.durationMs - area.slideLength, bar.msAt(xPos) - area.slideFromMs))
                 bar.rangeRequested(start, start + area.slideLength)
+                bar.askedMs = start
                 bar.seekRequested(start, settled)
                 return
             }
@@ -177,6 +192,7 @@ Item {
                 bar.rangeRequested(Math.min(ms, bar.endMs - 300), bar.endMs)
             else if (area.part === "end")
                 bar.rangeRequested(bar.startMs, Math.max(ms, bar.startMs + 300))
+            bar.askedMs = ms
             bar.seekRequested(ms, settled)
         }
 
@@ -214,6 +230,7 @@ Item {
             if (area.moved || area.part === "seek")
                 area.apply(mouse.x, true)
         }
+        onCanceled: if (bar.askedMs >= 0) bar.seekRequested(bar.askedMs, true)
         onDoubleClicked: bar.rangeCleared()
     }
 }

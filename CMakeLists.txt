@@ -167,6 +167,7 @@ qt_add_qml_module(fragman_ui
     SOURCES
         src/editor/MpvItem.h
         src/editor/MpvItem.cpp
+        src/editor/ScrubFrames.cpp
         src/ui/WaveformItem.h
         src/ui/WaveformItem.cpp
     QML_FILES

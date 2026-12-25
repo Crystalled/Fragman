@@ -1259,21 +1259,15 @@ Item {
                             view.player.play()
                         }
                     }
+                    onHoveredChanged: if (hovered && view.player) view.player.prepareScrub()
                     onSeekRequested: function(ms, settled) {
-                        if (view.player && (settled || !seekLimiter.running)) {
-                            view.player.seek(ms / 1000)
-                            seekLimiter.restart()
-                        }
+                        if (view.player)
+                            view.player.scrub(ms / 1000, settled)
                     }
                     onRangeRequested: function(startMs, endMs) {
                         editorController.setTrimRangeMs(Math.round(startMs), Math.round(endMs))
                     }
                     onRangeCleared: editorController.resetTrim()
-
-                    Timer {
-                        id: seekLimiter
-                        interval: 45
-                    }
                 }
             }
         }

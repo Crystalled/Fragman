@@ -199,21 +199,14 @@ Window {
             startMs: editorController.trimStartMs
             endMs: editorController.trimEndMs
             hasRange: editorController.hasTrimRange
+            onHoveredChanged: if (hovered) player.prepareScrub()
             onSeekRequested: function(ms, settled) {
-                if (settled || !limiter.running) {
-                    player.seek(ms / 1000)
-                    limiter.restart()
-                }
+                player.scrub(ms / 1000, settled)
             }
             onRangeRequested: function(startMs, endMs) {
                 editorController.setTrimRangeMs(Math.round(startMs), Math.round(endMs))
             }
             onRangeCleared: editorController.resetTrim()
-
-            Timer {
-                id: limiter
-                interval: 45
-            }
         }
     }
 }

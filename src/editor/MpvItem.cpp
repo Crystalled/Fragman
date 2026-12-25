@@ -1,5 +1,7 @@
 #include "editor/MpvItem.h"
 
+#include "editor/ScrubFrames.h"
+
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QFile>
@@ -128,9 +130,23 @@ int nodeInt(const mpv_node* node, int fallback = 0)
 
 MpvItem::MpvItem(QQuickItem* parent)
     : QQuickItem(parent)
+    , m_scrubFrames(new ScrubFrames(this))
+    , m_scrubRest(new QTimer(this))
+    , m_scrubGuard(new QTimer(this))
     , m_audioMixTimer(new QTimer(this))
     , m_trimClampTimer(new QTimer(this))
 {
+    // A seek that reports nothing back must not hold up the ones after it.
+    m_scrubGuard->setSingleShot(true);
+    m_scrubGuard->setInterval(700);
+    connect(m_scrubGuard, &QTimer::timeout, this, &MpvItem::scrubArrived);
+    m_scrubRest->setSingleShot(true);
+    m_scrubRest->setInterval(90);
+    connect(m_scrubRest, &QTimer::timeout, this, [this]() {
+        if (!m_scrubInFlight && m_nextScrub) {
+            sendScrub(*std::exchange(m_nextScrub, std::nullopt));
+        }
+    });
     std::setlocale(LC_NUMERIC, "C");
     setFlag(ItemHasContents, true);
     setClip(true);
@@ -322,6 +338,7 @@ void MpvItem::processMpvEvents()
             break;
         }
         case MPV_EVENT_PLAYBACK_RESTART: {
+            scrubArrived();
             if (m_postLoadRestartPending && m_loaded) {
                 const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
                 if (m_playing || nowMs > m_postLoadGuardUntilMs || m_postLoadSnapCount >= 4) {
@@ -749,6 +766,9 @@ void MpvItem::setSource(const QUrl& url)
     m_previewGainDirty = false;
     m_needsBufferClear = true;
     m_frameDirty.store(true);
+    m_resumeAfterScrub = false;
+    finishScrub();
+    m_scrubFrames->clear();
     setPlaybackSpeed(1.0);
     emit sourceChanged();
     emit loadedChanged();
@@ -882,7 +902,7 @@ void MpvItem::scheduleTrimClamp()
 
 void MpvItem::applyTrimClampNow()
 {
-    if (!m_loaded || !hasEffectiveTrimRange()) {
+    if (!m_loaded || m_scrubbing || !hasEffectiveTrimRange()) {
         return;
     }
     if (m_position < m_trimStartSec - 0.04) {
@@ -1073,6 +1093,107 @@ void MpvItem::seek(double seconds)
 #endif
 }
 
+void MpvItem::prepareScrub()
+{
+#ifdef FRAGMAN_HAS_LIBMPV
+    if (!m_mpv || !m_loaded || !m_source.isLocalFile()) {
+        return;
+    }
+    // The small pictures would show HDR video in the wrong colours.
+    char* transfer = mpv_get_property_string(m_mpv, "video-params/gamma");
+    const QByteArray gamma(transfer);
+    mpv_free(transfer);
+    if (gamma != "pq" && gamma != "hlg") {
+        m_scrubFrames->load(m_source.toLocalFile(), m_duration);
+    }
+#endif
+}
+
+void MpvItem::scrub(double seconds, bool settled)
+{
+    if (!m_loaded) {
+        return;
+    }
+    if (!m_scrubbing) {
+        m_scrubbing = true;
+        m_resumeAfterScrub = false;
+    } else if (m_playing && !settled) {
+        m_resumeAfterScrub = true;
+        pause();
+    }
+    m_scrubSettled = settled;
+    if (QImage quick = m_scrubFrames->at(seconds); !quick.isNull()) {
+        m_scrubImage = std::move(quick);
+        m_position = seconds;
+        emit positionChanged();
+        update();
+        if (!settled) {
+            m_nextScrub = seconds;
+            m_scrubRest->start();
+            return;
+        }
+    }
+    m_scrubRest->stop();
+    m_nextScrub.reset();
+    if (m_scrubInFlight) {
+        m_nextScrub = seconds;
+    } else {
+        sendScrub(seconds);
+    }
+}
+
+void MpvItem::sendScrub(double seconds)
+{
+    m_scrubInFlight = true;
+    m_scrubGuard->start();
+    seek(seconds);
+}
+
+void MpvItem::scrubArrived()
+{
+    if (!m_scrubInFlight) {
+        return;
+    }
+    m_scrubInFlight = false;
+    m_scrubGuard->stop();
+    if (m_scrubRest->isActive()) {
+        return;
+    }
+    if (m_nextScrub) {
+        sendScrub(*std::exchange(m_nextScrub, std::nullopt));
+        return;
+    }
+    hideScrubImage();
+    if (m_scrubSettled) {
+        finishScrub();
+    }
+}
+
+void MpvItem::hideScrubImage()
+{
+    if (!m_scrubImage.isNull()) {
+        m_scrubImage = QImage();
+        m_frameDirty.store(true);
+        update();
+    }
+}
+
+void MpvItem::finishScrub()
+{
+    const bool resume = m_resumeAfterScrub && m_loaded;
+    m_scrubbing = false;
+    m_scrubSettled = false;
+    m_scrubInFlight = false;
+    m_resumeAfterScrub = false;
+    m_nextScrub.reset();
+    m_scrubGuard->stop();
+    m_scrubRest->stop();
+    hideScrubImage();
+    if (resume) {
+        play();
+    }
+}
+
 void MpvItem::seekRelative(double deltaSeconds)
 {
 #ifdef FRAGMAN_HAS_LIBMPV
@@ -1148,6 +1269,9 @@ void MpvItem::stop()
     m_needsBufferClear = true;
     m_frameDirty.store(false);
     m_swBuffer = QImage();
+    m_resumeAfterScrub = false;
+    finishScrub();
+    m_scrubFrames->clear();
     setPlaybackSpeed(1.0);
     emit loadedChanged();
     emit playingChanged();
@@ -1322,6 +1446,14 @@ QSGNode* MpvItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
     const bool dirty = m_frameDirty.exchange(false);
 
     auto* node = static_cast<QSGSimpleTextureNode*>(oldNode);
+    const bool showSmall = !m_scrubImage.isNull() && node;
+    if (showSmall && !hasNewMpvFrame && !needsClear) {
+        if (QSGTexture* tex = window()->createTextureFromImage(m_scrubImage, QQuickWindow::TextureIsOpaque)) {
+            node->setTexture(tex);
+            node->setRect(computeZoomedNodeRect());
+        }
+        return node;
+    }
     if (!(hasNewMpvFrame || needsClear || !node || dirty)) {
         const QRectF targetRect = computeZoomedNodeRect();
         if (node->rect() != targetRect) {
@@ -1372,7 +1504,7 @@ QSGNode* MpvItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
         node->setFiltering(QSGTexture::Linear);
     }
 
-    QSGTexture* tex = window()->createTextureFromImage(m_swBuffer, QQuickWindow::TextureIsOpaque);
+    QSGTexture* tex = window()->createTextureFromImage(showSmall ? m_scrubImage : m_swBuffer, QQuickWindow::TextureIsOpaque);
     if (tex) {
         node->setTexture(tex);
         node->setRect(computeZoomedNodeRect());

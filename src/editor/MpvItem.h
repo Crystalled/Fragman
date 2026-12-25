@@ -9,6 +9,7 @@
 #include <QVariantList>
 
 #include <atomic>
+#include <optional>
 
 class QTimer;
 
@@ -17,6 +18,8 @@ struct mpv_render_context;
 struct mpv_node;
 
 namespace fragman {
+
+class ScrubFrames;
 
 class MpvItem : public QQuickItem {
     Q_OBJECT
@@ -94,6 +97,10 @@ public:
     Q_INVOKABLE void togglePlayPause();
     Q_INVOKABLE void seek(double seconds);
     Q_INVOKABLE void seekRelative(double deltaSeconds);
+    // For dragging along the timeline. Shows the small pictures from prepareScrub() when they are there
+    // and the exact one once the pointer rests. The last call of a drag passes settled.
+    Q_INVOKABLE void prepareScrub();
+    Q_INVOKABLE void scrub(double seconds, bool settled);
     Q_INVOKABLE void stepFrameForward();
     Q_INVOKABLE void stepFrameBackward();
     Q_INVOKABLE void stop();
@@ -144,6 +151,10 @@ private:
     void scheduleTrimClamp();
     void applyTrimClampNow();
     void syncSeekExact(double seconds);
+    void sendScrub(double seconds);
+    void scrubArrived();
+    void finishScrub();
+    void hideScrubImage();
     void refreshTrackListFromMpv();
     bool updateTrackGainDbInternal(int trackId, double gainDb, bool applyNow);
     void applyAudioMixing(bool restorePosition = true);
@@ -177,6 +188,15 @@ private:
     bool m_postLoadRestartPending = false;
     qint64 m_postLoadGuardUntilMs = 0;
     int m_postLoadSnapCount = 0;
+    bool m_scrubbing = false;
+    bool m_scrubSettled = false;
+    bool m_scrubInFlight = false;
+    bool m_resumeAfterScrub = false;
+    std::optional<double> m_nextScrub;
+    QImage m_scrubImage;
+    ScrubFrames* m_scrubFrames = nullptr;
+    QTimer* m_scrubRest = nullptr;
+    QTimer* m_scrubGuard = nullptr;
     bool m_loop = false;
     bool m_trimRangeActive = false;
     double m_trimStartSec = 0.0;

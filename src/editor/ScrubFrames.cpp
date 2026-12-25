@@ -1,0 +1,111 @@
+#include "editor/ScrubFrames.h"
+
+#include "library/Thumbnailer.h"
+
+#include <QProcess>
+#include <QThread>
+
+#include <algorithm>
+#include <cmath>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <sys/resource.h>
+#endif
+
+namespace fragman {
+
+namespace {
+
+constexpr double kLongestClipSec = 300.0;
+constexpr double kMostFrames = 480.0;
+constexpr double kFramesPerSecond = 24.0;
+
+}
+
+ScrubFrames::ScrubFrames(QObject* parent) : QObject(parent) {}
+
+ScrubFrames::~ScrubFrames() { clear(); }
+
+void ScrubFrames::clear()
+{
+    if (m_process) {
+        m_process->disconnect(this);
+        if (m_process->state() != QProcess::NotRunning) {
+            m_process->kill();
+            m_process->waitForFinished(500);
+        }
+        m_process.reset();
+    }
+    m_path.clear();
+    m_pending.clear();
+    m_frames.clear();
+    m_rate = 0.0;
+}
+
+void ScrubFrames::load(const QString& path, double durationSec)
+{
+    if (path == m_path) {
+        return;
+    }
+    clear();
+    const QString ffmpeg = Thumbnailer::resolveFfmpegExecutable();
+    if (ffmpeg.isEmpty() || durationSec <= 0.2 || durationSec > kLongestClipSec) {
+        return;
+    }
+    m_path = path;
+    m_rate = std::min(kFramesPerSecond, kMostFrames / durationSec);
+
+    m_process = std::make_unique<QProcess>();
+#ifdef _WIN32
+    m_process->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args) {
+        args->flags |= CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS;
+    });
+#else
+    m_process->setChildProcessModifier([]() { setpriority(PRIO_PROCESS, 0, 10); });
+#endif
+    m_process->setProcessEnvironment(Thumbnailer::childEnvironment(ffmpeg));
+    m_process->setStandardErrorFile(QProcess::nullDevice());
+    connect(m_process.get(), &QProcess::readyReadStandardOutput, this, &ScrubFrames::takeFrames);
+    m_process->start(ffmpeg, {
+        QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-nostdin"),
+        QStringLiteral("-threads"), QString::number(std::max(2, QThread::idealThreadCount() / 2)),
+        QStringLiteral("-i"), path,
+        QStringLiteral("-map"), QStringLiteral("0:v:0"),
+        QStringLiteral("-vf"),
+        QStringLiteral("fps=%1,scale=960:-2:flags=fast_bilinear:out_color_matrix=bt601:out_range=full,format=yuvj420p")
+            .arg(m_rate, 0, 'f', 4),
+        QStringLiteral("-c:v"), QStringLiteral("mjpeg"), QStringLiteral("-q:v"), QStringLiteral("5"),
+        QStringLiteral("-f"), QStringLiteral("image2pipe"), QStringLiteral("pipe:1")}, QIODevice::ReadOnly);
+}
+
+void ScrubFrames::takeFrames()
+{
+    static const QByteArray kEnd = QByteArray::fromHex("ffd9");
+    const qsizetype searchFrom = std::max<qsizetype>(0, m_pending.size() - 1);
+    m_pending += m_process->readAllStandardOutput();
+    qsizetype start = 0;
+    qsizetype end = m_pending.indexOf(kEnd, searchFrom);
+    while (end >= 0) {
+        m_frames.append(m_pending.mid(start, end + 2 - start));
+        start = end + 2;
+        end = m_pending.indexOf(kEnd, start);
+    }
+    m_pending.remove(0, start);
+}
+
+QImage ScrubFrames::at(double seconds) const
+{
+    const auto index = static_cast<qsizetype>(std::lround(std::max(0.0, seconds) * m_rate));
+    // The last picture also stands for the moment after it; anything further has not arrived yet.
+    if (m_frames.isEmpty() || index > m_frames.size()) {
+        return {};
+    }
+    return QImage::fromData(m_frames.at(std::min(index, m_frames.size() - 1)), "JPG");
+}
+
+}
