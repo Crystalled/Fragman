@@ -7,9 +7,11 @@ import Fragman.UI
 ComboBox {
     id: combo
 
-    property int popupRadius: 4
+    // Shows every option in the font it names.
+    property bool fontPreview: false
     property int maxPopupHeight: 240
     property bool boldDisplay: false
+    readonly property bool popupScrolls: popupList.contentHeight > combo.maxPopupHeight
 
     implicitHeight: 38
     leftPadding: 14
@@ -78,14 +80,15 @@ ComboBox {
     }
 
     popup: Popup {
-        y: combo.height + 4
+        y: combo.height + 6
         width: combo.width
-        padding: 4
+        padding: 5
         margins: 6
 
         contentItem: ListView {
             id: popupList
             clip: true
+            spacing: 2
             boundsBehavior: Flickable.StopAtBounds
             pixelAligned: true
             implicitHeight: Math.min(combo.maxPopupHeight, contentHeight)
@@ -99,8 +102,8 @@ ComboBox {
         }
 
         background: Rectangle {
-            radius: combo.popupRadius
-            color: Theme.surfaceHover
+            radius: Theme.pillRadius + 2
+            color: Theme.surfaceCard
             border.width: Theme.borderWidth
             border.color: Theme.hairlineStrong
         }
@@ -123,7 +126,7 @@ ComboBox {
             return ""
         }
 
-        width: combo.width - 8
+        width: ListView.view ? ListView.view.width - (combo.popupScrolls ? 14 : 0) : 0
         height: 32
         highlighted: combo.highlightedIndex === delItem.index
 
@@ -133,8 +136,8 @@ ComboBox {
 
         topPadding: 0
         bottomPadding: 0
-        leftPadding: 10
-        rightPadding: 10
+        leftPadding: 9
+        rightPadding: 9
 
         contentItem: Item {
             Text {
@@ -143,7 +146,7 @@ ComboBox {
                 anchors.rightMargin: tick.visible ? 8 : 0
                 anchors.verticalCenter: parent.verticalCenter
                 text: delItem.resolvedText
-                font.family: Theme.fontSans
+                font.family: combo.fontPreview ? delItem.modelData[combo.valueRole] : Theme.fontSans
                 font.pixelSize: 14
                 font.weight: delItem.isSelected ? Font.DemiBold : Font.Medium
                 color: delItem.isSelected
@@ -152,22 +155,19 @@ ComboBox {
                 elide: Text.ElideRight
             }
 
-            Text {
+            GlyphIcon {
                 id: tick
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 visible: delItem.isSelected
-                text: "✓"
-                font.family: Theme.fontSans
-                font.pixelSize: 14
-                font.weight: Font.Bold
-                color: Theme.primary
+                name: "check"
+                tint: Theme.primary
             }
         }
 
         background: Rectangle {
-            radius: 3
-            color: delItem.highlighted ? Theme.surfacePressed : "transparent"
+            radius: Theme.pillRadius
+            color: delItem.highlighted ? Theme.surfaceRaised : "transparent"
         }
     }
 }

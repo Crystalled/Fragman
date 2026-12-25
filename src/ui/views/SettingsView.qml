@@ -335,14 +335,16 @@ Item {
 
     readonly property var fontOptions: {
         var candidates = Qt.platform.os === "windows"
-            ? ["Segoe UI", "Segoe UI Variable", "Inter", "Bahnschrift", "Calibri", "Trebuchet MS", "Consolas", "Cascadia Mono"]
-            : ["Inter", "Noto Sans", "DejaVu Sans", "Liberation Sans", "Cantarell", "Adwaita Sans", "JetBrains Mono", "Hack"]
+            ? ["Barlow", "Segoe UI", "Segoe UI Variable", "Inter", "Bahnschrift", "Calibri", "Trebuchet MS", "Consolas", "Cascadia Mono"]
+            : ["Barlow", "Inter", "Noto Sans", "DejaVu Sans", "Liberation Sans", "Cantarell", "Adwaita Sans", "JetBrains Mono", "Hack"]
         var installed = Qt.fontFamilies()
         var current = configManager.fontFamily
         var names = candidates.filter(function(name) { return name === current || installed.indexOf(name) >= 0 })
         if (current.length > 0 && names.indexOf(current) < 0)
             names.unshift(current)
-        return names.map(function(name) { return { value: name, label: name } })
+        return names.map(function(name) {
+            return { value: name, label: name === "Barlow" ? qsTr("Barlow (varsayılan)") : name }
+        })
     }
 
     function fontIndexFor(family) {
@@ -849,7 +851,6 @@ Item {
 
                         implicitWidth: 260
                         implicitHeight: 32
-                        popupRadius: view.cardRadius
                         maxPopupHeight: 200
                         model: monitorCombo.monOpts
                         textRole: "label"
@@ -1088,7 +1089,6 @@ Item {
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 200
                                     implicitHeight: 32
-                                    popupRadius: view.cardRadius
                                     model: sourceCombo.sourceOptions
                                     textRole: "label"
                                     currentIndex: view.sourceIndexFor(
@@ -1196,7 +1196,6 @@ Item {
                         visible: gamesColumn.otherGames.length > 0
                         implicitWidth: 220
                         implicitHeight: 36
-                        popupRadius: view.cardRadius
                         model: [{ label: qsTr("Oyun ekle") }].concat(gamesColumn.otherGames.map(name => ({ label: name })))
                         textRole: "label"
                         onActivated: function(index) {
@@ -1989,11 +1988,12 @@ Item {
 
                     DarkComboBox {
                         id: fontCombo
+                        objectName: "fontCombo"
 
                         implicitWidth: 210
                         implicitHeight: 34
-                        popupRadius: view.cardRadius
-                        maxPopupHeight: 280
+                        maxPopupHeight: 340
+                        fontPreview: true
                         model: view.fontOptions
                         textRole: "label"
                         valueRole: "value"

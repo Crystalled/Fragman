@@ -104,7 +104,6 @@ void AppCore::setupApplicationTypography() const
     appFont.setFeature(QFont::Tag("calt"), 1);
     appFont.setFeature(QFont::Tag("kern"), 1);
     appFont.setFeature(QFont::Tag("liga"), 1);
-    appFont.setFeature(QFont::Tag("ss03"), 1);
 #endif
     guiApp->setFont(appFont);
 }
