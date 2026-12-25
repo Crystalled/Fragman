@@ -62,14 +62,18 @@ Item {
         || view.resizeHeight !== editorController.cropPixelRect.height
     readonly property real outputSeconds: Math.max(0.1, editorController.trimmedDurationMs / 1000 / Math.max(0.25, view.speed))
     readonly property var sizePlan: view.exportMode === "target_size"
-        ? exportQueue.previewTargetSizePlan(view.exportTargetMb, view.outputSeconds, view.silent)
+        ? exportQueue.previewTargetSizePlan(Math.min(view.exportTargetMb, view.sizeRange.mostMb), view.outputSeconds, view.silent)
         : null
+    readonly property var sizeRange: exportQueue.sizeRange(editorController.fileSizeBytes, editorController.durationMs,
+        editorController.trimmedDurationMs, view.outputSeconds, view.silent)
+    readonly property bool sizeTooSmall: view.exportMode === "target_size" && view.exportTargetMb < view.sizeRange.leastMb
+    readonly property bool sizeTooBig: view.exportMode === "target_size" && view.exportTargetMb > view.sizeRange.mostMb
 
     readonly property string outputHeadline: {
         if (!view.isVideo)
             return view.resizeWidth + " × " + view.resizeHeight
         if (view.exportMode === "target_size")
-            return "≤ " + view.exportTargetMb + " MB"
+            return "≤ " + Math.min(view.exportTargetMb, view.sizeRange.mostMb) + " MB"
         if (view.exportMode === "animated")
             return view.animatedFormat === "gif" ? "GIF" : "WebP"
         if (editorController.cropEnabled || view.speedChanged || editorController.durationMs <= 0)
@@ -78,7 +82,7 @@ Item {
                 : view.speedText(view.speed)
         const megabytes = editorController.fileSizeBytes / 1048576
             * Math.min(1, editorController.trimmedDurationMs / editorController.durationMs)
-        return "≈ " + (megabytes < 10 ? megabytes.toFixed(1) : Math.round(megabytes)) + " MB"
+        return "≈ " + view.megabyteText(megabytes) + " MB"
     }
     readonly property string outputDetail: {
         const parts = []
@@ -168,7 +172,15 @@ Item {
             editorController.setCropNormalized(0.1, 0.1, 0.8, 0.8)
     }
 
+    function megabyteText(megabytes) {
+        return megabytes < 10 ? megabytes.toFixed(1) : String(Math.round(megabytes))
+    }
+
     function save() {
+        if (view.isVideo && view.sizeTooSmall) {
+            view.tool = "format"
+            return
+        }
         view.savedPath = ""
         view.saveError = ""
         if (!view.isVideo) {
@@ -792,6 +804,8 @@ Item {
                         visible: !exportQueue.busy
                         primary: true
                         text: view.savedPath.length > 0 ? qsTr("Yeniden kaydet") : qsTr("Kaydet")
+                        enabled: !view.isVideo || !view.sizeTooSmall
+                        opacity: enabled ? 1 : 0.35
                         tip: qsTr("Özgün dosya değişmez, yeni bir dosya oluşur (Ctrl+S)")
                         onClicked: view.save()
                     }
@@ -1129,8 +1143,15 @@ Item {
                 Label {
                     visible: view.sizePlan !== null
                     leftPadding: 8
-                    text: view.sizePlan ? view.sizePlan.summaryText : ""
-                    color: view.sizePlan && view.sizePlan.smartDownscaled ? Theme.statusWarning : Theme.mute
+                    text: {
+                        if (view.sizeTooSmall)
+                            return qsTr("Bu uzunluk en az %1 MB tutar").arg(view.sizeRange.leastMb)
+                        if (view.sizeTooBig)
+                            return qsTr("Klip zaten ≈ %1 MB, daha büyük sınır kaliteyi artırmaz").arg(view.megabyteText(view.sizeRange.sourceMb))
+                        return view.sizePlan ? view.sizePlan.summaryText : ""
+                    }
+                    color: view.sizeTooSmall ? Theme.statusDanger
+                        : view.sizeTooBig || (view.sizePlan && view.sizePlan.smartDownscaled) ? Theme.statusWarning : Theme.mute
                 }
 
                 Repeater {

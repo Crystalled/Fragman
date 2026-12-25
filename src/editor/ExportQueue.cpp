@@ -125,6 +125,13 @@ QString buildAudioFilterChain(double speed, double volPct)
 
 // Track ids follow the player: 1-based among the audio streams of the file.
 // An untouched mixer yields an empty list so the recorded master mix is kept.
+constexpr int kLowestVideoKbps = 250;
+constexpr int kLowestAudioKbps = 96;
+// The rest goes to the container.
+constexpr double kMuxShare = 0.94;
+// Encoding again needs some more than the source to look the same.
+constexpr double kReencodeRoom = 1.5;
+
 QList<ExportQueue::AudioTrackMix> parseAudioMix(const QVariantList& tracks)
 {
     QList<ExportQueue::AudioTrackMix> mix;
@@ -282,11 +289,11 @@ ExportQueue::TargetSizePlan ExportQueue::computeTargetSizePlan(
     TargetSizePlan plan;
     const double safeMb = std::max(1.0, targetSizeMb);
     const double safeDuration = std::max(0.25, durationSec);
-    const double totalKbps = (safeMb * 1024.0 * 8.0 * 0.94) / safeDuration;
-    const int effectiveAudio = (totalKbps < 900.0) ? std::min(audioBitrateKbps, 96) : audioBitrateKbps;
+    const double totalKbps = (safeMb * 1024.0 * 8.0 * kMuxShare) / safeDuration;
+    const int effectiveAudio = (totalKbps < 900.0) ? std::min(audioBitrateKbps, kLowestAudioKbps) : audioBitrateKbps;
 
     plan.audioBitrateKbps = effectiveAudio;
-    plan.videoBitrateKbps = std::max(250, static_cast<int>(std::floor(totalKbps)) - effectiveAudio);
+    plan.videoBitrateKbps = std::max(kLowestVideoKbps, static_cast<int>(std::floor(totalKbps)) - effectiveAudio);
 
     if (plan.videoBitrateKbps < 1200) {
         plan.targetWidth = 1280;
@@ -301,6 +308,21 @@ ExportQueue::TargetSizePlan ExportQueue::computeTargetSizePlan(
     }
 
     return plan;
+}
+
+QVariantMap ExportQueue::sizeRange(
+    qint64 fileSizeBytes, qint64 fullMs, qint64 partMs, double outputSec, bool audioMuted)
+{
+    constexpr double kMb = 1024.0 * 1024.0;
+    const double share = fullMs > 0 ? std::clamp(static_cast<double>(partMs) / static_cast<double>(fullMs), 0.0, 1.0) : 1.0;
+    const double sourceMb = static_cast<double>(fileSizeBytes) / kMb * share;
+    const double lowestKbps = kLowestVideoKbps + (audioMuted ? 0 : kLowestAudioKbps);
+    const double leastMb = std::ceil(lowestKbps * std::max(0.25, outputSec) / (1024.0 * 8.0 * kMuxShare));
+    return {
+        {QStringLiteral("sourceMb"), sourceMb},
+        {QStringLiteral("leastMb"), std::max(1.0, leastMb)},
+        {QStringLiteral("mostMb"), std::max({1.0, leastMb, std::ceil(sourceMb * kReencodeRoom)})},
+    };
 }
 
 QVariantMap ExportQueue::previewTargetSizePlan(double targetSizeMb, double durationSec, bool audioMuted) const
@@ -448,6 +470,12 @@ int ExportQueue::enqueueTargetSizeExport(
     const double volPct = std::clamp(audioVolumePct, 0.0, 100.0);
     const QList<AudioTrackMix> mix = parseAudioMix(audioTracks);
     const bool muted = audioMuted || volPct <= 0.5 || isSilentMix(mix);
+
+    // More than the clip already weighs would only make the file bigger, not better.
+    const qint64 partMs = std::min(effectiveEnd, durMs) - clampedStart;
+    const QVariantMap range = sizeRange(
+        srcInfo.size(), srcOpt->durationMs, partMs, static_cast<double>(partMs) / 1000.0 / speed, muted);
+    targetSizeMb = std::min(targetSizeMb, range.value(QStringLiteral("mostMb")).toDouble());
 
     Job job;
     job.id = m_nextJobId++;

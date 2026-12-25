@@ -192,6 +192,13 @@ void TestExport::testTargetSizeFormulaAndSmartDownscale()
     QCOMPARE(p4.smartDownscaled, true);
     QCOMPARE(p4.targetHeight, 720);
     QCOMPARE(p4.targetFps, 30);
+
+    // A 30 s part of a 60 s clip with 100 MB.
+    const QVariantMap range = ExportQueue::sizeRange(100LL * 1024 * 1024, 60000, 30000, 30.0, false);
+    QCOMPARE(range.value(QStringLiteral("sourceMb")).toDouble(), 50.0);
+    QCOMPARE(range.value(QStringLiteral("mostMb")).toDouble(), 75.0);
+    QCOMPARE(range.value(QStringLiteral("leastMb")).toDouble(), 2.0);
+    QCOMPARE(ExportQueue::sizeRange(100LL * 1024 * 1024, 600000, 600000, 600.0, false).value(QStringLiteral("leastMb")).toDouble(), 27.0);
 }
 
 void TestExport::testRealFfmpegLosslessTargetSizeAndAnimatedExports()

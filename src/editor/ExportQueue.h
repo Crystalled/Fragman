@@ -132,6 +132,10 @@ public:
         double durationSec,
         bool audioMuted = false) const;
 
+    // Smallest and largest size in MB that make sense for the part of a clip, 0 when unknown.
+    Q_INVOKABLE static QVariantMap sizeRange(
+        qint64 fileSizeBytes, qint64 fullMs, qint64 partMs, double outputSec, bool audioMuted);
+
     Q_INVOKABLE int enqueueLosslessTrim(
         qint64 mediaId,
         qint64 startMs,
