@@ -852,7 +852,8 @@ bool WindowsObsBackend::ensureActivePipeline()
         }
         obs_data_set_int(vSettings, "method", m_forceMonitorWgc ? 2 : 0);
         obs_data_set_bool(vSettings, "capture_cursor", true);
-        obs_data_set_bool(vSettings, "force_sdr", false);
+        // Keeps the colours of an HDR desktop as they look on the screen when the clip itself is SDR.
+        obs_data_set_bool(vSettings, "force_sdr", !m_config.hdrEnabled);
     } else if (m_activeMethod == CaptureMethod::GameCaptureSignedHook) {
         obs_data_set_string(vSettings, "capture_mode", "any_fullscreen");
         obs_data_set_bool(vSettings, "capture_cursor", true);
