@@ -683,7 +683,8 @@ void LibraryModel::onVideoInfoReady(qint64 mediaId, qint64 durationMs, int width
                 {DurationMsRole, FormattedDurationRole, WidthRole, HeightRole, ResolutionTextRole});
             break;
         }
-    }}
+    }
+}
 
 void LibraryModel::onThumbnailReady(qint64 mediaId, const QString& thumbnailPath)
 {
