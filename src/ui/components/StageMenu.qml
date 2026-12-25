@@ -17,6 +17,7 @@ Menu {
 
     signal editRequested()
     signal renameRequested()
+    signal gameRequested()
     signal selectRequested()
     signal deleteRequested()
 
@@ -83,6 +84,11 @@ Menu {
         onTriggered: menu.mediaId === editorController.mediaId
             ? editorController.toggleFavorite()
             : libraryModel.toggleFavorite(menu.mediaId)
+    }
+    Entry {
+        visible: menu.selectable && menu.isVideo
+        text: qsTr("Oyunu değiştir")
+        onTriggered: menu.gameRequested()
     }
     Entry {
         visible: menu.selectable

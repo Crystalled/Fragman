@@ -113,6 +113,7 @@ public:
     // Selected items from the oldest to the newest.
     Q_INVOKABLE QVariantList selectedItems() const;
     Q_INVOKABLE QVariantList dragIds(qint64 mediaId) const;
+    Q_INVOKABLE void setGame(const QVariantList& mediaIds, const QString& gameName);
     Q_INVOKABLE bool deleteItem(qint64 mediaId, bool removeFileFromDisk = true);
     Q_INVOKABLE int deleteSelected(bool removeFilesFromDisk = true);
     Q_INVOKABLE void openFile(const QString& filePath) const;

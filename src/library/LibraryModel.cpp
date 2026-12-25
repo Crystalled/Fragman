@@ -778,6 +778,17 @@ void LibraryModel::toggleFavorite(qint64 mediaId)
     }
 }
 
+void LibraryModel::setGame(const QVariantList& mediaIds, const QString& gameName)
+{
+    QList<qint64> ids;
+    for (const QVariant& id : mediaIds) {
+        ids.append(id.toLongLong());
+    }
+    if (m_db && m_db->isOpen() && m_db->setGame(ids, gameName) > 0) {
+        reloadEverywhere();
+    }
+}
+
 void LibraryModel::toggleSelection(qint64 mediaId)
 {
     if (m_selectedIds.contains(mediaId)) {

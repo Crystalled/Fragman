@@ -649,6 +649,14 @@ Item {
 
             StageButton {
                 implicitHeight: 38
+                visible: !view.screenshots
+                objectName: "gameButton"
+                text: qsTr("Oyunu değiştir")
+                onClicked: gamePanel.show(view.library.selectedItems().map(clip => clip.mediaId))
+            }
+
+            StageButton {
+                implicitHeight: 38
                 text: qsTr("Tümünü seç")
                 onClicked: view.library.selectAll()
             }
@@ -688,10 +696,21 @@ Item {
         }
     }
 
+    GamePanel {
+        id: gamePanel
+        objectName: "gamePanel"
+        games: view.library.sources.map(source => source.name).filter(name => name.length > 0)
+        onAccepted: function(ids, game) {
+            view.library.setGame(ids, game)
+            view.library.clearSelection()
+        }
+    }
+
     StageMenu {
         id: cardMenu
         selectable: true
         onEditRequested: view.editRequested(cardMenu.mediaId)
+        onGameRequested: gamePanel.show([cardMenu.mediaId])
         onSelectRequested: view.library.toggleSelection(cardMenu.mediaId)
         onDeleteRequested: view.library.deleteItem(cardMenu.mediaId, true)
     }

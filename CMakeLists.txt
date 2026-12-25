@@ -190,6 +190,7 @@ qt_add_qml_module(fragman_ui
         src/ui/components/PlayPulse.qml
         src/ui/components/FileDrag.qml
         src/ui/components/MergePanel.qml
+        src/ui/components/GamePanel.qml
         src/ui/components/KeyBox.qml
         src/ui/components/StagePanel.qml
         src/ui/components/IntroPanel.qml
