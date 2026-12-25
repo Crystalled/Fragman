@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Layouts
 import Fragman.UI
 
 ComboBox {
@@ -132,26 +131,31 @@ ComboBox {
             cursorShape: Qt.PointingHandCursor
         }
 
-        contentItem: RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
-            spacing: 8
+        topPadding: 0
+        bottomPadding: 0
+        leftPadding: 10
+        rightPadding: 10
 
+        contentItem: Item {
             Text {
-                Layout.fillWidth: true
+                anchors.left: parent.left
+                anchors.right: tick.visible ? tick.left : parent.right
+                anchors.rightMargin: tick.visible ? 8 : 0
+                anchors.verticalCenter: parent.verticalCenter
                 text: delItem.resolvedText
                 font.family: Theme.fontSans
                 font.pixelSize: 14
-                font.weight: (delItem.highlighted || delItem.isSelected) ? Font.Bold : Font.Normal
+                font.weight: delItem.isSelected ? Font.DemiBold : Font.Medium
                 color: delItem.isSelected
                     ? Theme.primary
                     : (delItem.highlighted ? Theme.ink : Theme.body)
-                verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
             }
 
             Text {
+                id: tick
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
                 visible: delItem.isSelected
                 text: "✓"
                 font.family: Theme.fontSans
@@ -162,7 +166,7 @@ ComboBox {
         }
 
         background: Rectangle {
-            radius: 5
+            radius: 3
             color: delItem.highlighted ? Theme.surfacePressed : "transparent"
         }
     }
