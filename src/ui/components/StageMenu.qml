@@ -13,6 +13,7 @@ Menu {
     property bool favorite: false
     property bool selectable: false
     property bool confirming: false
+    property bool trashed: false
     readonly property bool isVideo: menu.mediaType !== "screenshot"
 
     signal editRequested()
@@ -20,6 +21,7 @@ Menu {
     signal gameRequested()
     signal selectRequested()
     signal deleteRequested()
+    signal restoreRequested()
 
     component Entry: MenuItem {
         id: entry
@@ -71,22 +73,29 @@ Menu {
     onAboutToShow: menu.confirming = false
 
     Entry {
+        visible: menu.trashed
+        text: qsTr("Geri yükle")
+        onTriggered: menu.restoreRequested()
+    }
+    Entry {
+        visible: !menu.trashed
         text: menu.isVideo ? qsTr("Ayrıntılı düzenleyici") : qsTr("Düzenleyicide aç")
         onTriggered: menu.editRequested()
     }
     Entry {
-        visible: !menu.selectable
+        visible: !menu.selectable && !menu.trashed
         text: qsTr("Başlığı değiştir")
         onTriggered: menu.renameRequested()
     }
     Entry {
+        visible: !menu.trashed
         text: menu.favorite ? qsTr("Favorilerden çıkar") : qsTr("Favorilere ekle")
         onTriggered: menu.mediaId === editorController.mediaId
             ? editorController.toggleFavorite()
             : libraryModel.toggleFavorite(menu.mediaId)
     }
     Entry {
-        visible: menu.selectable && menu.isVideo
+        visible: menu.selectable && menu.isVideo && !menu.trashed
         text: qsTr("Oyunu değiştir")
         onTriggered: menu.gameRequested()
     }
@@ -95,21 +104,26 @@ Menu {
         text: qsTr("Seç")
         onTriggered: menu.selectRequested()
     }
-    Line {}
+    Line {
+        visible: !menu.trashed
+        height: visible ? implicitHeight : 0
+    }
     Entry {
+        visible: !menu.trashed
         text: qsTr("Dosya adını kopyala")
         onTriggered: clipMedia.copyText(menu.filePath.slice(menu.filePath.lastIndexOf("/") + 1))
     }
     Entry {
+        visible: !menu.trashed
         text: qsTr("Klasörde göster")
         onTriggered: libraryModel.revealInFolder(menu.filePath)
     }
     Line {}
     Entry {
         danger: true
-        text: menu.confirming ? qsTr("Silmeyi onayla") : qsTr("Sil")
+        text: menu.confirming ? qsTr("Silmeyi onayla") : menu.trashed ? qsTr("Kalıcı olarak sil") : qsTr("Sil")
         onTriggered: {
-            if (configManager.confirmBeforeDelete && !menu.confirming) {
+            if ((menu.trashed || configManager.confirmBeforeDelete) && !menu.confirming) {
                 Qt.callLater(function() {
                     menu.open()
                     menu.confirming = true

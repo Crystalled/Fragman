@@ -14,6 +14,7 @@ Item {
     readonly property real mediaId: card.item.mediaId || 0
     readonly property bool favorite: card.item.favorite === true
     readonly property bool selected: card.item.selected === true
+    readonly property bool trashed: card.item.trashed === true
     readonly property bool hovered: hover.hovered
 
     signal opened()
@@ -23,6 +24,7 @@ Item {
     signal copyRequested()
     signal deleteRequested()
     signal dragStarted()
+    signal restoreRequested()
 
     HoverHandler {
         id: hover
@@ -106,6 +108,7 @@ Item {
         }
 
         FileDrag {
+            enabled: !card.trashed
             onStarted: card.dragStarted()
         }
 
@@ -147,7 +150,7 @@ Item {
                 spacing: 4
 
                 StageButton {
-                    visible: !deleteButton.confirming && frame.width >= 136
+                    visible: !card.trashed && !deleteButton.confirming && frame.width >= 136
                     implicitHeight: 28
                     solid: true
                     glyph: "copy"
@@ -155,15 +158,25 @@ Item {
                     onClicked: card.copyRequested()
                 }
                 StageButton {
-                    visible: !deleteButton.confirming && frame.width >= 104
+                    visible: !card.trashed && !deleteButton.confirming && frame.width >= 104
                     implicitHeight: 28
                     solid: true
                     glyph: card.favorite ? "starFilled" : "star"
                     tip: card.favorite ? qsTr("Favorilerden çıkar") : qsTr("Favorilere ekle")
                     onClicked: card.favoriteToggled()
                 }
+                StageButton {
+                    objectName: "restoreButton"
+                    visible: card.trashed && !deleteButton.confirming
+                    implicitHeight: 28
+                    solid: true
+                    glyph: "restore"
+                    tip: qsTr("Geri yükle")
+                    onClicked: card.restoreRequested()
+                }
                 DeleteButton {
                     id: deleteButton
+                    permanent: card.trashed
                     implicitHeight: 28
                     solid: true
                     onConfirmed: card.deleteRequested()

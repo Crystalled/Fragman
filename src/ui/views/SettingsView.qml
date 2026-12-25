@@ -1753,7 +1753,7 @@ Item {
 
                 SettingRow {
                     titleText: qsTr("Otomatik depolama kotası")
-                    descriptionText: qsTr("Klasör belirlenen boyutu aştığında favori olmayan en eski kayıtları çöp kutusuna taşır.")
+                    descriptionText: qsTr("Klasör belirlenen boyutu aştığında önce çöp kutusundaki, ardından favori olmayan en eski kayıtları siler.")
 
                     ToggleSwitch {
                         checked: configManager.quotaEnabled

@@ -234,6 +234,8 @@ public:
         const QString& kind = QStringLiteral("info"));
     Q_INVOKABLE void dismissOsdNotification();
 
+    // Erases what has been in the trash for longer than LibraryModel::kTrashDays.
+    int eraseOldTrash();
     Q_INVOKABLE void setStartWithSystem(bool enabled);
     Q_INVOKABLE void setStartMinimizedToTray(bool enabled);
     Q_INVOKABLE bool setRunAsAdmin(bool enabled);

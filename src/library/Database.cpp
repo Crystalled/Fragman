@@ -1,4 +1,6 @@
 #include "library/Database.h"
+
+#include "library/FileTrash.h"
 #include "library/GameNames.h"
 
 #include <QDateTime>
@@ -308,6 +310,7 @@ bool Database::migrateSchema()
     sqlite3_stmt* stmt = nullptr;
     bool hasTitle = false;
     bool hasAudioPrograms = false;
+    bool hasDeletedAt = false;
     if (sqlite3_prepare_v2(m_db, "PRAGMA table_info(media_items);", -1, &stmt, nullptr) != SQLITE_OK) {
         return false;
     }
@@ -316,12 +319,17 @@ bool Database::migrateSchema()
         hasTitle = hasTitle || (name && qstrcmp(reinterpret_cast<const char*>(name), "title") == 0);
         hasAudioPrograms = hasAudioPrograms ||
             (name && qstrcmp(reinterpret_cast<const char*>(name), "audio_programs") == 0);
+        hasDeletedAt = hasDeletedAt || (name && qstrcmp(reinterpret_cast<const char*>(name), "deleted_at_ms") == 0);
     }
     sqlite3_finalize(stmt);
     if (!hasTitle && !executeSql("ALTER TABLE media_items ADD COLUMN title TEXT NOT NULL DEFAULT '';")) {
         return false;
     }
     if (!hasAudioPrograms && !executeSql("ALTER TABLE media_items ADD COLUMN audio_programs TEXT NOT NULL DEFAULT '';")) {
+        return false;
+    }
+
+    if (!hasDeletedAt && !executeSql("ALTER TABLE media_items ADD COLUMN deleted_at_ms INTEGER NOT NULL DEFAULT 0;")) {
         return false;
     }
 
@@ -399,6 +407,7 @@ MediaItem Database::readRow(sqlite3_stmt* stmt)
     item.tags = textCol(13);
     item.title = textCol(14);
     item.audioPrograms = textCol(15);
+    item.deletedAtMs = sqlite3_column_int64(stmt, 16);
     return item;
 }
 
@@ -572,6 +581,25 @@ int Database::assignAudioPrograms(qint64 sinceMs, qint64 untilMs, const QString&
     return changed;
 }
 
+bool Database::setTrashed(qint64 mediaId, const QString& newPath, qint64 deletedAtMs)
+{
+    QMutexLocker locker(&m_mutex);
+    sqlite3_stmt* stmt = nullptr;
+    if (!m_db || sqlite3_prepare_v2(m_db,
+            "UPDATE media_items SET file_path = ?1, file_name = ?2, deleted_at_ms = ?3 WHERE id = ?4;", -1, &stmt, nullptr) != SQLITE_OK) {
+        return false;
+    }
+    const QByteArray path = newPath.toUtf8();
+    const QByteArray name = QFileInfo(newPath).fileName().toUtf8();
+    sqlite3_bind_text(stmt, 1, path.constData(), path.size(), SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 2, name.constData(), name.size(), SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 3, deletedAtMs);
+    sqlite3_bind_int64(stmt, 4, mediaId);
+    const bool ok = sqlite3_step(stmt) == SQLITE_DONE && sqlite3_changes(m_db) > 0;
+    sqlite3_finalize(stmt);
+    return ok;
+}
+
 bool Database::deleteMedia(qint64 mediaId)
 {
     QMutexLocker locker(&m_mutex);
@@ -629,7 +657,7 @@ std::optional<MediaItem> Database::getById(qint64 mediaId) const
 
     const char* sql =
         "SELECT id, file_path, file_name, media_type, game_name, window_title, "
-        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title, audio_programs "
+        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title, audio_programs, deleted_at_ms "
         "FROM media_items WHERE id = ?1;";
 
     sqlite3_stmt* stmt = nullptr;
@@ -655,7 +683,7 @@ std::optional<MediaItem> Database::getByPath(const QString& filePath) const
 
     const char* sql =
         "SELECT id, file_path, file_name, media_type, game_name, window_title, "
-        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title, audio_programs "
+        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title, audio_programs, deleted_at_ms "
         "FROM media_items WHERE file_path = ?1;";
 
     sqlite3_stmt* stmt = nullptr;
@@ -681,7 +709,7 @@ QList<MediaItem> Database::queryMedia(const MediaQuery& query) const
         return items;
     }
 
-    QStringList conditions;
+    QStringList conditions{query.trashed ? QStringLiteral("deleted_at_ms <> 0") : QStringLiteral("deleted_at_ms = 0")};
     if (query.typeFilter == QStringLiteral("video")) {
         conditions << QStringLiteral("(media_type IN ('clip', 'recording'))");
     } else if (query.typeFilter == QStringLiteral("clip") ||
@@ -712,11 +740,9 @@ QList<MediaItem> Database::queryMedia(const MediaQuery& query) const
 
     QString sql = QStringLiteral(
         "SELECT id, file_path, file_name, media_type, game_name, window_title, "
-        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title, audio_programs "
+        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title, audio_programs, deleted_at_ms "
         "FROM media_items");
-    if (!conditions.isEmpty()) {
-        sql += QStringLiteral(" WHERE ") + conditions.join(QStringLiteral(" AND "));
-    }
+    sql += QStringLiteral(" WHERE ") + conditions.join(QStringLiteral(" AND "));
     sql += QStringLiteral(" ORDER BY ") + orderClause + QLatin1Char(';');
 
     const QByteArray sqlUtf8 = sql.toUtf8();
@@ -762,8 +788,8 @@ QList<MediaItem> Database::oldestNonFavoriteMedia() const
 
     const char* sql =
         "SELECT id, file_path, file_name, media_type, game_name, window_title, "
-        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title, audio_programs "
-        "FROM media_items WHERE favorite = 0 ORDER BY created_at_ms ASC, id ASC;";
+        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title, audio_programs, deleted_at_ms "
+        "FROM media_items WHERE favorite = 0 AND deleted_at_ms = 0 ORDER BY created_at_ms ASC, id ASC;";
     sqlite3_stmt* stmt = nullptr;
     if (sqlite3_prepare_v2(m_db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
         return items;
@@ -773,6 +799,15 @@ QList<MediaItem> Database::oldestNonFavoriteMedia() const
         items.append(readRow(stmt));
     }
     sqlite3_finalize(stmt);
+    return items;
+}
+
+QList<MediaItem> Database::trashedMedia() const
+{
+    MediaQuery query;
+    query.trashed = true;
+    QList<MediaItem> items = queryMedia(query);
+    std::stable_sort(items.begin(), items.end(), [](const MediaItem& a, const MediaItem& b) { return a.deletedAtMs < b.deletedAtMs; });
     return items;
 }
 
@@ -786,7 +821,7 @@ QStringList Database::distinctGames() const
 
     sqlite3_stmt* stmt = nullptr;
     if (sqlite3_prepare_v2(m_db,
-            "SELECT DISTINCT game_name FROM media_items WHERE game_name <> '' ORDER BY game_name COLLATE NOCASE ASC;", -1, &stmt, nullptr) != SQLITE_OK) {
+            "SELECT DISTINCT game_name FROM media_items WHERE game_name <> '' AND deleted_at_ms = 0 ORDER BY game_name COLLATE NOCASE ASC;", -1, &stmt, nullptr) != SQLITE_OK) {
         return games;
     }
     while (sqlite3_step(stmt) == SQLITE_ROW) {
@@ -807,7 +842,7 @@ Database::LibraryStats Database::libraryStats() const
         return stats;
     }
     sqlite3_stmt* stmt = nullptr;
-    if (sqlite3_prepare_v2(m_db, "SELECT COUNT(*), COALESCE(SUM(file_size_bytes), 0) FROM media_items;", -1, &stmt, nullptr) != SQLITE_OK) {
+    if (sqlite3_prepare_v2(m_db, "SELECT COUNT(*), COALESCE(SUM(file_size_bytes), 0) FROM media_items WHERE deleted_at_ms = 0;", -1, &stmt, nullptr) != SQLITE_OK) {
         return stats;
     }
     if (sqlite3_step(stmt) == SQLITE_ROW) {
@@ -828,6 +863,37 @@ qint64 Database::totalSizeBytes() const
     return libraryStats().totalSizeBytes;
 }
 
+// Deleted files the library does not know, because it was lost or started over, would take up space unseen.
+void Database::adoptTrash(const QString& outputDir, bool subfolderByGame)
+{
+    const QDir root(outputDir);
+    QStringList folders{root.absolutePath()};
+    for (const QFileInfo& dir : root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        folders.append(dir.absoluteFilePath());
+    }
+    for (const QString& folder : std::as_const(folders)) {
+        const QDir trash(folder + QLatin1Char('/') + QLatin1String(file_trash::kFolder));
+        if (!trash.exists()) {
+            continue;
+        }
+        for (const QFileInfo& file : trash.entryInfoList(QDir::Files)) {
+            if (getByPath(file.absoluteFilePath())) {
+                continue;
+            }
+            const QFileInfo original(file_trash::originalPath(file.absoluteFilePath()));
+            MediaItem item;
+            item.filePath = file.absoluteFilePath();
+            item.mediaType = inferMediaType(original);
+            item.gameName = inferGameName(original, root, subfolderByGame);
+            item.createdAtMs = file.lastModified().toMSecsSinceEpoch();
+            item.fileSizeBytes = file.size();
+            if (const qint64 id = upsertMedia(item); id > 0) {
+                setTrashed(id, item.filePath, QDateTime::currentMSecsSinceEpoch());
+            }
+        }
+    }
+}
+
 int Database::scanDirectory(const QString& outputDir, bool subfolderByGame)
 {
     if (outputDir.isEmpty()) {
@@ -837,6 +903,7 @@ int Database::scanDirectory(const QString& outputDir, bool subfolderByGame)
     if (!rootDir.exists()) {
         return 0;
     }
+    adoptTrash(outputDir, subfolderByGame);
 
     QHash<QString, QPair<qint64, qint64>> existing;
     {
@@ -874,7 +941,8 @@ int Database::scanDirectory(const QString& outputDir, bool subfolderByGame)
     while (it.hasNext()) {
         const QString filePath = it.next();
         if (filePath.contains(QStringLiteral("/.thumbs/")) ||
-            filePath.contains(QStringLiteral("\\.thumbs\\"))) {
+            filePath.contains(QStringLiteral("\\.thumbs\\")) ||
+            filePath.contains(QLatin1Char('/') + QLatin1String(file_trash::kFolder) + QLatin1Char('/'))) {
             continue;
         }
 

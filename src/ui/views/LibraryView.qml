@@ -15,6 +15,8 @@ Item {
     readonly property var library: view.screenshots ? shotModel : clipModel
     readonly property bool compact: view.width < 1000
     readonly property int sideMargin: 28
+    readonly property bool trash: view.library.section === "trash"
+    property bool confirmEmpty: false
 
     signal openRequested(real mediaId)
     signal editRequested(real mediaId)
@@ -26,6 +28,7 @@ Item {
         ]
         if (!view.screenshots)
             list.push({ value: "trimmed", label: qsTr("Kırpılanlar") })
+        list.push({ value: "trash", label: qsTr("Çöp kutusu") })
         return list
     }
 
@@ -50,7 +53,9 @@ Item {
 
     function openRow(row) {
         const id = view.library.idAt(row)
-        if (id > 0) {
+        if (id > 0 && view.trash) {
+            view.library.toggleSelection(id)
+        } else if (id > 0) {
             view.currentId = id
             view.openRequested(id)
         }
@@ -111,7 +116,11 @@ Item {
         view.forceActiveFocus()
         Qt.callLater(function() { grid.reveal(view.library.rowOf(view.currentId)) })
     }
-    Component.onDestruction: view.library.clearSelection()
+    Component.onDestruction: {
+        view.library.clearSelection()
+        if (view.trash)
+            view.library.section = "all"
+    }
 
     Shortcut {
         sequences: [StandardKey.Find]
@@ -144,6 +153,12 @@ Item {
         onTriggered: view.confirmBulkDelete = false
     }
 
+    Timer {
+        id: emptyReset
+        interval: 3000
+        onTriggered: view.confirmEmpty = false
+    }
+
     Connections {
         target: view.library
         function onSelectionChanged() {
@@ -152,6 +167,7 @@ Item {
         }
         function onFilterChanged() {
             grid.contentY = 0
+            view.confirmEmpty = false
         }
     }
 
@@ -194,7 +210,7 @@ Item {
 
         Rectangle {
             visible: entry.active && entry.large
-            y: entryText.y + entryText.height
+            y: entryText.y + entryText.height + 2
             width: Math.min(44, entryText.width)
             height: 3
             color: Theme.primary
@@ -294,6 +310,8 @@ Item {
         }
         Text {
             text: {
+                if (view.trash)
+                    return qsTr("çöp kutusunda")
                 const count = view.library.sectionCounts.all || 0
                 if (count === 1)
                     return view.screenshots ? qsTr("1 görüntü diskte") : qsTr("1 klip diskte")
@@ -391,6 +409,46 @@ Item {
             horizontalPad: 24
             currentValue: configManager.libraryCardSize
             onSelected: function(value) { appCore.setLibraryCardSize(value) }
+        }
+    }
+
+    RowLayout {
+        id: trashBar
+        anchors.left: toolbar.left
+        anchors.right: toolbar.right
+        anchors.top: toolbar.bottom
+        anchors.topMargin: visible ? 12 : 0
+        height: visible ? 38 : 0
+        visible: view.trash && (view.library.sectionCounts.trash || 0) > 0
+        enabled: !view.viewerOpen
+        spacing: 16
+
+        Text {
+            Layout.fillWidth: true
+            text: qsTr("Silinenler %1 gün saklanır, ardından kalıcı olarak kaldırılır.").arg(view.library.trashDays)
+            font.family: Theme.fontSans
+            font.pixelSize: 15
+            color: Theme.mute
+            wrapMode: Text.WordWrap
+            maximumLineCount: 2
+        }
+
+        StageButton {
+            objectName: "emptyTrash"
+            implicitHeight: 38
+            danger: view.confirmEmpty
+            text: view.confirmEmpty
+                ? qsTr("Onayla (%1)").arg(view.library.sectionCounts.trash || 0)
+                : qsTr("Çöp kutusunu boşalt")
+            onClicked: {
+                if (!view.confirmEmpty) {
+                    view.confirmEmpty = true
+                    emptyReset.restart()
+                    return
+                }
+                view.confirmEmpty = false
+                view.library.emptyTrash()
+            }
         }
     }
 
@@ -492,7 +550,7 @@ Item {
         objectName: "libraryGrid"
         anchors.left: side.right
         anchors.right: parent.right
-        anchors.top: toolbar.bottom
+        anchors.top: trashBar.bottom
         anchors.bottom: parent.bottom
         anchors.leftMargin: 24
         anchors.rightMargin: view.sideMargin - 10
@@ -556,6 +614,7 @@ Item {
                 onDeleteRequested: view.library.deleteItem(card.mediaId, true)
                 onMenuRequested: {
                     cardMenu.mediaId = card.mediaId
+                    cardMenu.trashed = card.trashed
                     cardMenu.filePath = card.item.filePath
                     cardMenu.mediaType = card.item.mediaType
                     cardMenu.favorite = card.favorite
@@ -568,7 +627,7 @@ Item {
     Column {
         id: emptyNote
 
-        readonly property bool nothingYet: (view.library.sectionCounts.all || 0) === 0
+        readonly property bool nothingYet: ((view.trash ? view.library.sectionCounts.trash : view.library.sectionCounts.all) || 0) === 0
 
         anchors.centerIn: grid
         visible: view.library.count === 0
@@ -580,6 +639,8 @@ Item {
                 if (!emptyNote.nothingYet)
                     return qsTr("Eşleşen bir şey yok")
                 return view.screenshots ? qsTr("Henüz ekran görüntüsü yok") : qsTr("Henüz klip yok")
+                if (view.trash)
+                    return qsTr("Çöp kutusu boş")
             }
             font: appCore.titleFont(44)
             color: Theme.ink
@@ -588,7 +649,9 @@ Item {
         Text {
             visible: emptyNote.nothingYet
             anchors.horizontalCenter: parent.horizontalCenter
-            text: view.screenshots
+            text: view.trash
+                ? qsTr("Silinenler %1 gün burada saklanır.").arg(view.library.trashDays)
+                : view.screenshots
                 ? qsTr("Aldığın ekran görüntüleri burada durur.")
                 : appCore.saveReplayShortcut.length > 0
                     ? qsTr("Oyundayken %1 tuşlarına bas, son %2 saniye buraya gelir.")
@@ -640,7 +703,16 @@ Item {
 
             StageButton {
                 implicitHeight: 38
-                visible: !view.screenshots && view.library.selectedCount > 1
+                visible: view.trash
+                objectName: "restoreSelected"
+                primary: true
+                text: qsTr("Geri yükle")
+                onClicked: view.library.restoreSelected()
+            }
+
+            StageButton {
+                implicitHeight: 38
+                visible: !view.screenshots && !view.trash && view.library.selectedCount > 1
                 objectName: "mergeButton"
                 primary: true
                 text: qsTr("Birleştir")
@@ -649,7 +721,7 @@ Item {
 
             StageButton {
                 implicitHeight: 38
-                visible: !view.screenshots
+                visible: !view.screenshots && !view.trash
                 objectName: "gameButton"
                 text: qsTr("Oyunu değiştir")
                 onClicked: gamePanel.show(view.library.selectedItems().map(clip => clip.mediaId))
@@ -672,9 +744,9 @@ Item {
                 danger: view.confirmBulkDelete
                 text: view.confirmBulkDelete
                     ? qsTr("Onayla (%1)").arg(view.library.selectedCount)
-                    : qsTr("Seçilenleri sil")
+                    : view.trash ? qsTr("Kalıcı olarak sil") : qsTr("Seçilenleri sil")
                 onClicked: {
-                    if (configManager.confirmBeforeDelete && !view.confirmBulkDelete) {
+                    if ((view.trash || configManager.confirmBeforeDelete) && !view.confirmBulkDelete) {
                         view.confirmBulkDelete = true
                         bulkDeleteReset.restart()
                         return

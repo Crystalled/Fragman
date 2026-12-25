@@ -10,13 +10,40 @@ StagePanel {
     id: panel
 
     readonly property var news: [
-        { title: qsTr("Klipleri birleştir"), text: qsTr("Klipler sayfasında birkaç klip seç, sıraya koy, tek video yap.") },
-        { title: qsTr("Sürükleyip bırak"), text: qsTr("Klibi tutup masaüstüne, tarayıcıya ya da Discord’a taşı.") },
-        { title: qsTr("Boşluk ile 2x"), text: qsTr("İzlerken boşluk tuşunu basılı tut, bırakınca normal hıza döner.") },
-        { title: qsTr("Oyuna özel ayar"), text: qsTr("Her oyun için ayrı klip süresi, kalite ve ses seç.") },
-        { title: qsTr("İki kat uzun klip"), text: qsTr("İkinci kısayol, seçtiğin sürenin iki katını kaydeder.") },
-        { title: qsTr("Sesler isim isim"), text: qsTr("Düzenleyicide kanallar Discord, Spotify ve oyun adıyla görünür.") },
-        { title: qsTr("Geri Dönüşüm Kutusu"), text: qsTr("Silinen klipler artık oraya gider, geri alabilirsin.") }
+        {
+            title: qsTr("Yeni özellikler"),
+            entries: [
+                { title: qsTr("Klip birleştirme"), text: qsTr("Seçilen klipler istenen sırayla tek bir videoda birleştirilebilir.") },
+                { title: qsTr("Çöp kutusu"), text: qsTr("Silinen klipler ve görüntüler 30 gün saklanır, bu süre içinde geri yüklenebilir.") },
+                { title: qsTr("Uzun klip kaydı"), text: qsTr("Ayrı bir kısayol, ayarlanan sürenin iki katı uzunluğunda klip kaydeder.") },
+                { title: qsTr("Oyuna özel ayarlar"), text: qsTr("Klip süresi, çözünürlük, kare hızı ve ses kanalları her oyun için ayrı belirlenebilir.") },
+                { title: qsTr("Sürükle ve bırak"), text: qsTr("Klipler doğrudan klasörlere ve diğer uygulamalara bırakılabilir.") },
+                { title: qsTr("Oynatma hızı"), text: qsTr("Klipler yavaşlatılarak, hızlandırılarak veya hızlı ileri sarılarak izlenebilir.") },
+                { title: qsTr("Özelleştirilebilir kısayollar"), text: qsTr("Oynatıcı, düzenleyici ve uygulama içi kısayollar ayarlardan değiştirilebilir.") },
+                { title: qsTr("Sorun bildirme"), text: qsTr("Sürüm, donanım ve günlük bilgilerini içeren bir rapor hazırlanıp gönderilebilir.") }
+            ]
+        },
+        {
+            title: qsTr("Değişiklikler"),
+            entries: [
+                { title: qsTr("Ses kanalı adları"), text: qsTr("Düzenleyicideki ses kanalları, kaydedilen uygulamanın adıyla gösterilir."), hidden: !panel.onWindows },
+                { title: qsTr("Zaman çizgisi"), text: qsTr("İleri geri sarma sırasında görüntü daha net ve akıcıdır.") },
+                { title: qsTr("İlk kurulum"), text: qsTr("Sistem dili ve donanıma uygun kayıt ayarları otomatik seçilir.") }
+            ]
+        },
+        {
+            title: qsTr("Düzeltilen sorunlar"),
+            entries: [
+                { title: qsTr("HDR ekranlarda siyah veya soluk renkli kaydedilen klipler"), hidden: !panel.onWindows },
+                { title: qsTr("Oyun klasörü yerine ana klasöre kaydedilen klipler") },
+                { title: qsTr("Oyun olarak algılanan tarayıcı, oynatıcı ve başlatıcılar") },
+                { title: qsTr("Uygulama açıkken başarısız olan kurulum"), hidden: !panel.onWindows }
+            ]
+        },
+        {
+            title: qsTr("Kaldırılanlar"),
+            entries: [{ title: qsTr("Arayüz yoğunluğu ayarı") }]
+        }
     ]
 
     width: Math.min(560, parent ? parent.width - 48 : 560)

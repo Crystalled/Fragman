@@ -31,6 +31,8 @@ struct MediaItem {
     QString title;
     // Programs heard on every audio track as JSON, {"track title": ["program", ...]}.
     QString audioPrograms;
+    // When it was moved to the trash, 0 for everything else.
+    qint64 deletedAtMs = 0;
 };
 
 struct BookmarkItem {
@@ -46,6 +48,7 @@ struct MediaQuery {
     QString gameFilter;
     QString searchText;
     QString sortOrder = QStringLiteral("date_desc");
+    bool trashed = false;
 };
 
 class Database {
@@ -75,6 +78,8 @@ public:
     int setGame(const QList<qint64>& mediaIds, const QString& gameName);
     bool setGameOfFile(const QString& filePath, const QString& gameName);
     int assignAudioPrograms(qint64 sinceMs, qint64 untilMs, const QString& audioPrograms);
+    // The file has already moved to newPath. A time of 0 takes the item out of the trash.
+    bool setTrashed(qint64 mediaId, const QString& newPath, qint64 deletedAtMs);
     bool deleteMedia(qint64 mediaId);
     int deleteMediaBatch(const QList<qint64>& mediaIds);
 
@@ -82,6 +87,8 @@ public:
     std::optional<MediaItem> getByPath(const QString& filePath) const;
     QList<MediaItem> queryMedia(const MediaQuery& query = {}) const;
     QList<MediaItem> oldestNonFavoriteMedia() const;
+    // The ones deleted first come first.
+    QList<MediaItem> trashedMedia() const;
 
     QStringList distinctGames() const;
     LibraryStats libraryStats() const;
@@ -101,6 +108,7 @@ private:
     bool initSchema();
     bool migrateSchema();
     void rememberMounts(const QStringList& mountRoots);
+    void adoptTrash(const QString& outputDir, bool subfolderByGame);
     static MediaItem readRow(sqlite3_stmt* stmt);
 
     mutable QMutex m_mutex;

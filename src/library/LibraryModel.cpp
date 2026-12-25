@@ -202,8 +202,15 @@ QVariantMap LibraryModel::itemAt(int row) const
     } else if (item.width > 0 && item.height > 0) {
         details.append(QStringLiteral("%1×%2").arg(item.width).arg(item.height));
     }
+    if (item.deletedAtMs > 0) {
+        constexpr qint64 kDayMs = 24LL * 60 * 60 * 1000;
+        const qint64 passed = std::max<qint64>(0, QDateTime::currentMSecsSinceEpoch() - item.deletedAtMs) / kDayMs;
+        const qint64 left = std::max<qint64>(1, kTrashDays - passed);
+        details = {left == 1 ? tr("1 gün kaldı") : tr("%1 gün kaldı").arg(left), formatBytes(item.fileSizeBytes)};
+    }
     details.removeAll(QString());
     return {
+        {QStringLiteral("trashed"), item.deletedAtMs > 0},
         {QStringLiteral("mediaId"), item.id},
         {QStringLiteral("filePath"), item.filePath},
         {QStringLiteral("mediaType"), item.mediaType},
@@ -539,7 +546,12 @@ bool LibraryModel::passesFilters(const MediaItem& item) const
         media_text::matches(item, m_searchQuery);
 }
 
-void LibraryModel::updateScope(const QList<MediaItem>& scope)
+bool LibraryModel::showsTrash() const
+{
+    return m_section == QStringLiteral("trash");
+}
+
+void LibraryModel::updateScope(const QList<MediaItem>& live, const QList<MediaItem>& trashed)
 {
     constexpr int kRateSamples = 5;
     int favorites = 0;
@@ -547,11 +559,13 @@ void LibraryModel::updateScope(const QList<MediaItem>& scope)
     qint64 sizeBytes = 0;
     QHash<QString, int> perSource;
     QList<const MediaItem*> measured;
-    for (const MediaItem& item : scope) {
-        favorites += item.favorite ? 1 : 0;
-        trimmed += isTrimmed(item) ? 1 : 0;
+    for (const MediaItem& item : showsTrash() ? trashed : live) {
         sizeBytes += item.fileSizeBytes;
         ++perSource[media_text::source(item)];
+    }
+    for (const MediaItem& item : live) {
+        favorites += item.favorite ? 1 : 0;
+        trimmed += isTrimmed(item) ? 1 : 0;
         if (item.durationMs > 0 && item.fileSizeBytes > 0 && !isTrimmed(item)) {
             measured.append(&item);
         }
@@ -582,7 +596,8 @@ void LibraryModel::updateScope(const QList<MediaItem>& scope)
         sources.append(QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("count"), perSource.value(name)}});
     }
     const QVariantMap counts{
-        {QStringLiteral("all"), static_cast<int>(scope.size())},
+        {QStringLiteral("all"), static_cast<int>(live.size())},
+        {QStringLiteral("trash"), static_cast<int>(trashed.size())},
         {QStringLiteral("favorites"), favorites},
         {QStringLiteral("trimmed"), trimmed},
     };
@@ -614,7 +629,12 @@ void LibraryModel::reloadItems(bool forceReset)
     query.sortOrder = m_sortOrder;
 
     QList<MediaItem> nextItems = m_db->queryMedia(query);
-    updateScope(nextItems);
+    query.trashed = true;
+    QList<MediaItem> trashedItems = m_db->queryMedia(query);
+    updateScope(nextItems, trashedItems);
+    if (showsTrash()) {
+        nextItems = std::move(trashedItems);
+    }
     nextItems.removeIf([this](const MediaItem& item) { return !passesFilters(item); });
     QSet<qint64> visibleIds;
     visibleIds.reserve(nextItems.size());
@@ -771,10 +791,18 @@ bool LibraryModel::isSelected(qint64 mediaId) const
     return m_selectedIds.contains(mediaId);
 }
 
-bool LibraryModel::removeItemFiles(const MediaItem& item, bool removeMediaFile) const
+bool LibraryModel::removeItem(const MediaItem& item, bool removeMediaFile) const
 {
-    if (removeMediaFile && QFileInfo::exists(item.filePath) && !file_trash::discard(item.filePath)) {
-        qWarning("LibraryModel: could not delete %s", qUtf8Printable(item.filePath));
+    if (removeMediaFile && item.deletedAtMs == 0 && QFileInfo::exists(item.filePath)) {
+        const QString path = file_trash::moveIn(item.filePath);
+        if (path.isEmpty()) {
+            qWarning("LibraryModel: could not delete %s", qUtf8Printable(item.filePath));
+            return false;
+        }
+        return m_db->setTrashed(item.id, path, QDateTime::currentMSecsSinceEpoch());
+    }
+    if (removeMediaFile && !file_trash::erase(item.filePath)) {
+        qWarning("LibraryModel: could not erase %s", qUtf8Printable(item.filePath));
         return false;
     }
     if (m_thumbnailer) {
@@ -783,7 +811,60 @@ bool LibraryModel::removeItemFiles(const MediaItem& item, bool removeMediaFile) 
     if (!item.thumbnailPath.isEmpty()) {
         QFile::remove(item.thumbnailPath);
     }
+    return m_db->deleteMedia(item.id);
+}
+
+bool LibraryModel::putBack(qint64 mediaId) const
+{
+    const std::optional<MediaItem> item = m_db->getById(mediaId);
+    if (!item || item->deletedAtMs == 0) {
+        return false;
+    }
+    const QString path = file_trash::moveOut(item->filePath);
+    if (path.isEmpty()) {
+        qWarning("LibraryModel: could not restore %s", qUtf8Printable(item->filePath));
+        return false;
+    }
+    return m_db->setTrashed(mediaId, path, 0);
+}
+
+bool LibraryModel::restoreItem(qint64 mediaId)
+{
+    if (!m_db || !m_db->isOpen() || !putBack(mediaId)) {
+        return false;
+    }
+    reloadEverywhere();
     return true;
+}
+
+int LibraryModel::restoreSelected()
+{
+    if (!m_db || !m_db->isOpen()) {
+        return 0;
+    }
+    int restored = 0;
+    for (const qint64 id : std::as_const(m_selectedIds)) {
+        restored += putBack(id) ? 1 : 0;
+    }
+    clearSelection();
+    reloadEverywhere();
+    return restored;
+}
+
+int LibraryModel::emptyTrash()
+{
+    if (!m_db || !m_db->isOpen()) {
+        return 0;
+    }
+    MediaQuery query;
+    query.typeFilter = m_typeFilter;
+    query.trashed = true;
+    int erased = 0;
+    for (const MediaItem& item : m_db->queryMedia(query)) {
+        erased += removeItem(item, true) ? 1 : 0;
+    }
+    reloadEverywhere();
+    return erased;
 }
 
 bool LibraryModel::deleteItem(qint64 mediaId, bool removeFileFromDisk)
@@ -802,11 +883,7 @@ bool LibraryModel::deleteItem(qint64 mediaId, bool removeFileFromDisk)
         m_thumbnailer->waitForDone();
     }
 #endif
-    if (!removeItemFiles(*existing, removeFileFromDisk)) {
-        return false;
-    }
-
-    const bool removed = m_db->deleteMedia(mediaId);
+    const bool removed = removeItem(*existing, removeFileFromDisk);
     if (removed) {
         m_selectedIds.remove(mediaId);
         emit selectionChanged();
@@ -826,15 +903,12 @@ int LibraryModel::deleteSelected(bool removeFilesFromDisk)
         m_thumbnailer->waitForDone();
     }
 #endif
-    QList<qint64> removable;
+    int deleted = 0;
     for (const qint64 id : std::as_const(m_selectedIds)) {
         const std::optional<MediaItem> item = m_db->getById(id);
-        if (item && removeItemFiles(*item, removeFilesFromDisk)) {
-            removable.append(id);
-        }
+        deleted += item && removeItem(*item, removeFilesFromDisk) ? 1 : 0;
     }
 
-    const int deleted = removable.isEmpty() ? 0 : m_db->deleteMediaBatch(removable);
     clearSelection();
     reloadEverywhere();
     return deleted;

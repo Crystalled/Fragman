@@ -448,6 +448,24 @@ void TestExport::testFolderQuotaPrunerPreservesFavorites()
     QVERIFY(QFileInfo::exists(newestNormal));
     QCOMPARE(core.database()->totalCount(), 2);
 
+    // What is in the trash goes first.
+    const QString deleted = writeSizedFile(QStringLiteral("deleted.mp4"), 20480, 600, false);
+    const auto trashedItem = core.database()->getByPath(deleted);
+    QVERIFY(trashedItem && core.libraryModel()->deleteItem(trashedItem->id, true));
+    QCOMPARE(core.database()->trashedMedia().size(), 1);
+    QCOMPARE(core.enforceStorageQuotaBytes(45000), 0);
+    QVERIFY(core.database()->trashedMedia().isEmpty());
+    QVERIFY(QFileInfo::exists(newestNormal));
+
+    // Old trash goes even without a limit.
+    const QString old = writeSizedFile(QStringLiteral("old.mp4"), 100, 600, false);
+    const qint64 oldId = core.database()->getByPath(old)->id;
+    QVERIFY(core.libraryModel()->deleteItem(oldId, true));
+    QCOMPARE(core.eraseOldTrash(), 0);
+    QVERIFY(core.database()->setTrashed(oldId, core.database()->getById(oldId)->filePath, 1));
+    QCOMPARE(core.eraseOldTrash(), 1);
+    QCOMPARE(core.database()->totalCount(), 2);
+
     const QString unplugged = writeSizedFile(QStringLiteral("unplugged.mp4"), 20480, 500, false);
     QVERIFY(QFile::rename(unplugged, unplugged + QStringLiteral(".away")));
     QCOMPARE(core.enforceStorageQuotaBytes(45000), 0);

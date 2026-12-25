@@ -27,6 +27,7 @@ class LibraryModel : public QAbstractListModel {
     Q_PROPERTY(QVariantMap sectionCounts READ sectionCounts NOTIFY scopeChanged)
     Q_PROPERTY(QVariantList sources READ sources NOTIFY scopeChanged)
     Q_PROPERTY(QString formattedScopeSize READ formattedScopeSize NOTIFY scopeChanged)
+    Q_PROPERTY(int trashDays READ trashDays CONSTANT)
     Q_PROPERTY(int revision READ revision NOTIFY revised)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
@@ -57,6 +58,8 @@ public:
 
     // Value of source() that lets every game or program through. An empty source means "unknown".
     static constexpr QLatin1StringView kAnySource{"*"};
+    // Deleted items are erased after this many days.
+    static constexpr int kTrashDays = 30;
 
     explicit LibraryModel(Database* db, Thumbnailer* thumbnailer = nullptr, QObject* parent = nullptr);
 
@@ -87,6 +90,7 @@ public:
     QVariantMap sectionCounts() const;
     QVariantList sources() const;
     QString formattedScopeSize() const;
+    int trashDays() const { return kTrashDays; }
     int revision() const;
     int selectedCount() const;
     bool hasSelection() const;
@@ -107,8 +111,12 @@ public:
     Q_INVOKABLE QVariantList selectedItems() const;
     Q_INVOKABLE QVariantList dragIds(qint64 mediaId) const;
     Q_INVOKABLE void setGame(const QVariantList& mediaIds, const QString& gameName);
+    // Moves to the trash, or erases what is there already.
     Q_INVOKABLE bool deleteItem(qint64 mediaId, bool removeFileFromDisk = true);
     Q_INVOKABLE int deleteSelected(bool removeFilesFromDisk = true);
+    Q_INVOKABLE bool restoreItem(qint64 mediaId);
+    Q_INVOKABLE int restoreSelected();
+    Q_INVOKABLE int emptyTrash();
     Q_INVOKABLE void revealInFolder(const QString& filePath) const;
     Q_INVOKABLE void copyFileToClipboard(const QString& filePath, const QString& mediaType) const;
 
@@ -129,10 +137,12 @@ private:
     void reloadItems(bool forceReset);
     void reloadEverywhere();
     void scheduleRevision();
-    void updateScope(const QList<MediaItem>& scope);
+    void updateScope(const QList<MediaItem>& live, const QList<MediaItem>& trashed);
     bool passesFilters(const MediaItem& item) const;
     void applyItems(QList<MediaItem> next, bool forceReset);
-    bool removeItemFiles(const MediaItem& item, bool removeMediaFile) const;
+    bool removeItem(const MediaItem& item, bool removeMediaFile) const;
+    bool putBack(qint64 mediaId) const;
+    bool showsTrash() const;
     static void openWithDesktop(const QString& localPath);
     static QString formatBytes(qint64 bytes);
     static QString formatDuration(qint64 durationMs);

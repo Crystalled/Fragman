@@ -105,6 +105,7 @@ private slots:
     void testSectionsSourcesAndFollowers();
     void testSessions();
     void testBackdropIsSmallAndOpaque();
+    void testTrash();
 };
 
 void TestLibrary::initTestCase()
@@ -112,6 +113,68 @@ void TestLibrary::initTestCase()
     fragman::file_trash::setPermanent(true);
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     qApp->setQuitOnLastWindowClosed(false);
+}
+
+void TestLibrary::testTrash()
+{
+    QTemporaryDir dir;
+    const QString file = dir.filePath(QStringLiteral("clips/VALORANT/VALORANT_2026-01-02_10-00-00.mp4"));
+    const auto write = [](const QString& path) {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile out(path);
+        QVERIFY(out.open(QIODevice::WriteOnly));
+        out.write("clip");
+    };
+    write(file);
+    Database db;
+    QVERIFY(db.open(dir.filePath(QStringLiteral("library.db"))));
+    QCOMPARE(db.scanDirectory(dir.filePath(QStringLiteral("clips")), true), 1);
+    const qint64 id = db.getByPath(file)->id;
+    QVERIFY(db.setFavorite(id, true));
+    QVERIFY(db.addBookmark(id, 500) > 0);
+
+    LibraryModel library(&db);
+    LibraryModel clips(&db);
+    clips.setTypeFilter(QStringLiteral("video"));
+    clips.follow(&library);
+    library.reload();
+
+    QVERIFY(clips.deleteItem(id));
+    QVERIFY(!QFileInfo::exists(file));
+    QCOMPARE(library.count() + clips.count() + db.totalCount(), 0);
+    QCOMPARE(clips.sectionCounts().value(QStringLiteral("trash")).toInt(), 1);
+    // Neither a scan nor the cleanup after it brings the file back or forgets it.
+    db.scanDirectory(dir.filePath(QStringLiteral("clips")), true);
+    QCOMPARE(db.pruneMissingFiles(), 0);
+    QCOMPARE(db.queryMedia().size() + db.trashedMedia().size(), 1);
+
+    clips.setSection(QStringLiteral("trash"));
+    QCOMPARE(clips.count(), 1);
+    QVERIFY(clips.itemAt(0).value(QStringLiteral("trashed")).toBool());
+
+    // Another clip took the name in the meantime.
+    write(file);
+    QVERIFY(clips.restoreItem(id));
+    const auto back = db.getById(id);
+    QCOMPARE(back->fileName, QStringLiteral("VALORANT_2026-01-02_10-00-00 (2).mp4"));
+    QVERIFY(QFileInfo::exists(back->filePath) && QFileInfo::exists(file));
+    QVERIFY(back->favorite && back->deletedAtMs == 0);
+    QCOMPARE(db.bookmarksForMedia(id).size(), 1);
+    QCOMPARE(clips.count(), 0);
+
+    // A library that starts over finds what is in the trash.
+    QVERIFY(clips.deleteItem(id));
+    const QString kept = db.getById(id)->filePath;
+    Database other;
+    QVERIFY(other.open(dir.filePath(QStringLiteral("other.db"))));
+    other.scanDirectory(dir.filePath(QStringLiteral("clips")), true);
+    QCOMPARE(other.queryMedia().size(), 1);
+    QCOMPARE(other.trashedMedia().size(), 1);
+    QCOMPARE(other.trashedMedia().first().gameName, QStringLiteral("VALORANT"));
+
+    QCOMPARE(clips.emptyTrash(), 1);
+    QVERIFY(!QFileInfo::exists(kept) && !db.getById(id));
+    QVERIFY(QFileInfo::exists(file));
 }
 
 void TestLibrary::testDatabaseCrudFilterSortAndBookmarks()

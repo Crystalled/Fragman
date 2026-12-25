@@ -105,8 +105,29 @@ void AppCore::setupLibrarySubsystem()
     }
 }
 
+int AppCore::eraseOldTrash()
+{
+    if (!m_database || !m_database->isOpen()) {
+        return 0;
+    }
+    const qint64 limit = QDateTime::currentMSecsSinceEpoch() - LibraryModel::kTrashDays * 24LL * 60 * 60 * 1000;
+    QList<qint64> erased;
+    for (const MediaItem& item : m_database->trashedMedia()) {
+        // Files on a drive that is not connected are left for later.
+        if (item.deletedAtMs < limit && QFileInfo::exists(item.filePath) && file_trash::erase(item.filePath)) {
+            QFile::remove(item.thumbnailPath);
+            erased.append(item.id);
+        }
+    }
+    if (m_database->deleteMediaBatch(erased) > 0 && m_libraryModel) {
+        m_libraryModel->reload();
+    }
+    return static_cast<int>(erased.size());
+}
+
 int AppCore::enforceStorageQuota()
 {
+    eraseOldTrash();
     if (!m_config || !m_config->quotaEnabled() || m_config->quotaMaxGb() <= 0) {
         return 0;
     }
@@ -120,7 +141,11 @@ int AppCore::enforceStorageQuotaBytes(qint64 maxBytes)
         return 0;
     }
 
+    const QList<MediaItem> trashed = m_database->trashedMedia();
     qint64 totalBytes = m_database->totalSizeBytes();
+    for (const MediaItem& item : trashed) {
+        totalBytes += QFileInfo::exists(item.filePath) ? item.fileSizeBytes : 0;
+    }
     if (totalBytes <= maxBytes) {
         return 0;
     }
@@ -139,6 +164,21 @@ int AppCore::enforceStorageQuotaBytes(qint64 maxBytes)
         if (!QFileInfo::exists(item.filePath)) {
             totalBytes -= std::max<qint64>(0, item.fileSizeBytes);
         }
+    }
+
+    QList<qint64> erased;
+    for (const MediaItem& item : trashed) {
+        if (totalBytes <= maxBytes) {
+            break;
+        }
+        if (QFileInfo::exists(item.filePath) && file_trash::erase(item.filePath)) {
+            QFile::remove(item.thumbnailPath);
+            erased.append(item.id);
+            totalBytes -= item.fileSizeBytes;
+        }
+    }
+    if (m_database->deleteMediaBatch(erased) > 0 && m_libraryModel) {
+        m_libraryModel->reload();
     }
 
     QList<qint64> idsToDelete;

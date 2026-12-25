@@ -47,6 +47,7 @@ Item {
 
         list.push(
             { id: "filter_favorites", label: qsTr("Favori klipler"), hint: qsTr("Yıldızlı klipleri listele"), shortcut: "" },
+            { id: "trash", label: qsTr("Çöp kutusu"), hint: qsTr("Silinen klipleri listele"), shortcut: "" },
             { id: "rescan", label: qsTr("Kütüphaneyi Yenile"), hint: qsTr("Kayıt klasörünü yeniden tara"), shortcut: "" },
             { id: "open_out", label: qsTr("Kayıt Klasörünü Aç"), hint: configManager.outputDirectory, shortcut: "" },
             { id: "tray_teardown", label: qsTr("Tepsiye Küçült"), hint: qsTr("Pencereyi kapatıp arka planda düşük bellekle çalışır"), shortcut: "" }
@@ -123,6 +124,11 @@ Item {
             clipModel.searchQuery = ""
             clipModel.source = "*"
             clipModel.section = "favorites"
+            palette.navigateTab(0)
+        } else if (cmdId === "trash") {
+            clipModel.searchQuery = ""
+            clipModel.source = "*"
+            clipModel.section = "trash"
             palette.navigateTab(0)
         } else if (cmdId === "rescan") {
             appCore.rescanLibrary()
