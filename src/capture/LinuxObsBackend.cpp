@@ -1008,6 +1008,8 @@ bool LinuxObsBackend::ensureActivePipeline()
             m_health = CaptureHealth::EncoderError;
             return false;
         }
+        // libobs leaves both at 0, which turns the picture black or green as soon as HDR is involved.
+        obs_set_video_levels(300.0f, 1000.0f);
         m_activeVideoSpec = vSpec;
         m_videoInitialized = true;
     }
