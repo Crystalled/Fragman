@@ -3661,6 +3661,13 @@ bool AppCore::eventFilter(QObject* watched, QEvent* event)
             if (me->button() == Qt::BackButton || me->button() == Qt::ForwardButton) {
                 return true;
             }
+        } else if (event->type() == QEvent::KeyRelease) {
+            const auto* ke = static_cast<const QKeyEvent*>(event);
+            if (ke->key() == Qt::Key_Space && !ke->isAutoRepeat()) {
+                emit spaceReleased();
+            }
+        } else if (event->type() == QEvent::FocusOut) {
+            emit spaceReleased();
         } else if (event->type() == QEvent::KeyPress) {
             const auto* ke = static_cast<const QKeyEvent*>(event);
             if (ke->key() == Qt::Key_Back) {

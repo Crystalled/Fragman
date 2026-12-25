@@ -233,10 +233,59 @@ Item {
         }
     }
 
+    // A tap plays or pauses, holding plays at double speed until it is let go.
+    Timer {
+        id: spaceHold
+
+        property bool down: false
+        property bool fast: false
+        property bool wasPlaying: false
+
+        function press() {
+            if (spaceHold.down || !view.player)
+                return
+            spaceHold.down = true
+            spaceHold.start()
+        }
+
+        function release() {
+            if (!spaceHold.down)
+                return
+            spaceHold.down = false
+            spaceHold.stop()
+            if (!spaceHold.fast) {
+                playPulse.toggle(view.player)
+                return
+            }
+            spaceHold.fast = false
+            if (view.player) {
+                view.player.playbackSpeed = view.speed
+                if (!spaceHold.wasPlaying)
+                    view.player.pause()
+            }
+        }
+
+        interval: 260
+        onTriggered: {
+            if (!view.player)
+                return
+            spaceHold.fast = true
+            spaceHold.wasPlaying = view.playing
+            view.player.playbackSpeed = 2
+            if (!spaceHold.wasPlaying)
+                view.player.play()
+        }
+    }
+
+    Connections {
+        target: appCore
+        function onSpaceReleased() { spaceHold.release() }
+    }
+
     Shortcut {
         sequences: ["Space"]
         enabled: view.keysEnabled && !view.screenshots
-        onActivated: playPulse.toggle(view.player)
+        onActivated: spaceHold.press()
     }
     Shortcut {
         sequences: ["Left"]
@@ -417,6 +466,25 @@ Item {
             }
 
             PlayPulse {
+            Rectangle {
+                objectName: "focusFastBadge"
+                visible: spaceHold.fast
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 18
+                width: fastText.implicitWidth + 24
+                height: 34
+                radius: Theme.pillRadius
+                color: Qt.rgba(0.027, 0.027, 0.031, 0.72)
+
+                Text {
+                    id: fastText
+                    anchors.centerIn: parent
+                    text: "2x"
+                    font: appCore.titleFont(22)
+                    color: Theme.primary
+                }
+            }
+
                 id: playPulse
                 objectName: "focusPlayPulse"
             }

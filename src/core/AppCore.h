@@ -303,6 +303,8 @@ signals:
     void watchdogStateChanged();
     void hotkeysChanged();
     void hotkeyCaptureChanged();
+    // The space bar was let go or the window lost the keyboard.
+    void spaceReleased();
     void metricsChanged();
     void gameActiveChanged();
     void osdChanged();
