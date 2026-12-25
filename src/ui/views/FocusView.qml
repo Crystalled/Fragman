@@ -621,7 +621,7 @@ Item {
                 DarkSlider {
                     id: volumeSlider
                     objectName: "focusVolume"
-                    visible: !view.screenshots
+                    visible: !view.screenshots && view.width >= 1000
                     Layout.preferredWidth: view.narrow ? 64 : 104
                     Layout.rightMargin: 6
                     from: 0
@@ -644,7 +644,7 @@ Item {
                     id: speedBox
                     objectName: "focusSpeed"
                     visible: !view.screenshots
-                    Layout.preferredWidth: 82
+                    Layout.preferredWidth: view.narrow ? 72 : 82
                     Layout.preferredHeight: 42
                     boldDisplay: true
                     model: view.speeds.map(speed => speed + "x")
