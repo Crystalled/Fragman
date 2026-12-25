@@ -83,6 +83,7 @@ ActiveWindowInfo buildActiveWindowInfo(
     info.width = std::max(0, width);
     info.height = std::max(0, height);
     info.isFullscreen = fullScreen;
+    info.processId = pid;
     info.executablePath = resolveExecutablePathFromPid(pid);
     if (!info.executablePath.empty()) {
         info.processName = extractBasename(info.executablePath);

@@ -5,6 +5,7 @@
 #include <QFont>
 #include <QIcon>
 #include <QElapsedTimer>
+#include <QSet>
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -94,9 +95,9 @@ class AppCore : public QObject {
     Q_PROPERTY(bool isUsingRecommendedEncoding READ isUsingRecommendedEncoding NOTIFY captureStateChanged)
     Q_PROPERTY(bool shouldDisableHwDecode READ shouldDisableHwDecode NOTIFY captureStateChanged)
     Q_PROPERTY(bool gameActive READ isGameActive NOTIFY gameActiveChanged)
-    Q_PROPERTY(QVariantList availableAudioSources READ availableAudioSources NOTIFY audioSourcesChanged)
     Q_PROPERTY(bool introPending READ introPending NOTIFY introChanged)
     Q_PROPERTY(bool newsPending READ newsPending NOTIFY introChanged)
+    Q_PROPERTY(QVariantList availableAudioSources READ availableAudioSources NOTIFY audioSourcesChanged)
     Q_PROPERTY(QVariantList availableMonitors READ availableMonitors NOTIFY monitorsChanged)
 
     Q_PROPERTY(bool osdVisible READ isOsdVisible NOTIFY osdChanged)
@@ -134,9 +135,9 @@ public:
 
     bool initialize();
 
-    ConfigManager* configManager() const;
     bool introPending() const;
     bool newsPending() const;
+    ConfigManager* configManager() const;
     ICaptureBackend* captureBackend() const;
     HotkeyManager* hotkeyManager() const;
     Watchdog* watchdog() const;
@@ -272,9 +273,9 @@ public:
     Q_INVOKABLE void setHdrEnabled(bool enabled);
     Q_INVOKABLE void setOutputDirectory(const QString& directoryPath);
     Q_INVOKABLE void browseOutputDirectory();
-    Q_INVOKABLE void setQuotaEnabled(bool enabled);
     Q_INVOKABLE void finishIntro();
     Q_INVOKABLE void finishNews();
+    Q_INVOKABLE void setQuotaEnabled(bool enabled);
     Q_INVOKABLE void setQuotaMaxGb(int maxGb);
     Q_INVOKABLE void setOsdEnabled(bool enabled);
     Q_INVOKABLE void setOsdPosition(const QString& position);
@@ -311,8 +312,8 @@ signals:
     void hotkeyCaptureChanged();
     // The space bar was let go or the window lost the keyboard.
     void spaceReleased();
-    void metricsChanged();
     void introChanged();
+    void metricsChanged();
     void gameActiveChanged();
     void osdChanged();
     void osdProgressStyleChanged();
@@ -330,11 +331,11 @@ private:
     void playOsdSound();
     void checkDiskSpace();
     void updateHiddenDesktop();
-    void setupLogger();
     void warnAboutWindowedGame(const ActiveWindowInfo& active);
     // Switches to the settings of the game in front and back once that game is closed.
     void followGameSettings();
     void updateGameSettingsTimer();
+    void setupLogger();
     void setupApplicationTypography() const;
     void setupCaptureSubsystem();
     void setupLibrarySubsystem();
@@ -438,13 +439,13 @@ private:
     bool m_recordingBeforeRecovery = false;
     QTimer* m_telemetryTimer = nullptr;
     QTimer* m_hiddenDesktopTimer = nullptr;
-    std::uint64_t m_loggedFrameProblems = 0;
     QTimer* m_gameSettingsTimer = nullptr;
     unsigned long m_gameProcessId = 0;
     QSet<QString> m_fullscreenGames;
     QSet<QString> m_warnedGames;
     QString m_windowedGame;
     QElapsedTimer m_windowedSince;
+    std::uint64_t m_loggedFrameProblems = 0;
     std::string m_loggedCaptureSetup;
     double m_warnedFreeGb = 0.0;
     QTimer* m_uiTrimDebounceTimer = nullptr;

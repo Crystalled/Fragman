@@ -60,6 +60,9 @@ class ConfigManager : public QObject {
     Q_PROPERTY(QString outputResolution READ outputResolution NOTIFY captureChanged)
     Q_PROPERTY(int targetClipSizeMb READ targetClipSizeMb NOTIFY captureChanged)
     Q_PROPERTY(int replayDurationSec READ replayDurationSec NOTIFY captureChanged)
+    // What is in use right now: the settings of the running game, otherwise the general ones.
+    Q_PROPERTY(int currentReplaySec READ currentReplaySec NOTIFY captureChanged)
+    Q_PROPERTY(QVariantList gameSettings READ gameSettings NOTIFY gameSettingsChanged)
     Q_PROPERTY(int replayMaxRamMb READ replayMaxRamMb NOTIFY captureChanged)
     Q_PROPERTY(bool lowVramOptimization READ lowVramOptimization NOTIFY captureChanged)
     Q_PROPERTY(bool hdrEnabled READ hdrEnabled NOTIFY captureChanged)
@@ -122,6 +125,15 @@ public:
     void setPlayerVolume(int volume);
 
     bool hideDesktop() const;
+    int currentReplaySec() const;
+    QString activeGame() const { return m_activeGame; }
+    QVariantList gameSettings() const;
+    bool hasGameSettings() const;
+    Q_INVOKABLE void addGame(const QString& game);
+    Q_INVOKABLE void removeGame(const QString& game);
+    // An undefined value goes back to the general setting.
+    Q_INVOKABLE void setGameSetting(const QString& game, const QString& key, const QVariant& value);
+    void setActiveGame(const QString& game);
     QString replayMode() const;
     QString captureMethod() const;
     int monitorIndex() const;
@@ -164,12 +176,16 @@ signals:
     void audioChanged();
     void screenshotChanged();
     void hotkeysChanged();
+    void gameSettingsChanged();
     void playerVolumeChanged();
     void configChanged(const QString& section, const QString& key);
 
 private:
     bool requestSave(const QString& changeId);
+    void storeGames(const QJsonObject& games);
+    QJsonObject activeGameSettings() const;
     QString m_lastChangeId;
+    QString m_activeGame;
     static QString resolveDefaultOutputDirectory();
     static QJsonObject mergeDefaults(const QJsonObject& existing, const QJsonObject& defaults);
     void emitSectionSignals(const QString& section, const QString& key);

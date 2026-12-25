@@ -102,6 +102,7 @@ struct ActiveWindowInfo {
     int height = 0;
     bool isFullscreen = false;
     bool isLikelyGame = false;
+    unsigned long processId = 0;
 };
 
 struct MonitorInfo {

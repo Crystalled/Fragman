@@ -621,6 +621,86 @@ bool ConfigManager::hideDesktop() const
     return value(QStringLiteral("capture"), QStringLiteral("hideDesktop"), false).toBool();
 }
 
+QJsonObject ConfigManager::activeGameSettings() const
+{
+    return m_root.value(QStringLiteral("games")).toObject().value(m_activeGame).toObject();
+}
+
+int ConfigManager::currentReplaySec() const
+{
+    return std::clamp(activeGameSettings().value(QStringLiteral("replayDurationSec")).toInt(replayDurationSec()), 5, 600);
+}
+
+bool ConfigManager::hasGameSettings() const
+{
+    return !m_root.value(QStringLiteral("games")).toObject().isEmpty();
+}
+
+QVariantList ConfigManager::gameSettings() const
+{
+    QVariantList list;
+    const QJsonObject games = m_root.value(QStringLiteral("games")).toObject();
+    for (auto it = games.constBegin(); it != games.constEnd(); ++it) {
+        QVariantMap entry = it.value().toObject().toVariantMap();
+        entry.insert(QStringLiteral("game"), it.key());
+        list.append(entry);
+    }
+    return list;
+}
+
+void ConfigManager::storeGames(const QJsonObject& games)
+{
+    m_root.insert(QStringLiteral("games"), games);
+    requestSave(QStringLiteral("games"));
+    emit gameSettingsChanged();
+    emit captureChanged();
+}
+
+void ConfigManager::addGame(const QString& game)
+{
+    QJsonObject games = m_root.value(QStringLiteral("games")).toObject();
+    if (game.isEmpty() || games.contains(game)) {
+        return;
+    }
+    games.insert(game, QJsonObject());
+    storeGames(games);
+}
+
+void ConfigManager::removeGame(const QString& game)
+{
+    QJsonObject games = m_root.value(QStringLiteral("games")).toObject();
+    if (!games.contains(game)) {
+        return;
+    }
+    games.remove(game);
+    storeGames(games);
+}
+
+void ConfigManager::setGameSetting(const QString& game, const QString& key, const QVariant& value)
+{
+    QJsonObject games = m_root.value(QStringLiteral("games")).toObject();
+    QJsonObject settings = games.value(game).toObject();
+    const QJsonValue next = value.isValid() ? QJsonValue::fromVariant(value) : QJsonValue(QJsonValue::Undefined);
+    if (!games.contains(game) || settings.value(key) == next) {
+        return;
+    }
+    if (next.isUndefined()) {
+        settings.remove(key);
+    } else {
+        settings.insert(key, next);
+    }
+    games.insert(game, settings);
+    storeGames(games);
+}
+
+void ConfigManager::setActiveGame(const QString& game)
+{
+    if (m_activeGame != game) {
+        m_activeGame = game;
+        emit captureChanged();
+    }
+}
+
 bool ConfigManager::disableHwDecodeDuringGame() const
 {
     return value(QStringLiteral("capture"), QStringLiteral("disableHwDecodeDuringGame"), true).toBool();
@@ -770,8 +850,9 @@ CaptureConfig ConfigManager::toCaptureConfig() const
 
     cfg.lowVramOptimization = lowVramOptimization();
     cfg.hdrEnabled = hdrEnabled();
-    cfg.fps = captureFps();
-    const QString outRes = outputResolution();
+    const QJsonObject game = activeGameSettings();
+    cfg.fps = std::clamp(game.value(QStringLiteral("fps")).toInt(captureFps()), 15, 240);
+    const QString outRes = game.value(QStringLiteral("outputResolution")).toString(outputResolution());
     if (outRes == QStringLiteral("720p")) {
         cfg.outputResolution = OutputResolution::P720;
     } else if (outRes == QStringLiteral("1080p")) {
@@ -780,7 +861,7 @@ CaptureConfig ConfigManager::toCaptureConfig() const
         cfg.outputResolution = OutputResolution::Native;
     }
     cfg.targetClipSizeMb = targetClipSizeMb();
-    cfg.replayDurationSec = replayDurationSec();
+    cfg.replayDurationSec = currentReplaySec();
     // Missing until the shortcuts are loaded for the first time, which gives it a key.
     cfg.longReplay = !value(QStringLiteral("hotkeys"), QStringLiteral("saveLongReplay"), QStringLiteral("default")).toString().isEmpty();
     cfg.replayMaxRamMb = replayMaxRamMb();
@@ -804,6 +885,7 @@ CaptureConfig ConfigManager::toCaptureConfig() const
         } else {
             track.role = AudioTrackRole::Game;
         }
+        track.enabled = game.value(role).toBool(track.enabled);
     }
 
     return cfg;

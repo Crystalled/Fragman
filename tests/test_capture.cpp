@@ -114,7 +114,7 @@ public:
 
     ActiveWindowInfo getActiveWindow() override
     {
-        return ActiveWindowInfo{"Mock Game", "game.exe", "C:/Games/game.exe", 2560, 1440, activeWindowIsGame, activeWindowIsGame};
+        return ActiveWindowInfo{"Mock Game", "game.exe", "C:/Games/game.exe", 2560, 1440, activeWindowIsGame, activeWindowIsGame, activeProcessId};
     }
 
     EncoderCapabilities detectHardwareEncoders() override
@@ -155,6 +155,7 @@ public:
     CaptureConfig lastConfig;
     bool initialized = false;
     bool activeWindowIsGame = true;
+    unsigned long activeProcessId = 0;
     bool replayArmedState = false;
     bool recordingState = false;
     bool failRecovery = false;
@@ -197,6 +198,7 @@ private slots:
     void testProgramsShareTheMixesOfATrack();
     void testMutingKeepsTheReplay();
     void testCaptureMethodAndMonitorSelection();
+    void testGameSettingsFollowTheRunningGame();
     void testReplayModeAlwaysAndAutoGame();
     void testRecordingPathNeverOverwrites();
     void testScreenshotClipboardAndReentrancy();
@@ -785,6 +787,61 @@ void TestCapture::testAudioRoutingHelpersAndTrackConfig()
     QCOMPARE(liveCfg.audioTracks[1].gainDb, -6.0);
     QCOMPARE(QString::fromStdString(liveCfg.audioTracks[1].deviceOrProcessId),
              QStringLiteral("Discord:Chrome_WidgetWin_1:Discord.exe"));
+}
+
+void TestCapture::testGameSettingsFollowTheRunningGame()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    auto mock = std::make_shared<MockCaptureBackend>();
+    mock->activeWindowIsGame = false;
+    AppCore::Options opts;
+    opts.instanceKey = QStringLiteral("Fragman_Games_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("logs/fragman.log"));
+    opts.enableTray = false;
+    opts.enableNativeHotkeys = false;
+    opts.enableNativeSystemIntegration = false;
+    opts.scanLibraryOnStartup = false;
+    opts.customBackend = mock;
+
+    AppCore core(opts);
+    QVERIFY(core.initialize());
+    // A new installation gets the introduction, not the news.
+    QVERIFY(core.introPending());
+    QVERIFY(!core.newsPending());
+    core.finishIntro();
+    QVERIFY(!core.introPending() && !core.newsPending());
+
+    ConfigManager* config = core.configManager();
+    core.setReplayDurationSec(45);
+    config->addGame(QStringLiteral("Mock Game"));
+    config->setGameSetting(QStringLiteral("Mock Game"), QStringLiteral("replayDurationSec"), 120);
+    config->setGameSetting(QStringLiteral("Mock Game"), QStringLiteral("fps"), 30);
+    config->setGameSetting(QStringLiteral("Mock Game"), QStringLiteral("mic"), false);
+    const auto micOn = [config]() { return config->toCaptureConfig().audioTracks[2].enabled; };
+    QCOMPARE(config->currentReplaySec(), 45);
+    QVERIFY(micOn());
+
+    mock->activeWindowIsGame = true;
+    QTRY_COMPARE_WITH_TIMEOUT(config->currentReplaySec(), 120, 4000);
+    QCOMPARE(config->toCaptureConfig().fps, 30);
+    QVERIFY(!micOn());
+    QCOMPARE(config->replayDurationSec(), 45);
+
+    // Switching to another window keeps them while the game runs.
+    mock->activeProcessId = static_cast<unsigned long>(QCoreApplication::applicationPid());
+    QTest::qWait(1500);
+    mock->activeWindowIsGame = false;
+    QTest::qWait(1500);
+    QCOMPARE(config->currentReplaySec(), 120);
+
+    config->setGameSetting(QStringLiteral("Mock Game"), QStringLiteral("replayDurationSec"), QVariant());
+    QCOMPARE(config->currentReplaySec(), 45);
+    QCOMPARE(config->gameSettings().size(), 1);
+    config->removeGame(QStringLiteral("Mock Game"));
+    QVERIFY(micOn());
 }
 
 void TestCapture::testCaptureMethodAndMonitorSelection()

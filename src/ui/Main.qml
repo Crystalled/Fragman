@@ -637,7 +637,7 @@ ApplicationWindow {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: appCore.replayArmed
-                            ? qsTr("Son %1 sn hazır").arg(configManager.replayDurationSec)
+                            ? qsTr("Son %1 sn hazır").arg(configManager.currentReplaySec)
                             : qsTr("Anlık tekrar kapalı")
                         font.family: Theme.fontSans
                         font.pixelSize: 15

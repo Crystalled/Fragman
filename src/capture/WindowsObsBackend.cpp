@@ -2111,6 +2111,7 @@ ActiveWindowInfo WindowsObsBackend::getActiveWindow()
 
     DWORD pid = 0;
     GetWindowThreadProcessId(hwnd, &pid);
+    info.processId = pid;
     if (pid != 0) {
         HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
         if (proc) {

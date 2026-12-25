@@ -195,9 +195,9 @@ Item {
                         width: parent.width
                         text: appCore.saveReplayShortcut.length > 0
                             ? qsTr("Son %1 saniye hazır. Oyundayken %2 ile kaydet.")
-                                .arg(configManager.replayDurationSec).arg(appCore.saveReplayShortcut)
+                                .arg(configManager.currentReplaySec).arg(appCore.saveReplayShortcut)
                             : qsTr("Son %1 saniye hazır. Kaydetmek için ayarlardan bir kısayol seç.")
-                                .arg(configManager.replayDurationSec)
+                                .arg(configManager.currentReplaySec)
                         font.family: Theme.fontSans
                         font.pixelSize: 15
                         color: Theme.mute
@@ -237,7 +237,7 @@ Item {
                     StageButton {
                         visible: view.armed
                         glyph: "clip"
-                        text: qsTr("Son %1 sn’yi kaydet").arg(configManager.replayDurationSec)
+                        text: qsTr("Son %1 sn’yi kaydet").arg(configManager.currentReplaySec)
                         onClicked: appCore.saveReplayClip()
                     }
                 }
@@ -287,7 +287,7 @@ Item {
                     font.pixelSize: 16
                     text: appCore.saveReplayShortcut.length > 0
                         ? qsTr("Oyundayken %1 tuşlarına bas, son %2 saniye buraya gelir.")
-                            .arg(appCore.saveReplayShortcut).arg(configManager.replayDurationSec)
+                            .arg(appCore.saveReplayShortcut).arg(configManager.currentReplaySec)
                         : qsTr("Klip kaydetmek için ayarlardan bir kısayol seç.")
                 }
 

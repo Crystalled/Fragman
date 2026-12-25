@@ -592,7 +592,7 @@ Item {
                 ? qsTr("Aldığın ekran görüntüleri burada durur.")
                 : appCore.saveReplayShortcut.length > 0
                     ? qsTr("Oyundayken %1 tuşlarına bas, son %2 saniye buraya gelir.")
-                        .arg(appCore.saveReplayShortcut).arg(configManager.replayDurationSec)
+                        .arg(appCore.saveReplayShortcut).arg(configManager.currentReplaySec)
                     : qsTr("Klip kaydetmek için ayarlardan bir kısayol seç.")
             font.family: Theme.fontSans
             font.pixelSize: 16

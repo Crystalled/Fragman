@@ -842,6 +842,7 @@ void TestExport::testAppCoreSettingsOsdAndPreviews()
     core.setExportUseGpuFast(false);
     QCOMPARE(core.configManager()->exportUseGpuFast(), false);
 
+    core.finishIntro();
     core.openWindow();
     QVERIFY(core.isWindowOpen());
     QCoreApplication::processEvents();

@@ -20,6 +20,7 @@ Item {
         { value: "replay", label: qsTr("Anlık tekrar") },
         { value: "video", label: qsTr("Görüntü") },
         { value: "audio", label: qsTr("Ses") },
+        { value: "games", label: qsTr("Oyunlar") },
         { value: "keys", label: qsTr("Kısayollar") },
         { value: "osd", label: qsTr("Bildirimler") },
         { value: "storage", label: qsTr("Depolama") },
@@ -55,6 +56,8 @@ Item {
                 active += configManager.audioTracks[i].enabled ? 1 : 0
             return [{ value: String(active), label: qsTr("Açık kanal") }]
         }
+        case "games":
+            return [{ value: String(configManager.gameSettings.length), label: qsTr("Ayarlı oyun") }]
         case "keys":
             return [{ value: view.keyLabel(appCore.saveReplayShortcut) || qsTr("Yok"), label: qsTr("Klibi kaydet") }]
         case "osd":
@@ -120,6 +123,22 @@ Item {
         { value: 45, label: qsTr("45 sn") },
         { value: 60, label: qsTr("60 sn") }
     ]
+
+    readonly property var gameDurationOptions: [
+        { value: 15, label: qsTr("15 sn") },
+        { value: 30, label: qsTr("30 sn") },
+        { value: 60, label: qsTr("60 sn") },
+        { value: 120, label: qsTr("120 sn") }
+    ]
+
+    readonly property var switchOptions: [
+        { value: true, label: qsTr("Açık") },
+        { value: false, label: qsTr("Kapalı") }
+    ]
+
+    function withGeneral(options) {
+        return [{ value: "", label: qsTr("Genel") }].concat(options)
+    }
 
     readonly property var ramOptions: [
         { value: 512, label: "512 MB" },
@@ -568,25 +587,6 @@ Item {
                     }
                 }
 
-                RowDivider {
-                    visible: Qt.platform.os === "windows"
-                }
-
-                SettingRow {
-                    titleText: qsTr("Klip süresi")
-                    descriptionText: qsTr("Kısayola basıldığında geriye dönük kaydedilecek süre (5–600 sn).")
-
-                    SegmentedControl {
-                        controlRadius: view.controlRadius
-                        horizontalPad: 16
-                        options: view.durationOptions
-                        currentValue: configManager.replayDurationSec
-                        onSelected: function(val) {
-                            appCore.setReplayDurationSec(val)
-                        }
-                    }
-
-                    SpinBox {
                 Rectangle {
                     objectName: "windowedNotice"
                     visible: Qt.platform.os === "windows" && configManager.hideDesktop
@@ -622,6 +622,25 @@ Item {
                     }
                 }
 
+                RowDivider {
+                    visible: Qt.platform.os === "windows"
+                }
+
+                SettingRow {
+                    titleText: qsTr("Klip süresi")
+                    descriptionText: qsTr("Kısayola basıldığında geriye dönük kaydedilecek süre (5–600 sn).")
+
+                    SegmentedControl {
+                        controlRadius: view.controlRadius
+                        horizontalPad: 16
+                        options: view.durationOptions
+                        currentValue: configManager.replayDurationSec
+                        onSelected: function(val) {
+                            appCore.setReplayDurationSec(val)
+                        }
+                    }
+
+                    SpinBox {
                         id: customDurationSpin
 
                         from: 5
@@ -1126,6 +1145,190 @@ Item {
                                         onClicked: appCore.setAudioTrackGainDb(trackDelegate.modelData.index, 0)
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: gamesPage
+
+        ColumnLayout {
+            id: gamesColumn
+
+            property string openGame: ""
+            readonly property var otherGames: clipModel.sources
+                .map(source => source.name)
+                .filter(name => name.length > 0 && !configManager.gameSettings.some(entry => entry.game === name))
+
+            spacing: 16
+
+            Panel {
+                SettingRow {
+                    titleText: qsTr("Oyuna özel ayar")
+                    descriptionText: gamesColumn.otherGames.length > 0 || configManager.gameSettings.length > 0
+                        ? qsTr("Oyun öne geldiğinde burada seçtiklerin genel ayarların yerine geçer, oyun kapanınca geri döner. Geçişte anlık tekrar baştan başlar.")
+                        : qsTr("Bir oyunda ilk klibini kaydettiğinde oyun burada seçilebilir.")
+
+                    DarkComboBox {
+                        id: gamePicker
+                        objectName: "gamePicker"
+                        visible: gamesColumn.otherGames.length > 0
+                        implicitWidth: 220
+                        implicitHeight: 36
+                        popupRadius: view.cardRadius
+                        model: [{ label: qsTr("Oyun ekle") }].concat(gamesColumn.otherGames.map(name => ({ label: name })))
+                        textRole: "label"
+                        onActivated: function(index) {
+                            const name = index > 0 ? gamesColumn.otherGames[index - 1] : ""
+                            gamePicker.currentIndex = 0
+                            if (name.length > 0) {
+                                gamesColumn.openGame = name
+                                configManager.addGame(name)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Repeater {
+                // Counted instead of listed so that a changed setting does not rebuild the panels.
+                model: configManager.gameSettings.length
+
+                delegate: Panel {
+                    id: gamePanel
+
+                    required property int index
+                    readonly property var settings: configManager.gameSettings[gamePanel.index] || ({ game: "" })
+                    readonly property bool expanded: gamesColumn.openGame === gamePanel.settings.game
+                    readonly property string summary: {
+                        const parts = []
+                        if (gamePanel.settings.replayDurationSec !== undefined)
+                            parts.push(qsTr("%1 sn").arg(gamePanel.settings.replayDurationSec))
+                        if (gamePanel.settings.outputResolution !== undefined)
+                            parts.push(view.labelOf(view.outputResolutionOptions, gamePanel.settings.outputResolution))
+                        if (gamePanel.settings.fps !== undefined)
+                            parts.push(qsTr("%1 fps").arg(gamePanel.settings.fps))
+                        for (const role of ["chat", "mic", "system"]) {
+                            if (gamePanel.settings[role] !== undefined)
+                                parts.push(view.trackTitle(role) + ": " + view.labelOf(view.switchOptions, gamePanel.settings[role]))
+                        }
+                        return parts.length > 0 ? parts.join(" · ") : qsTr("Genel ayarlar kullanılıyor")
+                    }
+
+                    function valueOf(key) {
+                        return gamePanel.settings[key] === undefined ? "" : gamePanel.settings[key]
+                    }
+
+                    function store(key, value) {
+                        configManager.setGameSetting(gamePanel.settings.game, key, value === "" ? undefined : value)
+                    }
+
+                    SettingRow {
+                        titleText: gamePanel.settings.game
+                        descriptionText: gamePanel.summary
+
+                        ActionBtn {
+                            text: gamePanel.expanded ? qsTr("Kapat") : qsTr("Düzenle")
+                            onClicked: gamesColumn.openGame = gamePanel.expanded ? "" : gamePanel.settings.game
+                        }
+
+                        ActionBtn {
+                            glyph: "trash"
+                            tip: qsTr("Oyunun ayarlarını kaldır")
+                            onClicked: configManager.removeGame(gamePanel.settings.game)
+                        }
+                    }
+
+                    ColumnLayout {
+                        visible: gamePanel.expanded
+                        Layout.fillWidth: true
+                        spacing: 0
+
+                        RowDivider {}
+
+                        SettingRow {
+                            titleText: qsTr("Klip süresi")
+
+                            SegmentedControl {
+                                controlRadius: view.controlRadius
+                                horizontalPad: 20
+                                options: view.withGeneral(view.gameDurationOptions)
+                                currentValue: gamePanel.valueOf("replayDurationSec")
+                                onSelected: function(value) { gamePanel.store("replayDurationSec", value) }
+                            }
+                        }
+
+                        RowDivider {}
+
+                        SettingRow {
+                            titleText: qsTr("Çözünürlük")
+
+                            SegmentedControl {
+                                controlRadius: view.controlRadius
+                                horizontalPad: 20
+                                options: view.withGeneral(view.outputResolutionOptions)
+                                currentValue: gamePanel.valueOf("outputResolution")
+                                onSelected: function(value) { gamePanel.store("outputResolution", value) }
+                            }
+                        }
+
+                        RowDivider {}
+
+                        SettingRow {
+                            titleText: qsTr("Kare hızı")
+
+                            SegmentedControl {
+                                controlRadius: view.controlRadius
+                                horizontalPad: 20
+                                options: view.withGeneral(view.fpsOptions)
+                                currentValue: gamePanel.valueOf("fps")
+                                onSelected: function(value) { gamePanel.store("fps", value) }
+                            }
+                        }
+
+                        RowDivider {}
+
+                        SettingRow {
+                            titleText: view.trackTitle("chat")
+
+                            SegmentedControl {
+                                controlRadius: view.controlRadius
+                                horizontalPad: 20
+                                options: view.withGeneral(view.switchOptions)
+                                currentValue: gamePanel.valueOf("chat")
+                                onSelected: function(value) { gamePanel.store("chat", value) }
+                            }
+                        }
+
+                        RowDivider {}
+
+                        SettingRow {
+                            titleText: view.trackTitle("mic")
+
+                            SegmentedControl {
+                                controlRadius: view.controlRadius
+                                horizontalPad: 20
+                                options: view.withGeneral(view.switchOptions)
+                                currentValue: gamePanel.valueOf("mic")
+                                onSelected: function(value) { gamePanel.store("mic", value) }
+                            }
+                        }
+
+                        RowDivider {}
+
+                        SettingRow {
+                            titleText: view.trackTitle("system")
+
+                            SegmentedControl {
+                                controlRadius: view.controlRadius
+                                horizontalPad: 20
+                                options: view.withGeneral(view.switchOptions)
+                                currentValue: gamePanel.valueOf("system")
+                                onSelected: function(value) { gamePanel.store("system", value) }
                             }
                         }
                     }
@@ -1807,6 +2010,18 @@ Item {
                     }
                 }
 
+                RowDivider {}
+
+                SettingRow {
+                    titleText: qsTr("Yenilikler")
+                    descriptionText: qsTr("Son sürümde neler değişti?")
+
+                    ActionBtn {
+                        text: qsTr("Göster")
+                        onClicked: view.newsRequested()
+                    }
+                }
+
                 RowDivider {
                     visible: updater.supported
                 }
@@ -2045,19 +2260,8 @@ Item {
                 sourceComponent: {
                     switch (view.category) {
                     case "video": return videoPage
-                RowDivider {}
-
-                SettingRow {
-                    titleText: qsTr("Yenilikler")
-                    descriptionText: qsTr("Son sürümde neler değişti?")
-
-                    ActionBtn {
-                        text: qsTr("Göster")
-                        onClicked: view.newsRequested()
-                    }
-                }
-
                     case "audio": return audioPage
+                    case "games": return gamesPage
                     case "keys": return keysPage
                     case "osd": return osdPage
                     case "storage": return storagePage

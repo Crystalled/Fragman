@@ -93,6 +93,8 @@
 #include <shellapi.h>
 #include <QSettings>
 #elif defined(__linux__)
+#include <cerrno>
+#include <csignal>
 #include <QProcess>
 #include <QSaveFile>
 #include <unistd.h>
@@ -736,6 +738,19 @@ bool AppCore::initialize()
     m_hiddenDesktopTimer->setInterval(100);
     connect(m_hiddenDesktopTimer, &QTimer::timeout, this, &AppCore::updateHiddenDesktop);
 
+    m_gameSettingsTimer = new QTimer(this);
+    m_gameSettingsTimer->setTimerType(Qt::CoarseTimer);
+    m_gameSettingsTimer->setInterval(1000);
+    connect(m_gameSettingsTimer, &QTimer::timeout, this, &AppCore::followGameSettings);
+    connect(m_config.get(), &ConfigManager::gameSettingsChanged, this, [this]() {
+        updateGameSettingsTimer();
+        if (!m_config->activeGame().isEmpty()) {
+            syncActiveCaptureConfig(true);
+        }
+        emit captureStateChanged();
+    });
+    updateGameSettingsTimer();
+
     m_uiTrimDebounceTimer = new QTimer(this);
     m_uiTrimDebounceTimer->setSingleShot(true);
     m_uiTrimDebounceTimer->setInterval(150);
@@ -1076,9 +1091,69 @@ void AppCore::warnAboutWindowedGame(const ActiveWindowInfo& active)
 
 namespace {
 
+bool processRuns(unsigned long processId)
+{
+#ifdef _WIN32
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId);
+    if (!process) {
+        return GetLastError() == ERROR_ACCESS_DENIED;
+    }
+    DWORD code = 0;
+    const bool runs = GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
+    CloseHandle(process);
+    return runs;
+#else
+    return ::kill(static_cast<pid_t>(processId), 0) == 0 || errno == EPERM;
+#endif
+}
+
 // Raised together with the list in NewsPanel.qml.
 constexpr int kNewsEdition = 1;
 
+}
+
+void AppCore::updateGameSettingsTimer()
+{
+    // Runs on without games until the settings of a removed one are no longer in use.
+    if (m_config->hasGameSettings() || !m_config->activeGame().isEmpty()) {
+        m_gameSettingsTimer->start();
+    } else {
+        m_gameSettingsTimer->stop();
+    }
+}
+
+void AppCore::followGameSettings()
+{
+    if (!m_config || !m_captureBackend || !m_captureBackend->isAvailable() || m_captureBackend->isRecording()) {
+        return;
+    }
+    const ActiveWindowInfo active = m_captureBackend->getActiveWindow();
+    const QString game = game_names::fromWindow(
+        QString::fromStdString(active.processName), QString::fromStdString(active.title), active.isLikelyGame);
+    if (!game.isEmpty()) {
+        m_gameProcessId = active.processId;
+    } else if (m_gameProcessId != 0 && processRuns(m_gameProcessId)) {
+        return;
+    }
+    if (game == m_config->activeGame()) {
+        return;
+    }
+    const CaptureConfig before = m_config->toCaptureConfig();
+    m_config->setActiveGame(game);
+    updateGameSettingsTimer();
+    const CaptureConfig after = m_config->toCaptureConfig();
+    const bool sameSound = std::equal(before.audioTracks.begin(), before.audioTracks.end(), after.audioTracks.begin(),
+                                      [](const auto& a, const auto& b) { return a.enabled == b.enabled; });
+    if (sameSound && before.fps == after.fps && before.outputResolution == after.outputResolution &&
+        before.replayDurationSec == after.replayDurationSec) {
+        return;
+    }
+    if (m_logger) {
+        m_logger->info("Using the settings of '{}'.", game.isEmpty() ? std::string("every game") : game.toStdString());
+    }
+    syncActiveCaptureConfig(true);
+    updateTrayMenuTexts();
+    emit captureStateChanged();
 }
 
 bool AppCore::introPending() const
@@ -1655,7 +1730,7 @@ void AppCore::updateTrayMenuTexts()
     const bool avail = backendAvailable();
     const bool armed = replayArmed();
     const bool rec = recordingActive();
-    const int durationSec = m_config ? m_config->replayDurationSec() : 60;
+    const int durationSec = m_config ? m_config->currentReplaySec() : 60;
     const auto withShortcut = [this](const QString& text, HotkeyManager::HotkeyAction action) {
 #ifdef _WIN32
         const QString sequence = m_hotkeyManager ? m_hotkeyManager->bindingSequence(action) : QString();
@@ -1843,7 +1918,7 @@ QString AppCore::replayBufferSummary() const
 {
     if (replayArmed() && m_config) {
         return tr("%1 sn · Bellek Sınırı: %2 MB")
-            .arg(m_config->replayDurationSec())
+            .arg(m_config->currentReplaySec())
             .arg(m_config->replayMaxRamMb());
     }
     return tr("Kapalı");
@@ -2303,7 +2378,7 @@ bool AppCore::toggleReplayArm()
             QString(),
             QStringLiteral("replay_off"));
     } else {
-        const int sec = m_config ? m_config->replayDurationSec() : 60;
+        const int sec = m_config ? m_config->currentReplaySec() : 60;
         const int ramMb = m_config ? m_config->replayMaxRamMb() : 1024;
         ok = m_captureBackend->armReplay(sec, ramMb);
         persistPipewireRestoreToken();
@@ -2357,7 +2432,7 @@ bool AppCore::saveClip(bool longReplay)
     }
 
     const CaptureHealthSnapshot before = m_captureBackend->healthSnapshot();
-    rememberReplayGame((m_config ? m_config->replayDurationSec() : 60) * (longReplay ? 2 : 1));
+    rememberReplayGame((m_config ? m_config->currentReplaySec() : 60) * (longReplay ? 2 : 1));
     const bool ok = longReplay ? m_captureBackend->saveLongReplay() : m_captureBackend->saveReplay();
     if (m_logger) {
         m_logger->info("Save replay trigger {}.", ok ? "succeeded" : "failed");
@@ -2590,7 +2665,7 @@ void AppCore::syncActiveCaptureConfig(bool rearmReplayIfActive)
         }
         m_captureBackend->initialize(cfg);
         m_captureBackend->disarmReplay();
-        if (m_captureBackend->armReplay(m_config->replayDurationSec(), m_config->replayMaxRamMb())) {
+        if (m_captureBackend->armReplay(m_config->currentReplaySec(), m_config->replayMaxRamMb())) {
             logCaptureTelemetry("rearm");
         }
         persistPipewireRestoreToken();
@@ -2609,7 +2684,7 @@ void AppCore::syncActiveCaptureConfig(bool rearmReplayIfActive)
     {
         std::lock_guard<std::mutex> lock(m_reconfigMutex);
         m_pendingCaptureCfg = cfg;
-        m_pendingReplaySec = m_config->replayDurationSec();
+        m_pendingReplaySec = m_config->currentReplaySec();
         m_pendingReplayRamMb = m_config->replayMaxRamMb();
         m_reconfigNeedsRearm = m_reconfigNeedsRearm || rearmReplayIfActive;
         m_reconfigWantReplay = m_reconfigWantReplay || replayActiveOrExpected;
@@ -3273,7 +3348,7 @@ void AppCore::applyReplayModePolicy()
             return;
         }
         if (m_captureBackend->isAvailable() && !m_captureBackend->isReplayArmed()) {
-            const int sec = m_config->replayDurationSec();
+            const int sec = m_config->currentReplaySec();
             const int ramMb = m_config->replayMaxRamMb();
             if (m_captureBackend->armReplay(sec, ramMb)) {
                 persistPipewireRestoreToken();
@@ -3306,7 +3381,7 @@ void AppCore::applyReplayModePolicy()
         }
         m_restoreReplayPending = false;
         if (m_captureBackend->isAvailable() && !m_captureBackend->isReplayArmed()) {
-            const int sec = m_config->replayDurationSec();
+            const int sec = m_config->currentReplaySec();
             const int ramMb = m_config->replayMaxRamMb();
             const bool ok = m_captureBackend->armReplay(sec, ramMb);
             persistPipewireRestoreToken();
@@ -3350,11 +3425,14 @@ void AppCore::pollAutoGameReplay()
         return;
     }
 
+    if (m_gameSettingsTimer && m_gameSettingsTimer->isActive()) {
+        followGameSettings();
+    }
     const ActiveWindowInfo active = m_captureBackend->getActiveWindow();
     if (active.isLikelyGame) {
         m_autoGameMissTicks = 0;
         if (!m_captureBackend->isReplayArmed()) {
-            if (m_captureBackend->armReplay(m_config->replayDurationSec(), m_config->replayMaxRamMb())) {
+            if (m_captureBackend->armReplay(m_config->currentReplaySec(), m_config->replayMaxRamMb())) {
                 persistPipewireRestoreToken();
                 m_autoArmedByGame = true;
                 updateTelemetryTimerState();
@@ -3630,7 +3708,7 @@ void AppCore::browseOsdSoundFile()
 void AppCore::testOsdNotification()
 {
     ++m_osdShowcaseGeneration;
-    const int sec = m_config ? m_config->replayDurationSec() : 60;
+    const int sec = m_config ? m_config->currentReplaySec() : 60;
     showOsdNotification(
         tr("Anlık Tekrar açık"),
         tr("Son %1 sn").arg(sec),
