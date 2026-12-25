@@ -1038,8 +1038,40 @@ void AppCore::updateHiddenDesktop()
         watching ? m_hiddenDesktopTimer->start() : m_hiddenDesktopTimer->stop();
     }
     // A recording started by hand is meant to show whatever is on the screen.
-    m_captureBackend->setPictureHidden(
-        watching && !m_captureBackend->isRecording() && !m_captureBackend->getActiveWindow().isLikelyGame);
+    const bool mayHide = watching && !m_captureBackend->isRecording();
+    const ActiveWindowInfo active = mayHide ? m_captureBackend->getActiveWindow() : ActiveWindowInfo{};
+    m_captureBackend->setPictureHidden(mayHide && !active.isLikelyGame);
+    if (mayHide) {
+        warnAboutWindowedGame(active);
+    }
+}
+
+void AppCore::warnAboutWindowedGame(const ActiveWindowInfo& active)
+{
+    const QString program = QString::fromStdString(active.processName).toLower();
+    if (active.isLikelyGame) {
+        m_fullscreenGames.insert(program);
+        m_windowedGame.clear();
+        return;
+    }
+    const bool isGame = m_fullscreenGames.contains(program) ||
+        (!program.startsWith(QStringLiteral("leagueclient")) && !game_names::fromKnownProcess(program).isEmpty());
+    if (!isGame || m_warnedGames.contains(program)) {
+        m_windowedGame.clear();
+        return;
+    }
+    if (m_windowedGame != program) {
+        m_windowedGame = program;
+        m_windowedSince.start();
+        return;
+    }
+    // Many games open as a small window before they fill the screen.
+    constexpr qint64 kPatienceMs = 8000;
+    if (m_windowedSince.elapsed() < kPatienceMs) {
+        return;
+    }
+    m_warnedGames.insert(program);
+    showOsdNotification(tr("Oyun siyah kaydediliyor"), tr("Pencere modunda, tam ekrana al"), QStringLiteral("warning"));
 }
 
 namespace {

@@ -331,6 +331,10 @@ private:
     void checkDiskSpace();
     void updateHiddenDesktop();
     void setupLogger();
+    void warnAboutWindowedGame(const ActiveWindowInfo& active);
+    // Switches to the settings of the game in front and back once that game is closed.
+    void followGameSettings();
+    void updateGameSettingsTimer();
     void setupApplicationTypography() const;
     void setupCaptureSubsystem();
     void setupLibrarySubsystem();
@@ -435,6 +439,12 @@ private:
     QTimer* m_telemetryTimer = nullptr;
     QTimer* m_hiddenDesktopTimer = nullptr;
     std::uint64_t m_loggedFrameProblems = 0;
+    QTimer* m_gameSettingsTimer = nullptr;
+    unsigned long m_gameProcessId = 0;
+    QSet<QString> m_fullscreenGames;
+    QSet<QString> m_warnedGames;
+    QString m_windowedGame;
+    QElapsedTimer m_windowedSince;
     std::string m_loggedCaptureSetup;
     double m_warnedFreeGb = 0.0;
     QTimer* m_uiTrimDebounceTimer = nullptr;

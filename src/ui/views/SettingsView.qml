@@ -558,8 +558,8 @@ Item {
 
                 SettingRow {
                     visible: Qt.platform.os === "windows"
-                    titleText: qsTr("Oyun dışında ekranı gizle")
-                    descriptionText: qsTr("Tam ekran bir oyun önde değilken anlık tekrara siyah görüntü kaydeder, ses devam eder. Oyunu pencerede oynuyorsan kapalı tut.")
+                    titleText: qsTr("Sadece oyunu kaydet")
+                    descriptionText: qsTr("Önde tam ekran bir oyun yokken anlık tekrar siyah görüntü kaydeder, ses devam eder. Elle başlatılan kayıt ekranı olduğu gibi alır.")
 
                     ToggleSwitch {
                         objectName: "hideDesktopSwitch"
@@ -587,6 +587,41 @@ Item {
                     }
 
                     SpinBox {
+                Rectangle {
+                    objectName: "windowedNotice"
+                    visible: Qt.platform.os === "windows" && configManager.hideDesktop
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 24
+                    Layout.rightMargin: 24
+                    Layout.bottomMargin: 16
+                    implicitHeight: windowedText.implicitHeight + 22
+                    radius: view.controlRadius
+                    color: Qt.alpha(Theme.primary, 0.12)
+
+                    GlyphIcon {
+                        id: windowedIcon
+                        anchors.left: parent.left
+                        anchors.leftMargin: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "alert"
+                        tint: Theme.primary
+                    }
+
+                    Text {
+                        id: windowedText
+                        anchors.left: windowedIcon.right
+                        anchors.leftMargin: 10
+                        anchors.right: parent.right
+                        anchors.rightMargin: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("Pencere modundaki oyunlar siyah kaydedilir. Oyunu tam ekran ya da ekranı tamamen kaplayan kenarlıksız modda oyna. Pencerede kalan bir oyun görülürse köşe bildirimi uyarır.")
+                        wrapMode: Text.WordWrap
+                        font.family: Theme.fontSans
+                        font.pixelSize: 14
+                        color: Theme.ink
+                    }
+                }
+
                         id: customDurationSpin
 
                         from: 5
