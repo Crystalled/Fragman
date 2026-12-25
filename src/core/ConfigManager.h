@@ -47,6 +47,7 @@ class ConfigManager : public QObject {
     Q_PROPERTY(int windowWidth READ windowWidth NOTIFY windowGeometryChanged)
     Q_PROPERTY(int windowHeight READ windowHeight NOTIFY windowGeometryChanged)
 
+    Q_PROPERTY(bool hideDesktop READ hideDesktop NOTIFY captureChanged)
     Q_PROPERTY(QString replayMode READ replayMode NOTIFY captureChanged)
     Q_PROPERTY(QString captureMethod READ captureMethod NOTIFY captureChanged)
     Q_PROPERTY(int monitorIndex READ monitorIndex NOTIFY captureChanged)
@@ -110,6 +111,7 @@ public:
     int windowWidth() const;
     int windowHeight() const;
 
+    bool hideDesktop() const;
     QString replayMode() const;
     QString captureMethod() const;
     int monitorIndex() const;

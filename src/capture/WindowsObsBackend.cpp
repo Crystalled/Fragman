@@ -855,7 +855,11 @@ bool WindowsObsBackend::ensureActivePipeline()
     }
     const char* actualSrcId = obs_source_get_id(m_videoSource);
     m_activeVideoSourceId = actualSrcId ? actualSrcId : videoSourceId;
-    obs_set_output_source(0, m_videoSource);
+    if (m_pictureHidden) {
+        obs_source_inc_showing(m_videoSource);
+    } else {
+        obs_set_output_source(0, m_videoSource);
+    }
 
     struct ActiveWasapiEndpoints {
         std::string defaultRenderId;
@@ -1653,6 +1657,31 @@ bool WindowsObsBackend::armReplayLocked(int seconds, int maxRamMb)
     (void)seconds;
     (void)maxRamMb;
     return false;
+#endif
+}
+
+void WindowsObsBackend::setPictureHidden(bool hidden)
+{
+    if (m_pictureHidden == hidden) {
+        return;
+    }
+    const std::unique_lock<std::timed_mutex> lock(m_mutex, std::try_to_lock);
+    if (!lock.owns_lock()) {
+        return;
+    }
+    m_pictureHidden = hidden;
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
+    if (!m_videoSource) {
+        return;
+    }
+    // The source keeps running while nobody sees it, otherwise the first moments back in the game are lost.
+    if (hidden) {
+        obs_source_inc_showing(m_videoSource);
+        obs_set_output_source(0, nullptr);
+    } else {
+        obs_set_output_source(0, m_videoSource);
+        obs_source_dec_showing(m_videoSource);
+    }
 #endif
 }
 

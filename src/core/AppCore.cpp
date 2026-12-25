@@ -20,6 +20,7 @@
 #include "editor/ExportQueue.h"
 #include "editor/MediaEditorController.h"
 #include "library/Database.h"
+#include "library/FileTrash.h"
 #include "library/ClipMedia.h"
 #include "library/GameNames.h"
 #include "library/MediaText.h"
@@ -723,7 +724,12 @@ bool AppCore::initialize()
     m_telemetryTimer->setInterval(10000);
     connect(m_telemetryTimer, &QTimer::timeout, this, [this]() {
         logCaptureTelemetry("10s");
+        checkDiskSpace();
     });
+
+    m_hiddenDesktopTimer = new QTimer(this);
+    m_hiddenDesktopTimer->setInterval(100);
+    connect(m_hiddenDesktopTimer, &QTimer::timeout, this, &AppCore::updateHiddenDesktop);
 
     m_uiTrimDebounceTimer = new QTimer(this);
     m_uiTrimDebounceTimer->setSingleShot(true);
@@ -1009,10 +1015,53 @@ void AppCore::updateTelemetryTimerState()
     if (active) {
         if (!m_telemetryTimer->isActive()) {
             m_telemetryTimer->start();
+            checkDiskSpace();
         }
     } else if (m_telemetryTimer->isActive()) {
         m_telemetryTimer->stop();
     }
+    updateHiddenDesktop();
+}
+
+void AppCore::updateHiddenDesktop()
+{
+    if (!m_captureBackend || !m_config || !m_hiddenDesktopTimer) {
+        return;
+    }
+    const bool watching = m_config->hideDesktop() && m_captureBackend->isReplayArmed();
+    if (watching != m_hiddenDesktopTimer->isActive()) {
+        watching ? m_hiddenDesktopTimer->start() : m_hiddenDesktopTimer->stop();
+    }
+    // A recording started by hand is meant to show whatever is on the screen.
+    m_captureBackend->setPictureHidden(
+        watching && !m_captureBackend->isRecording() && !m_captureBackend->getActiveWindow().isLikelyGame);
+}
+
+void AppCore::checkDiskSpace()
+{
+    if (!m_config) {
+        return;
+    }
+    const QStorageInfo storage(m_config->outputDirectory());
+    if (!storage.isValid() || storage.bytesAvailable() < 0) {
+        return;
+    }
+    constexpr double kLowGb = 5.0;
+    constexpr double kVeryLowGb = 1.0;
+    const double freeGb = static_cast<double>(storage.bytesAvailable()) / (1024.0 * 1024.0 * 1024.0);
+    if (freeGb > kLowGb + 1.0) {
+        m_warnedFreeGb = 0.0;
+        return;
+    }
+    const double level = freeGb < kVeryLowGb ? kVeryLowGb : (freeGb < kLowGb ? kLowGb : 0.0);
+    if (level <= 0.0 || (m_warnedFreeGb > 0.0 && m_warnedFreeGb <= level)) {
+        return;
+    }
+    m_warnedFreeGb = level;
+    showOsdNotification(
+        tr("Disk alanı azalıyor"),
+        tr("%1 GB boş alan kaldı").arg(QLocale(currentLanguage()).toString(freeGb, 'f', 1)),
+        QStringLiteral("warning"));
 }
 
 void AppCore::logCaptureTelemetry(const char* trigger)
@@ -1042,6 +1091,16 @@ void AppCore::logCaptureTelemetry(const char* trigger)
     default:
         methodLabel = "monitor_auto";
         break;
+    }
+
+    // The regular check only writes when frames were lost or the capture runs in another way than before.
+    const std::uint64_t problems = snap.laggedFrames + snap.droppedFrames;
+    const std::string setup = snap.activeEncoderId + '|' + snap.activeVideoSourceId + '|' + methodLabel;
+    const bool unchanged = problems <= m_loggedFrameProblems && setup == m_loggedCaptureSetup;
+    m_loggedFrameProblems = problems;
+    m_loggedCaptureSetup = setup;
+    if (unchanged && trigger && std::strcmp(trigger, "10s") == 0) {
+        return;
     }
 
     const double avgFrameMs = static_cast<double>(snap.averageFrameTimeNs) / 1000000.0;
@@ -1944,7 +2003,7 @@ int AppCore::enforceStorageQuotaBytes(qint64 maxBytes)
         if (missing.contains(item.id)) {
             continue;
         }
-        if (!QFile::remove(item.filePath)) {
+        if (!file_trash::discard(item.filePath)) {
             if (m_logger) {
                 m_logger->warn("Folder quota could not delete '{}'.", item.filePath.toStdString());
             }
@@ -3411,6 +3470,15 @@ void AppCore::setOsdProgressStyle(const QString& style)
         return;
     }
     m_config->setValue(QStringLiteral("appearance"), QStringLiteral("osdProgressStyle"), ConfigManager::normalizeOsdProgressStyle(style));
+}
+
+void AppCore::setHideDesktop(bool enabled)
+{
+    if (!m_config) {
+        return;
+    }
+    m_config->setValue(QStringLiteral("capture"), QStringLiteral("hideDesktop"), enabled);
+    updateHiddenDesktop();
 }
 
 void AppCore::setOsdOnScreenshot(bool enabled)

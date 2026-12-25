@@ -5,6 +5,7 @@
 #include "editor/ExportQueue.h"
 #include "editor/MediaEditorController.h"
 #include "editor/MpvItem.h"
+#include "library/FileTrash.h"
 #include "library/ClipMedia.h"
 #include "library/Database.h"
 #include "library/LibraryModel.h"
@@ -155,6 +156,7 @@ private slots:
 
 void TestExport::initTestCase()
 {
+    fragman::file_trash::setPermanent(true);
     if (!qEnvironmentVariableIsSet("QSG_RHI_BACKEND")) {
         qputenv("QSG_RHI_BACKEND", "software");
     }
@@ -1023,9 +1025,9 @@ void TestExport::testAppCoreSettingsOsdAndPreviews()
         QVERIFY(find(QStringLiteral("focusNext")));
         click(find(QStringLiteral("focusNext")));
         QTRY_COMPARE(editor->mediaId(), extraId);
-        QTest::keyClick(window, Qt::Key_Left);
+        QTest::keyClick(window, Qt::Key_Left, Qt::ShiftModifier);
         QTRY_COMPARE(editor->mediaId(), clipId);
-        QTest::keyClick(window, Qt::Key_Right);
+        QTest::keyClick(window, Qt::Key_Right, Qt::ShiftModifier);
         QTRY_COMPARE(editor->mediaId(), extraId);
         QVERIFY(find(QStringLiteral("focusDeleteButton")));
         click(find(QStringLiteral("focusDeleteButton")));

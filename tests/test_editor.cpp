@@ -4,6 +4,7 @@
 #include "core/HotkeyManager.h"
 #include "editor/MediaEditorController.h"
 #include "editor/MpvItem.h"
+#include "library/FileTrash.h"
 #include "library/ClipMedia.h"
 #include "library/Database.h"
 #include "library/LibraryModel.h"
@@ -179,6 +180,7 @@ private slots:
 
 void TestEditor::initTestCase()
 {
+    fragman::file_trash::setPermanent(true);
     std::setlocale(LC_NUMERIC, "C");
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     qApp->setQuitOnLastWindowClosed(false);

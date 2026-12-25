@@ -3,6 +3,7 @@
 #include "core/AppCore.h"
 #include "core/ConfigManager.h"
 #include "core/HotkeyManager.h"
+#include "library/FileTrash.h"
 #include "library/ClipMedia.h"
 #include "library/Database.h"
 #include "library/GameNames.h"
@@ -108,6 +109,7 @@ private slots:
 
 void TestLibrary::initTestCase()
 {
+    fragman::file_trash::setPermanent(true);
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     qApp->setQuitOnLastWindowClosed(false);
 }

@@ -827,6 +827,22 @@ Item {
                 RowDivider {}
 
                 SettingRow {
+                    visible: Qt.platform.os === "windows"
+                    titleText: qsTr("Oyun dışında ekranı gizle")
+                    descriptionText: qsTr("Tam ekran bir oyun önde değilken anlık tekrara siyah görüntü kaydeder, ses devam eder. Oyunu pencerede oynuyorsan kapalı tut.")
+
+                    ToggleSwitch {
+                        objectName: "hideDesktopSwitch"
+                        checked: configManager.hideDesktop
+                        onToggled: function() { appCore.setHideDesktop(!configManager.hideDesktop) }
+                    }
+                }
+
+                RowDivider {
+                    visible: Qt.platform.os === "windows"
+                }
+
+                SettingRow {
                     titleText: qsTr("Klip süresi")
                     descriptionText: qsTr("Kısayola basıldığında geriye dönük kaydedilecek süre (5–600 sn).")
 
@@ -1828,7 +1844,7 @@ Item {
 
                 SettingRow {
                     titleText: qsTr("Otomatik depolama kotası")
-                    descriptionText: qsTr("Klasör belirlenen boyutu aştığında favori olmayan en eski kayıtları siler.")
+                    descriptionText: qsTr("Klasör belirlenen boyutu aştığında favori olmayan en eski kayıtları çöp kutusuna taşır.")
 
                     ToggleSwitch {
                         checked: configManager.quotaEnabled

@@ -197,6 +197,8 @@ public:
     // True when the track is part of the running capture, so it can be muted without starting over.
     virtual bool hasLiveAudioTrack(int) const { return false; }
     virtual bool isRecording() const { return false; }
+    // Records black instead of the screen without stopping the capture or its sound.
+    virtual void setPictureHidden(bool) {}
     virtual CaptureHealthSnapshot healthSnapshot() const { return {}; }
     virtual bool recoverPipeline() { return false; }
     virtual std::string pipewireRestoreToken() const { return {}; }

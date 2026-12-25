@@ -365,7 +365,10 @@ void TestCapture::testGameCaptureTwoSecondFallback()
     QVERIFY(WindowsObsBackend::isNonGameProcess("C:\\Windows\\explorer.exe"));
     QVERIFY(WindowsObsBackend::isNonGameProcess("chrome.exe"));
     QVERIFY(WindowsObsBackend::isNonGameProcess("Fragman.exe"));
+    QVERIFY(WindowsObsBackend::isNonGameProcess("vlc.exe"));
+    QVERIFY(WindowsObsBackend::isNonGameProcess("Spotify.exe"));
     QVERIFY(!WindowsObsBackend::isNonGameProcess("RustClient.exe"));
+    QVERIFY(!WindowsObsBackend::isNonGameProcess("League of Legends.exe"));
     QVERIFY(!WindowsObsBackend::isNonGameProcess("VALORANT-Win64-Shipping.exe"));
 }
 

@@ -248,6 +248,7 @@ qt_add_library(fragman_core STATIC
     src/library/Thumbnailer.h
     src/library/Thumbnailer.cpp
     src/library/LibraryModel.h
+    src/library/FileTrash.cpp
     src/library/LibraryModel.cpp
     src/editor/MediaEditorController.h
     src/editor/MediaEditorController.cpp

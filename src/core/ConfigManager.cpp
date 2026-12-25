@@ -91,6 +91,7 @@ QJsonObject ConfigManager::defaultConfigObject()
     QJsonObject capture{
         {QStringLiteral("replayEnabled"), false},
         {QStringLiteral("replayMode"), QStringLiteral("manual")},
+        {QStringLiteral("hideDesktop"), false},
         {QStringLiteral("captureMethod"), QStringLiteral("monitor_auto")},
         {QStringLiteral("monitorIndex"), 0},
         {QStringLiteral("pipewireRestoreToken"), QString()},
@@ -576,6 +577,11 @@ bool ConfigManager::lowVramOptimization() const
 bool ConfigManager::hdrEnabled() const
 {
     return value(QStringLiteral("capture"), QStringLiteral("hdrEnabled"), false).toBool();
+}
+
+bool ConfigManager::hideDesktop() const
+{
+    return value(QStringLiteral("capture"), QStringLiteral("hideDesktop"), false).toBool();
 }
 
 bool ConfigManager::disableHwDecodeDuringGame() const

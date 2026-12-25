@@ -275,6 +275,7 @@ public:
     Q_INVOKABLE void setOsdOpacityPct(int opacityPct);
     Q_INVOKABLE void setOsdSize(const QString& sizePreset);
     Q_INVOKABLE void setOsdProgressStyle(const QString& style);
+    Q_INVOKABLE void setHideDesktop(bool enabled);
     Q_INVOKABLE void setOsdOnScreenshot(bool enabled);
     Q_INVOKABLE void setOsdGlassEffect(bool enabled);
     Q_INVOKABLE void setOsdBlur(const QString& level);
@@ -315,6 +316,8 @@ protected:
 
 private:
     void playOsdSound();
+    void checkDiskSpace();
+    void updateHiddenDesktop();
     void setupLogger();
     void setupApplicationTypography() const;
     void setupCaptureSubsystem();
@@ -410,6 +413,10 @@ private:
     bool m_replayBeforeRecovery = false;
     bool m_recordingBeforeRecovery = false;
     QTimer* m_telemetryTimer = nullptr;
+    QTimer* m_hiddenDesktopTimer = nullptr;
+    std::uint64_t m_loggedFrameProblems = 0;
+    std::string m_loggedCaptureSetup;
+    double m_warnedFreeGb = 0.0;
     QTimer* m_uiTrimDebounceTimer = nullptr;
     QTimer* m_uiGcTimer = nullptr;
     QTimer* m_delayedTrayTrimTimer = nullptr;

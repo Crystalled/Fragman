@@ -1,4 +1,6 @@
 #include "library/LibraryModel.h"
+
+#include "library/FileTrash.h"
 #include "library/MediaText.h"
 #include "library/Thumbnailer.h"
 
@@ -792,7 +794,7 @@ bool LibraryModel::isSelected(qint64 mediaId) const
 
 bool LibraryModel::removeItemFiles(const MediaItem& item, bool removeMediaFile) const
 {
-    if (removeMediaFile && QFileInfo::exists(item.filePath) && !QFile::remove(item.filePath)) {
+    if (removeMediaFile && QFileInfo::exists(item.filePath) && !file_trash::discard(item.filePath)) {
         qWarning("LibraryModel: could not delete %s", qUtf8Printable(item.filePath));
         return false;
     }

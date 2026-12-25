@@ -60,6 +60,7 @@ public:
     bool isAvailable() const override;
     bool hasLiveAudioTrack(int trackIndex) const override;
     bool isReplayArmed() const override;
+    void setPictureHidden(bool hidden) override;
     bool isRecording() const override;
     CaptureHealthSnapshot healthSnapshot() const override;
     bool recoverPipeline() override;
@@ -118,6 +119,7 @@ private:
     std::string m_lastError;
     std::string m_activeEncoderId;
     std::string m_activeVideoSourceId;
+    std::atomic<bool> m_pictureHidden{false};
     std::uint64_t m_frameCounter = 0;
     mutable std::atomic<std::uint64_t> m_lastKnownFrameCounter{0};
     std::uint64_t m_droppedFrames = 0;
