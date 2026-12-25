@@ -189,6 +189,7 @@ qt_add_qml_module(fragman_ui
         src/ui/components/ClickCounter.qml
         src/ui/components/PlayPulse.qml
         src/ui/components/FileDrag.qml
+        src/ui/components/MergePanel.qml
         src/ui/components/PopoutPlayer.qml
         src/ui/components/OsdToast.qml
         src/ui/components/DarkScrollBar.qml

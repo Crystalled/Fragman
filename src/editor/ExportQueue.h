@@ -35,7 +35,8 @@ public:
         LosslessTrim = 0,
         TargetSizeMp4 = 1,
         AnimatedWebp = 2,
-        AnimatedGif = 3
+        AnimatedGif = 3,
+        Merge = 4
     };
     Q_ENUM(ExportMode)
 
@@ -61,6 +62,13 @@ public:
         int stream = 0;
         bool enabled = true;
         double gainDb = 0.0;
+    };
+
+    struct MergeSource {
+        QByteArray signature;
+        qint64 durationMs = 0;
+        double fps = 0.0;
+        bool hasAudio = false;
     };
 
     struct Job {
@@ -89,6 +97,10 @@ public:
         int totalPasses = 1;
         double progress = 0.0;
         QString errorText;
+        QStringList mergePaths;
+        QList<MergeSource> mergeSources;
+        // Joins the encoded picture as it is, possible when all clips were recorded the same way.
+        bool mergeCopy = false;
         std::shared_ptr<QTemporaryDir> passLogDir;
     };
 
@@ -156,6 +168,9 @@ public:
         const QString& explicitOutputPath = {},
         double playbackSpeed = 1.0);
 
+    // Joins clips in the given order into a new one.
+    Q_INVOKABLE int enqueueMerge(const QVariantList& mediaIds);
+
     Q_INVOKABLE bool cancelJob(int jobId);
     Q_INVOKABLE bool cancelActiveJob();
     Q_INVOKABLE void clearFinishedJobs();
@@ -174,6 +189,9 @@ private:
     void handleProcessReadyRead();
     void handleProcessFinished(int exitCode, int exitStatus);
     void finalizeCompletedJob(Job& job);
+    static MergeSource readMergeSource(const QByteArray& listing, const QString& log);
+    static void planMerge(Job& job);
+    QStringList buildMergeArguments(const Job& job) const;
     void failCurrentJob(const QString& message);
     void applyLowPriorityToProcess();
     static void removePartialOutput(const Job& job);
@@ -194,6 +212,8 @@ private:
     QString m_lastOutputPath;
     QString m_stderrTail;
     QByteArray m_stdoutBuffer;
+    QByteArray m_probeOutput;
+    QString m_probeLog;
     bool m_cancelRequested = false;
     bool m_shuttingDown = false;
 };

@@ -640,6 +640,15 @@ Item {
 
             StageButton {
                 implicitHeight: 38
+                visible: !view.screenshots && view.library.selectedCount > 1
+                objectName: "mergeButton"
+                primary: true
+                text: qsTr("Birleştir")
+                onClicked: mergePanel.show(view.library.selectedItems())
+            }
+
+            StageButton {
+                implicitHeight: 38
                 text: qsTr("Tümünü seç")
                 onClicked: view.library.selectAll()
             }
@@ -667,6 +676,15 @@ Item {
                     view.library.deleteSelected(true)
                 }
             }
+        }
+    }
+
+    MergePanel {
+        id: mergePanel
+        objectName: "mergePanel"
+        onAccepted: function(ids) {
+            if (exportQueue.enqueueMerge(ids) > 0)
+                view.library.clearSelection()
         }
     }
 

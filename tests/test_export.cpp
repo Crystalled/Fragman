@@ -152,6 +152,7 @@ private slots:
     void testVaapiExportArgumentsAndLinuxAutostart();
     void testExportFallbackNamingAndPartialCleanup();
     void testTrackMixAndCropReachTheOutput();
+    void testClipsAreMergedInOrder();
 };
 
 void TestExport::initTestCase()
@@ -1537,6 +1538,89 @@ void TestExport::testTrackMixAndCropReachTheOutput()
                                           {track(2, false, 0), track(3, true, 0)}) > 0);
     QVERIFY(queue.waitForIdle());
     QVERIFY(!audible(sized));
+    QCOMPARE(failed.count(), 0);
+}
+
+void TestExport::testClipsAreMergedInOrder()
+{
+    const QString ffmpeg = Thumbnailer::resolveFfmpegExecutable();
+    if (ffmpeg.isEmpty()) {
+        QSKIP("ffmpeg is not available");
+    }
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    Database db;
+    QVERIFY(db.open(tempDir.filePath(QStringLiteral("merge.db"))));
+
+    const auto clip = [&](const QString& name, const QString& picture, const QString& game, bool sound) {
+        const QString path = tempDir.filePath(name);
+        QStringList args{QStringLiteral("-y"), QStringLiteral("-loglevel"), QStringLiteral("error"),
+            QStringLiteral("-f"), QStringLiteral("lavfi"), QStringLiteral("-i"), picture + QStringLiteral(":duration=2")};
+        if (sound) {
+            args << QStringLiteral("-f") << QStringLiteral("lavfi") << QStringLiteral("-i")
+                 << QStringLiteral("sine=frequency=440:sample_rate=48000:duration=2");
+        }
+        args << QStringLiteral("-c:v") << QStringLiteral("libx264") << QStringLiteral("-preset") << QStringLiteral("ultrafast")
+             << QStringLiteral("-pix_fmt") << QStringLiteral("yuv420p") << QStringLiteral("-c:a") << QStringLiteral("aac") << path;
+        QProcess proc;
+        proc.start(ffmpeg, args);
+        proc.waitForFinished(25000);
+        const Thumbnailer::VideoInfo info = Thumbnailer::probeVideo(path);
+        MediaItem item;
+        item.filePath = path;
+        item.fileName = name;
+        item.mediaType = QStringLiteral("clip");
+        item.gameName = game;
+        item.createdAtMs = 1700000000000LL;
+        item.durationMs = 2000;
+        item.width = info.width;
+        item.height = info.height;
+        return db.upsertMedia(item);
+    };
+    const qint64 red = clip(QStringLiteral("it's red.mp4"), QStringLiteral("color=c=red:size=640x360:rate=30"), QStringLiteral("VALORANT"), true);
+    const qint64 blue = clip(QStringLiteral("blue.mp4"), QStringLiteral("color=c=blue:size=640x360:rate=30"), QStringLiteral("VALORANT"), true);
+    const qint64 green = clip(QStringLiteral("green.mp4"), QStringLiteral("color=c=green:size=320x240:rate=60"), QStringLiteral("CS2"), false);
+
+    ExportQueue queue(&db, nullptr, nullptr, nullptr);
+    QSignalSpy completed(&queue, &ExportQueue::jobCompleted);
+    QSignalSpy failed(&queue, &ExportQueue::jobFailed);
+    const auto merge = [&](const QVariantList& ids) {
+        const qsizetype before = completed.count();
+        if (queue.enqueueMerge(ids) == 0 || !queue.waitForIdle() || completed.count() != before + 1) {
+            return QString();
+        }
+        return db.queryMedia().isEmpty() ? QString() : completed.last().at(1).toString();
+    };
+    const auto colorAt = [&](const QString& path, const QString& second) {
+        QProcess proc;
+        proc.start(ffmpeg, {QStringLiteral("-loglevel"), QStringLiteral("error"), QStringLiteral("-ss"), second,
+            QStringLiteral("-i"), path, QStringLiteral("-frames:v"), QStringLiteral("1"), QStringLiteral("-vf"),
+            QStringLiteral("scale=1:1"), QStringLiteral("-f"), QStringLiteral("rawvideo"),
+            QStringLiteral("-pix_fmt"), QStringLiteral("rgb24"), QStringLiteral("-")});
+        proc.waitForFinished(25000);
+        const QByteArray rgb = proc.readAllStandardOutput();
+        return rgb.size() < 3 ? QColor() : QColor(static_cast<uchar>(rgb[0]), static_cast<uchar>(rgb[1]), static_cast<uchar>(rgb[2]));
+    };
+
+    QCOMPARE(queue.enqueueMerge({red}), 0);
+
+    // Recorded alike, the picture is joined untouched.
+    const QString alike = merge({blue, red});
+    QVERIFY(QFileInfo::exists(alike));
+    QVERIFY(std::abs(Thumbnailer::probeVideo(alike).durationMs - 4000) < 150);
+    QVERIFY(colorAt(alike, QStringLiteral("1")).blue() > 200);
+    QVERIFY(colorAt(alike, QStringLiteral("3")).red() > 200);
+    QCOMPARE(db.getByPath(alike)->gameName, QStringLiteral("VALORANT"));
+
+    // Different sizes and a clip without sound still end up in one file.
+    const QString mixed = merge({green, red, blue});
+    QVERIFY(QFileInfo::exists(mixed));
+    const Thumbnailer::VideoInfo info = Thumbnailer::probeVideo(mixed);
+    QCOMPARE(QSize(info.width, info.height), QSize(640, 360));
+    QVERIFY(std::abs(info.durationMs - 6000) < 150);
+    QVERIFY(colorAt(mixed, QStringLiteral("3")).red() > 200);
+    QVERIFY(colorAt(mixed, QStringLiteral("5")).blue() > 200);
+    QVERIFY(db.getByPath(mixed)->gameName != QStringLiteral("VALORANT"));
     QCOMPARE(failed.count(), 0);
 }
 

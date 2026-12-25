@@ -25,6 +25,8 @@ Canvas {
         muted: { d: "M2.5 6 h2.4 L8 3.2 v9.6 L4.9 10 h-2.4 Z M10.6 6 L14 10 M14 6 L10.6 10" },
         back: { d: "M9.8 3 L4.8 8 L9.8 13", w: 1.8 },
         forward: { d: "M6.2 3 L11.2 8 L6.2 13", w: 1.8 },
+        up: { d: "M3 9.8 L8 4.8 L13 9.8", w: 1.8 },
+        down: { d: "M3 6.2 L8 11.2 L13 6.2", w: 1.8 },
         stepBack: { d: "M12 3 L6.5 8 L12 13 M4 3 v10", w: 1.7 },
         stepForward: { d: "M4 3 L9.5 8 L4 13 M12 3 v10", w: 1.7 },
         bookmark: { d: "M4.5 2.5 h7 v11 L8 10.6 L4.5 13.5 Z" },

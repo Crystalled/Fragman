@@ -11,6 +11,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <cmath>
@@ -536,6 +537,162 @@ int ExportQueue::enqueueAnimatedExport(
     return job.id;
 }
 
+int ExportQueue::enqueueMerge(const QVariantList& mediaIds)
+{
+    if (!m_db || !m_db->isOpen()) {
+        return 0;
+    }
+    Job job;
+    qint64 largest = 0;
+    bool sameGame = true;
+    for (const QVariant& id : mediaIds) {
+        const std::optional<MediaItem> source = m_db->getById(id.toLongLong());
+        if (!source || source->mediaType == QStringLiteral("screenshot") || !QFileInfo::exists(source->filePath)) {
+            continue;
+        }
+        if (job.mergePaths.isEmpty()) {
+            job.gameName = source->gameName;
+        }
+        sameGame = sameGame && source->gameName == job.gameName;
+        job.mergePaths.append(source->filePath);
+        if (const qint64 area = static_cast<qint64>(source->width) * source->height; area > largest) {
+            largest = area;
+            job.srcWidth = source->width;
+            job.srcHeight = source->height;
+        }
+    }
+    if (job.mergePaths.size() < 2) {
+        return 0;
+    }
+    if (!sameGame) {
+        job.gameName.clear();
+    }
+    if (largest == 0) {
+        job.srcWidth = 1920;
+        job.srcHeight = 1080;
+    }
+    job.id = m_nextJobId++;
+    job.sourcePath = job.mergePaths.first();
+    job.outputPath = buildOutputPath(job.sourcePath, QStringLiteral("merge"), QStringLiteral("mp4"));
+    job.title = tr("Birleştir · %1 klip").arg(job.mergePaths.size());
+    job.mode = ExportMode::Merge;
+    job.useGpuFast = !m_hardwareEncoderName.isEmpty();
+    // One quick look at every clip, then the merge itself.
+    job.totalPasses = static_cast<int>(job.mergePaths.size()) + 1;
+    job.passLogDir = std::make_shared<QTemporaryDir>();
+
+    m_jobs.append(job);
+    emit stateChanged();
+    startNextJob();
+    return job.id;
+}
+
+ExportQueue::MergeSource ExportQueue::readMergeSource(const QByteArray& listing, const QString& log)
+{
+    MergeSource source;
+    for (const QByteArray& line : listing.split('\n')) {
+        if (line.startsWith("#extradata 0") || line.startsWith("#codec_id 0") || line.startsWith("#dimensions 0")) {
+            source.signature += line.trimmed() + '\n';
+        }
+        source.hasAudio = source.hasAudio || line.startsWith("#media_type 1: audio");
+    }
+    static const QRegularExpression duration(QStringLiteral("Duration: (\\d+):(\\d+):(\\d+)\\.(\\d+)"));
+    if (const auto match = duration.match(log); match.hasMatch()) {
+        source.durationMs = ((match.captured(1).toLongLong() * 60 + match.captured(2).toLongLong()) * 60 +
+                             match.captured(3).toLongLong()) * 1000 + match.captured(4).leftJustified(3, QLatin1Char('0')).toLongLong();
+    }
+    static const QRegularExpression rate(QStringLiteral("Video:.*?([\\d.]+) fps"));
+    source.fps = rate.match(log).captured(1).toDouble();
+    return source;
+}
+
+void ExportQueue::planMerge(Job& job)
+{
+    job.startMs = 0;
+    job.endMs = 0;
+    job.mergeCopy = job.passLogDir && job.passLogDir->isValid();
+    const MergeSource& first = job.mergeSources.first();
+    for (const MergeSource& source : std::as_const(job.mergeSources)) {
+        job.endMs += source.durationMs;
+        job.mergeCopy = job.mergeCopy && source.hasAudio && source.signature == first.signature &&
+            source.signature.contains("#extradata") && std::abs(source.fps - first.fps) < 0.5;
+    }
+    if (!job.mergeCopy) {
+        return;
+    }
+    QFile list(job.passLogDir->filePath(QStringLiteral("clips.txt")));
+    job.mergeCopy = list.open(QIODevice::WriteOnly);
+    for (const QString& path : std::as_const(job.mergePaths)) {
+        QString quoted = path;
+        quoted.replace(QLatin1Char('\''), QStringLiteral("'\\''"));
+        list.write(QStringLiteral("file '%1'\n").arg(quoted).toUtf8());
+    }
+}
+
+QStringList ExportQueue::buildMergeArguments(const Job& job) const
+{
+    if (job.passIndex < job.totalPasses) {
+        return {QStringLiteral("-hide_banner"), QStringLiteral("-i"), job.mergePaths.at(job.passIndex - 1),
+                QStringLiteral("-map"), QStringLiteral("0:v:0"), QStringLiteral("-map"), QStringLiteral("0:a:0?"),
+                QStringLiteral("-c"), QStringLiteral("copy"), QStringLiteral("-t"), QStringLiteral("0.1"),
+                QStringLiteral("-f"), QStringLiteral("framemd5"), QStringLiteral("-")};
+    }
+
+    QStringList args{QStringLiteral("-y"), QStringLiteral("-hide_banner"), QStringLiteral("-nostats"),
+                     QStringLiteral("-progress"), QStringLiteral("pipe:1")};
+    if (job.mergeCopy) {
+        args << QStringLiteral("-f") << QStringLiteral("concat") << QStringLiteral("-safe") << QStringLiteral("0")
+             << QStringLiteral("-i") << job.passLogDir->filePath(QStringLiteral("clips.txt"))
+             << QStringLiteral("-map") << QStringLiteral("0:v:0") << QStringLiteral("-map") << QStringLiteral("0:a:0")
+             << QStringLiteral("-c:v") << QStringLiteral("copy")
+             << QStringLiteral("-af") << QStringLiteral("aresample=async=1");
+    } else {
+        const bool gpu = job.useGpuFast && !m_hardwareEncoderName.isEmpty();
+        const bool vaapi = gpu && isVaapiEncoder(m_hardwareEncoderName);
+        if (vaapi) {
+            args << QStringLiteral("-vaapi_device") << vaapiDevicePath();
+        }
+        const int width = makeEvenDimension(job.srcWidth);
+        const int height = makeEvenDimension(job.srcHeight);
+        double fps = 30.0;
+        for (const MergeSource& source : job.mergeSources) {
+            fps = std::max(fps, std::min(source.fps, 240.0));
+        }
+        QStringList graph;
+        QString pads;
+        for (qsizetype i = 0; i < job.mergePaths.size(); ++i) {
+            args << QStringLiteral("-i") << job.mergePaths.at(i);
+            graph << QStringLiteral("[%1:v:0]scale=%2:%3:force_original_aspect_ratio=decrease,pad=%2:%3:-1:-1,setsar=1,"
+                                    "fps=%4,format=yuv420p[v%1]")
+                         .arg(i).arg(width).arg(height).arg(fps, 0, 'f', 3);
+            const double seconds = static_cast<double>(job.mergeSources.at(i).durationMs) / 1000.0;
+            graph << (job.mergeSources.at(i).hasAudio
+                ? QStringLiteral("[%1:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a%1]").arg(i)
+                : QStringLiteral("anullsrc=r=48000:cl=stereo,atrim=duration=%2[a%1]").arg(i).arg(seconds, 0, 'f', 3));
+            pads += QStringLiteral("[v%1][a%1]").arg(i);
+        }
+        QString joined = QStringLiteral("concat=n=%1:v=1:a=1[joined][a]").arg(job.mergePaths.size());
+        graph << pads + joined;
+        graph << (vaapi ? QStringLiteral("[joined]") + appendVaapiHwuploadFilter(QString()) + QStringLiteral("[v]")
+                        : QStringLiteral("[joined]null[v]"));
+        args << QStringLiteral("-filter_complex") << graph.join(QLatin1Char(';'))
+             << QStringLiteral("-map") << QStringLiteral("[v]") << QStringLiteral("-map") << QStringLiteral("[a]");
+        if (gpu) {
+            args << QStringLiteral("-b:v") << QStringLiteral("20000k")
+                 << QStringLiteral("-maxrate") << QStringLiteral("30000k")
+                 << QStringLiteral("-bufsize") << QStringLiteral("40000k");
+            appendHardwareEncoderArgs(args, m_hardwareEncoderName);
+        } else {
+            args << QStringLiteral("-c:v") << QStringLiteral("libx264") << QStringLiteral("-crf") << QStringLiteral("18")
+                 << QStringLiteral("-preset") << QStringLiteral("veryfast")
+                 << QStringLiteral("-pix_fmt") << QStringLiteral("yuv420p");
+        }
+    }
+    args << QStringLiteral("-c:a") << QStringLiteral("aac") << QStringLiteral("-b:a") << QStringLiteral("192k")
+         << QStringLiteral("-movflags") << QStringLiteral("+faststart") << job.outputPath;
+    return args;
+}
+
 bool ExportQueue::cancelJob(int jobId)
 {
     for (int i = 0; i < m_jobs.size(); ++i) {
@@ -654,6 +811,9 @@ QString ExportQueue::buildVideoFilter(const Job& job, const TargetSizePlan* plan
 
 QStringList ExportQueue::buildArgumentsForCurrentPass(const Job& job) const
 {
+    if (job.mode == ExportMode::Merge) {
+        return buildMergeArguments(job);
+    }
     const qint64 durationMs = std::max<qint64>(250, job.endMs - job.startMs);
     const double speed = std::clamp(job.playbackSpeed, 0.25, 2.0);
     const bool speedChanged = std::abs(speed - 1.0) >= 0.01;
@@ -872,6 +1032,8 @@ void ExportQueue::launchCurrentPass()
     }
 
     m_stdoutBuffer.clear();
+    m_probeOutput.clear();
+    m_probeLog.clear();
     m_process = new QProcess(this);
     m_process->setProcessEnvironment(Thumbnailer::childEnvironment(ffmpeg));
 #ifdef Q_OS_WIN
@@ -921,6 +1083,12 @@ void ExportQueue::handleProcessReadyRead()
     }
 
     const QByteArray errChunk = m_process->readAllStandardError();
+    const bool probing = m_jobs.at(m_runningIndex).mode == ExportMode::Merge &&
+        m_jobs.at(m_runningIndex).passIndex < m_jobs.at(m_runningIndex).totalPasses;
+    if (probing) {
+        m_probeLog += QString::fromUtf8(errChunk);
+        m_probeOutput += m_process->readAllStandardOutput();
+    }
     if (!errChunk.isEmpty()) {
         m_stderrTail.append(QString::fromUtf8(errChunk));
         if (m_stderrTail.size() > 2048) {
@@ -984,7 +1152,32 @@ void ExportQueue::handleProcessFinished(int exitCode, int exitStatus)
         return;
     }
 
+    if (job.mode == ExportMode::Merge && job.passIndex < job.totalPasses) {
+        const MergeSource source = readMergeSource(m_probeOutput, m_probeLog);
+        if (source.signature.isEmpty()) {
+            failCurrentJob(tr("%1 okunamadı.").arg(QFileInfo(job.mergePaths.at(job.passIndex - 1)).fileName()));
+            return;
+        }
+        job.mergeSources.append(source);
+        if (++job.passIndex == job.totalPasses) {
+            planMerge(job);
+        }
+        launchCurrentPass();
+        return;
+    }
+
     const bool normalOk = (exitStatus == static_cast<int>(QProcess::NormalExit)) && (exitCode == 0);
+    if (!normalOk && job.mode == ExportMode::Merge && (job.mergeCopy || job.useGpuFast)) {
+        // Copying failed: encode instead. The graphics card failed: use the processor.
+        if (!job.mergeCopy) {
+            job.useGpuFast = false;
+        }
+        job.mergeCopy = false;
+        job.progress = 0.0;
+        m_stderrTail.clear();
+        launchCurrentPass();
+        return;
+    }
     if (!normalOk) {
         const bool actuallyUsedGpu =
             job.useGpuFast &&
@@ -1075,7 +1268,7 @@ void ExportQueue::finalizeCompletedJob(Job& job)
         }
 
         const qint64 newId = m_db->upsertMedia(item);
-        if (const auto source = m_db->getByPath(job.sourcePath)) {
+        if (const auto source = m_db->getByPath(job.sourcePath); source && job.mode != ExportMode::Merge) {
             m_db->assignAudioPrograms(item.createdAtMs, item.createdAtMs, source->audioPrograms);
         }
         if (newId > 0 && m_thumbnailer) {
