@@ -50,6 +50,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 
 [CustomMessages]
+english.CloseFailed=Fragman is still running. Right-click its icon next to the clock, choose Quit, then try again.
+turkish.CloseFailed=Fragman hâlâ çalışıyor. Saatin yanındaki simgesine sağ tıklayıp Çıkış'ı seçin, sonra yeniden deneyin.
 english.RemoveOldFailed=An older version is installed for all users and has to be removed first. Allow the Windows permission prompt, or uninstall ClipStudio from the Windows settings, then try again. Your clips and settings are kept.
 turkish.RemoveOldFailed=Tüm kullanıcılar için kurulmuş eski bir sürüm var ve önce kaldırılması gerekiyor. Windows izin penceresini onaylayın veya ClipStudio'yu Windows ayarlarından kaldırıp yeniden deneyin. Klipleriniz ve ayarlarınız korunur.
 
@@ -84,6 +86,29 @@ Type: filesandordirs; Name: "{app}\.update"
 const
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#AppGuid}_is1';
 
+// The app lives in the tray, where it is easily overlooked, and keeps its files locked.
+function CloseApp(const ExeName: String): Boolean;
+var
+  Command: String;
+  ResultCode, I: Integer;
+begin
+  Result := True;
+  Command := '/F /IM ' + ExeName;
+  for I := 1 to 20 do
+  begin
+    if not Exec(ExpandConstant('{sys}\taskkill.exe'), Command, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      Exit;
+    // Not running, or gone since the last round.
+    if ResultCode = 128 then
+      Exit;
+    // Running as administrator.
+    if (ResultCode <> 0) and (I = 1) then
+      ShellExec('runas', ExpandConstant('{sys}\taskkill.exe'), Command, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Sleep(250);
+  end;
+  Result := False;
+end;
+
 // Versions up to 0.1.2 could be installed for all users. Those copies cannot
 // update themselves, so they are replaced instead of leaving two behind.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -92,12 +117,16 @@ var
   ResultCode, I: Integer;
 begin
   Result := '';
+  if not (CloseApp('{#AppExe}') and CloseApp('ClipStudio.exe')) then
+  begin
+    Result := CustomMessage('CloseFailed');
+    Exit;
+  end;
   if not RegQueryStringValue(HKLM64, UninstallKey, 'UninstallString', Uninstaller) then
     Exit;
   Uninstaller := RemoveQuotes(Uninstaller);
   if FileExists(Uninstaller) then
   begin
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe} /IM ClipStudio.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     if ShellExec('runas', Uninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
       for I := 1 to 120 do
       begin
