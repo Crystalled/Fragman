@@ -81,7 +81,6 @@ public:
     std::optional<MediaItem> getById(qint64 mediaId) const;
     std::optional<MediaItem> getByPath(const QString& filePath) const;
     QList<MediaItem> queryMedia(const MediaQuery& query = {}) const;
-    QList<MediaItem> recentMedia(int limit = 4) const;
     QList<MediaItem> oldestNonFavoriteMedia() const;
 
     QStringList distinctGames() const;

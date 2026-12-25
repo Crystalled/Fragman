@@ -494,11 +494,7 @@ void TestEditor::testHomeMetricsAndEditorUiPreview()
     QCOMPARE(core.statusText(), QStringLiteral("Ready"));
     QVERIFY(!core.statusText().contains(QStringLiteral("VRAM")));
 
-    QVERIFY(!core.formattedProcessRam().isEmpty());
-    QVERIFY(!core.vramStatusLabel().isEmpty());
     QVERIFY(!core.captureDriveFreeText().isEmpty());
-    QVERIFY(!core.activeEncoderSummary().isEmpty());
-    QVERIFY(!core.replayBufferSummary().isEmpty());
     QCOMPARE(core.shouldDisableHwDecode(), false);
     QVERIFY(core.toggleReplayArm());
     QCOMPARE(core.shouldDisableHwDecode(), true);
@@ -591,7 +587,6 @@ void TestEditor::testHomeMetricsAndEditorUiPreview()
     }
 
     core.libraryModel()->reload();
-    QCOMPARE(core.libraryModel()->recentItems().size(), 4);
 
     core.openWindow();
     QVERIFY(core.isWindowOpen());

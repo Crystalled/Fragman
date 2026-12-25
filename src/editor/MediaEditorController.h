@@ -51,13 +51,10 @@ class MediaEditorController : public QObject {
     Q_PROPERTY(qint64 trimEndMs READ trimEndMs NOTIFY trimChanged)
     Q_PROPERTY(bool hasTrimRange READ hasTrimRange NOTIFY trimChanged)
     Q_PROPERTY(qint64 trimmedDurationMs READ trimmedDurationMs NOTIFY trimChanged)
-    Q_PROPERTY(QString formattedTrimRange READ formattedTrimRange NOTIFY trimChanged)
     Q_PROPERTY(qint64 currentPlaybackMs READ currentPlaybackMs WRITE setCurrentPlaybackMs NOTIFY currentPlaybackMsChanged)
 
     Q_PROPERTY(bool hasPreviousMedia READ hasPreviousMedia NOTIFY navigationChanged)
     Q_PROPERTY(bool hasNextMedia READ hasNextMedia NOTIFY navigationChanged)
-    Q_PROPERTY(int mediaPositionIndex READ mediaPositionIndex NOTIFY navigationChanged)
-    Q_PROPERTY(int mediaTotalCount READ mediaTotalCount NOTIFY navigationChanged)
     Q_PROPERTY(QString previousMediaTitle READ previousMediaTitle NOTIFY navigationChanged)
     Q_PROPERTY(QString nextMediaTitle READ nextMediaTitle NOTIFY navigationChanged)
 
@@ -100,7 +97,6 @@ public:
     qint64 trimEndMs() const;
     bool hasTrimRange() const;
     qint64 trimmedDurationMs() const;
-    QString formattedTrimRange() const;
     qint64 currentPlaybackMs() const;
 
     bool hasPreviousMedia() const;

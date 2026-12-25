@@ -18,8 +18,6 @@ namespace fragman {
 class ConfigManager : public QObject {
     Q_OBJECT
 
-    Q_PROPERTY(QString configFilePath READ configFilePath CONSTANT)
-    Q_PROPERTY(QString language READ language NOTIFY languageChanged)
     Q_PROPERTY(bool startWithSystem READ startWithSystem NOTIFY generalChanged)
     Q_PROPERTY(bool startMinimizedToTray READ startMinimizedToTray NOTIFY generalChanged)
     Q_PROPERTY(bool runAsAdmin READ runAsAdmin NOTIFY generalChanged)
@@ -54,7 +52,6 @@ class ConfigManager : public QObject {
     Q_PROPERTY(QString replayMode READ replayMode NOTIFY captureChanged)
     Q_PROPERTY(QString captureMethod READ captureMethod NOTIFY captureChanged)
     Q_PROPERTY(int monitorIndex READ monitorIndex NOTIFY captureChanged)
-    Q_PROPERTY(QString pipewireRestoreToken READ pipewireRestoreToken NOTIFY captureChanged)
     Q_PROPERTY(int captureFps READ captureFps NOTIFY captureChanged)
     Q_PROPERTY(QString outputResolution READ outputResolution NOTIFY captureChanged)
     Q_PROPERTY(int targetClipSizeMb READ targetClipSizeMb NOTIFY captureChanged)

@@ -178,11 +178,6 @@ qint64 LibraryModel::idAt(int row) const
     return row >= 0 && row < m_items.size() ? m_items.at(row).id : 0;
 }
 
-QString LibraryModel::filePathAt(int row) const
-{
-    return row >= 0 && row < m_items.size() ? m_items.at(row).filePath : QString();
-}
-
 QString LibraryModel::thumbnailAt(int row) const
 {
     return data(index(row), ThumbnailUrlRole).toString();
@@ -336,19 +331,9 @@ int LibraryModel::totalCount() const
     return m_totalCount;
 }
 
-qint64 LibraryModel::totalSizeBytes() const
-{
-    return m_totalSizeBytes;
-}
-
 QString LibraryModel::formattedTotalSize() const
 {
     return formatBytes(m_totalSizeBytes);
-}
-
-QString LibraryModel::typeFilter() const
-{
-    return m_typeFilter;
 }
 
 QString LibraryModel::section() const
@@ -427,11 +412,6 @@ int LibraryModel::selectedCount() const
 bool LibraryModel::hasSelection() const
 {
     return !m_selectedIds.isEmpty();
-}
-
-QVariantList LibraryModel::recentItems() const
-{
-    return m_recentItems;
 }
 
 void LibraryModel::setTypeFilter(const QString& filter)
@@ -658,33 +638,10 @@ void LibraryModel::reloadItems(bool forceReset)
     }
 
     const Database::LibraryStats stats = m_db->libraryStats();
-    QVariantList recent;
-    const QList<MediaItem> latest = m_db->recentMedia(4);
-    for (const MediaItem& it : latest) {
-        QVariantMap row;
-        row.insert(QStringLiteral("mediaId"), it.id);
-        row.insert(QStringLiteral("filePath"), it.filePath);
-        row.insert(QStringLiteral("fileName"), it.fileName);
-        row.insert(QStringLiteral("mediaType"), it.mediaType);
-        row.insert(QStringLiteral("gameName"), it.gameName.isEmpty() ? QStringLiteral("Desktop") : it.gameName);
-        row.insert(QStringLiteral("thumbnailUrl"),
-                   (!it.thumbnailPath.isEmpty() && QFileInfo::exists(it.thumbnailPath))
-                       ? QUrl::fromLocalFile(it.thumbnailPath).toString()
-                       : QString());
-        row.insert(QStringLiteral("formattedDate"), formatTimestamp(it.createdAtMs));
-        row.insert(QStringLiteral("formattedDuration"), formatDuration(it.durationMs));
-        row.insert(QStringLiteral("formattedSize"), formatBytes(it.fileSizeBytes));
-        row.insert(QStringLiteral("resolutionText"),
-                   (it.width > 0 && it.height > 0) ? QStringLiteral("%1x%2").arg(it.width).arg(it.height) : QString());
-        row.insert(QStringLiteral("favorite"), it.favorite);
-        recent.append(row);
-    }
-
     const bool statsDiffer = m_totalCount != stats.count ||
-        m_totalSizeBytes != stats.totalSizeBytes || m_recentItems != recent;
+        m_totalSizeBytes != stats.totalSizeBytes;
     m_totalCount = stats.count;
     m_totalSizeBytes = stats.totalSizeBytes;
-    m_recentItems = std::move(recent);
 
     emit countChanged();
     if (statsDiffer) {
@@ -726,17 +683,7 @@ void LibraryModel::onVideoInfoReady(qint64 mediaId, qint64 durationMs, int width
                 {DurationMsRole, FormattedDurationRole, WidthRole, HeightRole, ResolutionTextRole});
             break;
         }
-    }
-    for (QVariant& entry : m_recentItems) {
-        QVariantMap row = entry.toMap();
-        if (row.value(QStringLiteral("mediaId")).toLongLong() == mediaId && durationMs > 0) {
-            row.insert(QStringLiteral("formattedDuration"), formatDuration(durationMs));
-            entry = row;
-            emit statsChanged();
-            break;
-        }
-    }
-}
+    }}
 
 void LibraryModel::onThumbnailReady(qint64 mediaId, const QString& thumbnailPath)
 {
@@ -749,19 +696,6 @@ void LibraryModel::onThumbnailReady(qint64 mediaId, const QString& thumbnailPath
             m_items[i].thumbnailPath = thumbnailPath;
             const QModelIndex idx = index(i);
             emit dataChanged(idx, idx, {ThumbnailUrlRole});
-            break;
-        }
-    }
-
-    for (int i = 0; i < m_recentItems.size(); ++i) {
-        QVariantMap row = m_recentItems.at(i).toMap();
-        if (row.value(QStringLiteral("mediaId")).toLongLong() == mediaId) {
-            row.insert(QStringLiteral("thumbnailUrl"),
-                       (!thumbnailPath.isEmpty() && QFileInfo::exists(thumbnailPath))
-                           ? QUrl::fromLocalFile(thumbnailPath).toString()
-                           : QString());
-            m_recentItems[i] = row;
-            emit statsChanged();
             break;
         }
     }
@@ -923,14 +857,6 @@ void LibraryModel::openWithDesktop(const QString& localPath)
     }
 #endif
     QDesktopServices::openUrl(url);
-}
-
-void LibraryModel::openFile(const QString& filePath) const
-{
-    if (filePath.isEmpty() || !QFileInfo::exists(filePath)) {
-        return;
-    }
-    openWithDesktop(filePath);
 }
 
 void LibraryModel::revealInFolder(const QString& filePath) const

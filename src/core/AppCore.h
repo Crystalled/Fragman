@@ -56,22 +56,11 @@ class AppCore : public QObject {
     Q_OBJECT
 
     Q_PROPERTY(bool windowOpen READ isWindowOpen NOTIFY windowStateChanged)
-    Q_PROPERTY(int engineGeneration READ engineGeneration NOTIFY engineGenerationChanged)
-    Q_PROPERTY(int teardownCount READ teardownCount NOTIFY teardownCountChanged)
-    Q_PROPERTY(bool trayAvailable READ trayAvailable NOTIFY trayStateChanged)
-    Q_PROPERTY(QString logFilePath READ logFilePath CONSTANT)
-    Q_PROPERTY(QString sqliteVersion READ sqliteVersion CONSTANT)
-    Q_PROPERTY(QString statusText READ statusText NOTIFY statusTextChanged)
-    Q_PROPERTY(QString statusKind READ statusKind NOTIFY statusTextChanged)
     Q_PROPERTY(QString currentLanguage READ currentLanguage NOTIFY languageChanged)
 
     Q_PROPERTY(bool backendAvailable READ backendAvailable NOTIFY captureStateChanged)
     Q_PROPERTY(bool replayArmed READ replayArmed NOTIFY captureStateChanged)
     Q_PROPERTY(bool recordingActive READ recordingActive NOTIFY captureStateChanged)
-    Q_PROPERTY(bool watchdogHealthy READ watchdogHealthy NOTIFY watchdogStateChanged)
-    Q_PROPERTY(int watchdogRecoveryCount READ watchdogRecoveryCount NOTIFY watchdogStateChanged)
-    Q_PROPERTY(int hotkeyConflictCount READ hotkeyConflictCount NOTIFY hotkeysChanged)
-    Q_PROPERTY(QStringList detectedEncoders READ detectedEncoders NOTIFY captureStateChanged)
     Q_PROPERTY(QStringList supportedCodecs READ supportedCodecs NOTIFY captureStateChanged)
     Q_PROPERTY(bool hasHardwareEncoder READ hasHardwareEncoder NOTIFY captureStateChanged)
     Q_PROPERTY(QString primaryGpuEncoderLabel READ primaryGpuEncoderLabel NOTIFY captureStateChanged)
@@ -83,14 +72,8 @@ class AppCore : public QObject {
     Q_PROPERTY(bool nativeHotkeyCaptureSupported READ nativeHotkeyCaptureSupported CONSTANT)
     Q_PROPERTY(bool portalShortcutsActive READ portalShortcutsActive NOTIFY hotkeysChanged)
 
-    Q_PROPERTY(QString formattedProcessRam READ formattedProcessRam NOTIFY metricsChanged)
-    Q_PROPERTY(QString vramStatusLabel READ vramStatusLabel NOTIFY metricsChanged)
     Q_PROPERTY(QString captureDriveFreeText READ captureDriveFreeText NOTIFY metricsChanged)
-    Q_PROPERTY(QString activeEncoderSummary READ activeEncoderSummary NOTIFY captureStateChanged)
-    Q_PROPERTY(QString replayBufferSummary READ replayBufferSummary NOTIFY captureStateChanged)
     Q_PROPERTY(QString detectedHardwareSummary READ detectedHardwareSummary NOTIFY captureStateChanged)
-    Q_PROPERTY(QString recommendedEncoder READ recommendedEncoder NOTIFY captureStateChanged)
-    Q_PROPERTY(QString recommendedCodec READ recommendedCodec NOTIFY captureStateChanged)
     Q_PROPERTY(QString recommendedEncodingLabel READ recommendedEncodingLabel NOTIFY captureStateChanged)
     Q_PROPERTY(QString recommendedEncodingReason READ recommendedEncodingReason NOTIFY captureStateChanged)
     Q_PROPERTY(bool isUsingRecommendedEncoding READ isUsingRecommendedEncoding NOTIFY captureStateChanged)
@@ -156,8 +139,6 @@ public:
     bool isWindowOpen() const;
     int engineGeneration() const;
     int teardownCount() const;
-    bool trayAvailable() const;
-    QString logFilePath() const;
     QString sqliteVersion() const;
     QString statusText() const;
     QString statusKind() const;
@@ -166,9 +147,6 @@ public:
     bool backendAvailable() const;
     bool replayArmed() const;
     bool recordingActive() const;
-    bool watchdogHealthy() const;
-    int watchdogRecoveryCount() const;
-    int hotkeyConflictCount() const;
     QStringList detectedEncoders() const;
     QStringList supportedCodecs() const;
     bool hasHardwareEncoder() const;
@@ -181,14 +159,8 @@ public:
     bool nativeHotkeyCaptureSupported() const;
     bool portalShortcutsActive() const;
 
-    QString formattedProcessRam() const;
-    QString vramStatusLabel() const;
     QString captureDriveFreeText() const;
-    QString activeEncoderSummary() const;
-    QString replayBufferSummary() const;
     QString detectedHardwareSummary() const;
-    QString recommendedEncoder() const;
-    QString recommendedCodec() const;
     QString recommendedEncodingLabel() const;
     QString recommendedEncodingReason() const;
     bool isUsingRecommendedEncoding() const;
@@ -209,7 +181,6 @@ public:
     Q_INVOKABLE void requestUiTeardown();
     Q_INVOKABLE void requestUiMemoryTrim();
     Q_INVOKABLE void setLanguage(const QString& locale);
-    Q_INVOKABLE QFont displayFont(int pixelSize = 26, qreal letterSpacing = -0.3) const;
     Q_INVOKABLE QFont titleFont(int pixelSize, bool medium = false) const;
     Q_INVOKABLE QFont monoFont(int pixelSize = 13, bool uppercase = false, qreal letterSpacing = 0.0, bool bold = false) const;
     Q_INVOKABLE void openConfigDirectory() const;
@@ -303,13 +274,8 @@ public:
 
 signals:
     void windowStateChanged();
-    void engineGenerationChanged();
-    void teardownCountChanged();
-    void trayStateChanged();
-    void statusTextChanged();
     void languageChanged();
     void captureStateChanged();
-    void watchdogStateChanged();
     void hotkeysChanged();
     void hotkeyCaptureChanged();
     // The space bar was let go or the window lost the keyboard.
@@ -421,7 +387,6 @@ private:
     QString m_detectedGpuName;
     QString m_recommendedEncoder = QStringLiteral("auto_gpu");
     QString m_recommendedCodec = QStringLiteral("h264");
-    QString m_formattedProcessRam = QStringLiteral("0 MB");
     QString m_captureDriveFreeText = QStringLiteral("—");
     QTimer* m_metricsTimer = nullptr;
     QTimer* m_osdTimer = nullptr;
@@ -516,7 +481,6 @@ private:
 
     int m_engineGeneration = 0;
     int m_teardownCount = 0;
-    bool m_trayAvailable = false;
     bool m_teardownPending = false;
     bool m_reopenAfterTeardown = false;
     bool m_wasFullscreen = false;

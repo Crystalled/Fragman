@@ -24,11 +24,8 @@ class ExportQueue : public QObject {
     Q_OBJECT
 
     Q_PROPERTY(bool busy READ isBusy NOTIFY stateChanged)
-    Q_PROPERTY(int activeCount READ activeCount NOTIFY stateChanged)
     Q_PROPERTY(double currentProgress READ currentProgress NOTIFY stateChanged)
     Q_PROPERTY(QString currentJobTitle READ currentJobTitle NOTIFY stateChanged)
-    Q_PROPERTY(QString lastOutputPath READ lastOutputPath NOTIFY stateChanged)
-    Q_PROPERTY(QVariantList jobs READ jobs NOTIFY stateChanged)
 
 public:
     enum class ExportMode {
@@ -119,8 +116,6 @@ public:
     int activeCount() const;
     double currentProgress() const;
     QString currentJobTitle() const;
-    QString lastOutputPath() const;
-    QVariantList jobs() const;
 
     static TargetSizePlan computeTargetSizePlan(
         double targetSizeMb,
@@ -177,7 +172,6 @@ public:
 
     Q_INVOKABLE bool cancelJob(int jobId);
     Q_INVOKABLE bool cancelActiveJob();
-    Q_INVOKABLE void clearFinishedJobs();
     bool waitForIdle(int timeoutMs = 30000);
     QStringList buildArgumentsForCurrentPass(const Job& job) const;
 

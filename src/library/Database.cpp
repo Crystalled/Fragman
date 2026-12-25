@@ -752,31 +752,6 @@ QList<MediaItem> Database::queryMedia(const MediaQuery& query) const
     return items;
 }
 
-QList<MediaItem> Database::recentMedia(int limit) const
-{
-    QMutexLocker locker(&m_mutex);
-    QList<MediaItem> items;
-    if (!m_db) {
-        return items;
-    }
-
-    const int clampedLimit = std::clamp(limit, 1, 100);
-    const char* sql =
-        "SELECT id, file_path, file_name, media_type, game_name, window_title, "
-        "thumbnail_path, created_at_ms, duration_ms, file_size_bytes, width, height, favorite, tags, title, audio_programs "
-        "FROM media_items ORDER BY created_at_ms DESC, id DESC LIMIT ?1;";
-    sqlite3_stmt* stmt = nullptr;
-    if (sqlite3_prepare_v2(m_db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
-        return items;
-    }
-    sqlite3_bind_int(stmt, 1, clampedLimit);
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
-        items.append(readRow(stmt));
-    }
-    sqlite3_finalize(stmt);
-    return items;
-}
-
 QList<MediaItem> Database::oldestNonFavoriteMedia() const
 {
     QMutexLocker locker(&m_mutex);

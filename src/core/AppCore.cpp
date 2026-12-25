@@ -127,52 +127,6 @@ namespace {
 std::atomic<fragman::AppCore*> g_activeLogTarget{nullptr};
 std::atomic<spdlog::logger*> g_activeSpdLogger{nullptr};
 
-qint64 readProcessMemoryBytes()
-{
-#ifdef _WIN32
-    PROCESS_MEMORY_COUNTERS_EX2 pmc2{};
-    pmc2.cb = sizeof(pmc2);
-    if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PPROCESS_MEMORY_COUNTERS>(&pmc2), sizeof(pmc2)) &&
-        pmc2.PrivateWorkingSetSize > 0) {
-        return static_cast<qint64>(pmc2.PrivateWorkingSetSize);
-    }
-    PROCESS_MEMORY_COUNTERS pmc{};
-    if (GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) {
-        return static_cast<qint64>(pmc.WorkingSetSize);
-    }
-    return 0;
-#elif defined(__linux__)
-    QFile rollup(QStringLiteral("/proc/self/smaps_rollup"));
-    if (rollup.open(QIODevice::ReadOnly)) {
-        qint64 privateKb = 0;
-        const QList<QByteArray> lines = rollup.readAll().split('\n');
-        for (const QByteArray& line : lines) {
-            if (line.startsWith("Private_Clean:") || line.startsWith("Private_Dirty:")) {
-                privateKb += line.simplified().split(' ').value(1).toLongLong();
-            }
-        }
-        if (privateKb > 0) {
-            return privateKb * 1024;
-        }
-    }
-    QFile statm(QStringLiteral("/proc/self/statm"));
-    if (statm.open(QIODevice::ReadOnly)) {
-        const QByteArray line = statm.readLine().trimmed();
-        const QList<QByteArray> parts = line.split(' ');
-        if (parts.size() >= 2) {
-            bool ok = false;
-            const qint64 pages = parts.at(1).toLongLong(&ok);
-            if (ok && pages > 0) {
-                return pages * static_cast<qint64>(sysconf(_SC_PAGESIZE));
-            }
-        }
-    }
-    return 0;
-#else
-    return 0;
-#endif
-}
-
 QString formatFreeBytes(qint64 bytes)
 {
     if (bytes <= 0) {
@@ -834,9 +788,7 @@ bool AppCore::initialize()
     m_trayMaintenanceTimer->start(30000);
     emit languageChanged();
     emit captureStateChanged();
-    emit watchdogStateChanged();
     emit hotkeysChanged();
-    emit statusTextChanged();
     emit metricsChanged();
     return true;
 }
@@ -992,12 +944,6 @@ void AppCore::refreshEncoderMetadata()
 
 void AppCore::refreshSystemMetrics()
 {
-    const qint64 ramBytes = readProcessMemoryBytes();
-    const double ramMb = static_cast<double>(ramBytes) / (1024.0 * 1024.0);
-    const QString nextRam = (ramBytes > 0)
-        ? QStringLiteral("%1 MB").arg(ramMb, 0, 'f', 1)
-        : QStringLiteral("—");
-
     QString nextDrive = QStringLiteral("—");
     if (m_config) {
         QString probePath = m_config->outputDirectory();
@@ -1014,8 +960,7 @@ void AppCore::refreshSystemMetrics()
         }
     }
 
-    if (nextRam != m_formattedProcessRam || nextDrive != m_captureDriveFreeText) {
-        m_formattedProcessRam = nextRam;
+    if (nextDrive != m_captureDriveFreeText) {
         m_captureDriveFreeText = nextDrive;
         emit metricsChanged();
     }
@@ -1395,8 +1340,6 @@ void AppCore::setupCaptureSubsystem()
         m_replayBeforeRecovery = m_captureBackend && m_captureBackend->isReplayArmed();
         m_recordingBeforeRecovery = m_captureBackend && m_captureBackend->isRecording();
         updateTrayMenuTexts();
-        emit watchdogStateChanged();
-        emit statusTextChanged();
     });
     connect(m_watchdog.get(), &Watchdog::recoveryCompleted, this, [this](bool ok, int total) {
         if (m_logger) {
@@ -1414,14 +1357,10 @@ void AppCore::setupCaptureSubsystem()
         retryDeferredReplayArm();
         updateTelemetryTimerState();
         updateTrayMenuTexts();
-        emit watchdogStateChanged();
         emit captureStateChanged();
-        emit statusTextChanged();
     });
     connect(m_watchdog.get(), &Watchdog::healthChanged, this, [this](bool) {
         updateTrayMenuTexts();
-        emit watchdogStateChanged();
-        emit statusTextChanged();
     });
     m_watchdog->start();
 
@@ -1610,31 +1549,6 @@ QFont AppCore::titleFont(int pixelSize, bool medium) const
     return font;
 }
 
-QFont AppCore::displayFont(int pixelSize, qreal letterSpacing) const
-{
-    QFont font;
-    const QString configuredFamily = m_config
-        ? m_config->fontFamily()
-        : QStringLiteral("Barlow");
-    font.setFamilies({
-        configuredFamily,
-        QStringLiteral("Barlow"),
-        QStringLiteral("Segoe UI"),
-        QStringLiteral("Noto Sans"),
-        QStringLiteral("Sans Serif"),
-    });
-    font.setPixelSize(pixelSize > 0 ? pixelSize : 26);
-    font.setWeight(QFont::Bold);
-    font.setCapitalization(QFont::MixedCase);
-    if (!qFuzzyIsNull(letterSpacing)) {
-        font.setLetterSpacing(QFont::AbsoluteSpacing, letterSpacing);
-    }
-#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-    font.setFeature(QFont::Tag("kern"), 1);
-#endif
-    return font;
-}
-
 QFont AppCore::monoFont(int pixelSize, bool uppercase, qreal letterSpacing, bool bold) const
 {
     QFont font;
@@ -1714,11 +1628,9 @@ QIcon AppCore::createAppIcon()
 void AppCore::setupTrayIcon()
 {
     if (!m_options.enableTray || !QSystemTrayIcon::isSystemTrayAvailable()) {
-        m_trayAvailable = false;
         if (m_logger) {
             m_logger->info("System tray unavailable or disabled in current environment.");
         }
-        emit trayStateChanged();
         return;
     }
 
@@ -1787,9 +1699,7 @@ void AppCore::setupTrayIcon()
     });
 
     m_trayIcon->show();
-    m_trayAvailable = true;
     updateTrayMenuTexts();
-    emit trayStateChanged();
 }
 
 void AppCore::updateTrayMenuTexts()
@@ -1861,8 +1771,6 @@ QQuickWindow* AppCore::mainWindow() const { return m_mainWindow.data(); }
 bool AppCore::isWindowOpen() const { return m_engine != nullptr && !m_mainWindow.isNull(); }
 int AppCore::engineGeneration() const { return m_engineGeneration; }
 int AppCore::teardownCount() const { return m_teardownCount; }
-bool AppCore::trayAvailable() const { return m_trayAvailable; }
-QString AppCore::logFilePath() const { return m_logFilePath; }
 QString AppCore::sqliteVersion() const { return m_sqliteVersion; }
 
 QString AppCore::statusKind() const
@@ -1897,9 +1805,6 @@ QString AppCore::currentLanguage() const { return m_currentLanguage; }
 bool AppCore::backendAvailable() const { return m_captureBackend && m_captureBackend->isAvailable(); }
 bool AppCore::replayArmed() const { return m_captureBackend && m_captureBackend->isReplayArmed(); }
 bool AppCore::recordingActive() const { return m_captureBackend && m_captureBackend->isRecording(); }
-bool AppCore::watchdogHealthy() const { return !m_watchdog || m_watchdog->isHealthy(); }
-int AppCore::watchdogRecoveryCount() const { return m_watchdog ? m_watchdog->recoveryCount() : 0; }
-int AppCore::hotkeyConflictCount() const { return m_hotkeyManager ? m_hotkeyManager->conflictCount() : 0; }
 QStringList AppCore::detectedEncoders() const { return m_detectedEncoders; }
 QStringList AppCore::supportedCodecs() const { return m_supportedCodecs; }
 bool AppCore::hasHardwareEncoder() const { return m_hasHardwareEncoder; }
@@ -1957,43 +1862,7 @@ bool AppCore::portalShortcutsActive() const
     return m_hotkeyManager && m_hotkeyManager->usesPortalShortcuts();
 }
 
-QString AppCore::formattedProcessRam() const { return m_formattedProcessRam; }
-
-QString AppCore::vramStatusLabel() const
-{
-    if (!replayArmed() && !recordingActive()) {
-        return tr("Beklemede");
-    }
-    if (m_config && m_config->lowVramOptimization()) {
-        return tr("Verimli");
-    }
-    return tr("Standart");
-}
-
 QString AppCore::captureDriveFreeText() const { return m_captureDriveFreeText; }
-
-QString AppCore::activeEncoderSummary() const
-{
-    const QString codec = m_config ? m_config->videoCodec().toUpper() : QStringLiteral("H264");
-    const QString prettyCodec = (codec == QStringLiteral("H264")) ? QStringLiteral("H.264") : codec;
-    const bool useGpu = m_hasHardwareEncoder &&
-        (!m_config || (m_config->encoderPreference() != QStringLiteral("x264") &&
-                       m_config->encoderPreference() != QStringLiteral("cpu_x264")));
-    if (useGpu && !m_primaryGpuEncoderLabel.isEmpty()) {
-        return QStringLiteral("%1 · %2").arg(m_primaryGpuEncoderLabel, prettyCodec);
-    }
-    return QStringLiteral("x264 · H.264");
-}
-
-QString AppCore::replayBufferSummary() const
-{
-    if (replayArmed() && m_config) {
-        return tr("%1 sn · Bellek Sınırı: %2 MB")
-            .arg(m_config->currentReplaySec())
-            .arg(m_config->replayMaxRamMb());
-    }
-    return tr("Kapalı");
-}
 
 QString AppCore::detectedHardwareSummary() const
 {
@@ -2008,9 +1877,6 @@ QString AppCore::detectedHardwareSummary() const
     }
     return tr("Sistem donanımı algılandı");
 }
-
-QString AppCore::recommendedEncoder() const { return m_recommendedEncoder; }
-QString AppCore::recommendedCodec() const { return m_recommendedCodec; }
 
 QString AppCore::recommendedEncodingLabel() const
 {
@@ -2479,7 +2345,6 @@ bool AppCore::toggleReplayArm()
 
     updateTrayMenuTexts();
     emit captureStateChanged();
-    emit statusTextChanged();
     emit metricsChanged();
     return ok;
 }
@@ -2693,7 +2558,6 @@ bool AppCore::toggleRecording()
 
     updateTrayMenuTexts();
     emit captureStateChanged();
-    emit statusTextChanged();
     emit metricsChanged();
     return ok;
 }
@@ -2889,7 +2753,6 @@ void AppCore::syncActiveCaptureConfig(bool rearmReplayIfActive)
                             retryDeferredReplayArm();
                             updateTelemetryTimerState();
                             emit captureStateChanged();
-                            emit statusTextChanged();
                             emit metricsChanged();
                         }, Qt::QueuedConnection);
                     }
@@ -3404,7 +3267,6 @@ void AppCore::setReplayMode(const QString& mode)
     applyReplayModePolicy();
     updateTrayMenuTexts();
     emit captureStateChanged();
-    emit statusTextChanged();
     emit metricsChanged();
 }
 
@@ -3434,7 +3296,6 @@ void AppCore::applyReplayModePolicy()
                 logCaptureTelemetry("start");
                 updateTrayMenuTexts();
                 emit captureStateChanged();
-                emit statusTextChanged();
                 emit metricsChanged();
             }
         }
@@ -3472,7 +3333,6 @@ void AppCore::applyReplayModePolicy()
                 logCaptureTelemetry("start");
                 updateTrayMenuTexts();
                 emit captureStateChanged();
-                emit statusTextChanged();
                 emit metricsChanged();
             }
         }
@@ -3525,7 +3385,6 @@ void AppCore::pollAutoGameReplay()
                     QStringLiteral("replay"));
                 updateTrayMenuTexts();
                 emit captureStateChanged();
-                emit statusTextChanged();
                 emit metricsChanged();
             }
         }
@@ -3551,7 +3410,6 @@ void AppCore::pollAutoGameReplay()
                 QStringLiteral("replay_off"));
             updateTrayMenuTexts();
             emit captureStateChanged();
-            emit statusTextChanged();
             emit metricsChanged();
         }
     }
@@ -4155,7 +4013,6 @@ void AppCore::openWindow()
     }
 
     updateTrayMenuTexts();
-    emit engineGenerationChanged();
     emit windowStateChanged();
 
     if (m_logger) {
@@ -4294,7 +4151,6 @@ void AppCore::destroyUiEngine()
 
     ++m_teardownCount;
     updateTrayMenuTexts();
-    emit teardownCountChanged();
     emit windowStateChanged();
 
     if (m_logger) {
@@ -4374,7 +4230,6 @@ void AppCore::setLanguage(const QString& locale)
     updateTrayMenuTexts();
     emit languageChanged();
     emit hotkeysChanged();
-    emit statusTextChanged();
     emit metricsChanged();
     emit captureStateChanged();
 

@@ -123,14 +123,6 @@ void MediaEditorController::setCurrentPlaybackMs(qint64 ms)
     emit currentPlaybackMsChanged();
 }
 
-QString MediaEditorController::formattedTrimRange() const
-{
-    if (!isVideo()) {
-        return {};
-    }
-    return QStringLiteral("%1 - %2").arg(formatTimestampMs(m_trimStartMs), formatTimestampMs(trimEndMs()));
-}
-
 QRect MediaEditorController::cropPixelRect() const
 {
     if (!m_hasMedia || m_current.width <= 0 || m_current.height <= 0) {

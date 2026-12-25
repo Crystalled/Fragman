@@ -19,9 +19,7 @@ class LibraryModel : public QAbstractListModel {
 
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(int totalCount READ totalCount NOTIFY statsChanged)
-    Q_PROPERTY(qint64 totalSizeBytes READ totalSizeBytes NOTIFY statsChanged)
     Q_PROPERTY(QString formattedTotalSize READ formattedTotalSize NOTIFY statsChanged)
-    Q_PROPERTY(QString typeFilter READ typeFilter WRITE setTypeFilter NOTIFY filterChanged)
     Q_PROPERTY(QString section READ section WRITE setSection NOTIFY filterChanged)
     Q_PROPERTY(QString source READ source WRITE setSource NOTIFY filterChanged)
     Q_PROPERTY(QString searchQuery READ searchQuery WRITE setSearchQuery NOTIFY filterChanged)
@@ -32,7 +30,6 @@ class LibraryModel : public QAbstractListModel {
     Q_PROPERTY(int revision READ revision NOTIFY revised)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
-    Q_PROPERTY(QVariantList recentItems READ recentItems NOTIFY statsChanged)
 
 public:
     enum Roles {
@@ -69,7 +66,6 @@ public:
     Q_INVOKABLE int rowOf(qint64 mediaId) const;
     Q_INVOKABLE qint64 idAt(int row) const;
     Q_INVOKABLE QString thumbnailAt(int row) const;
-    Q_INVOKABLE QString filePathAt(int row) const;
     Q_INVOKABLE double recentBytesPerSecond() const;
     Q_INVOKABLE QVariantMap itemAt(int row) const;
     Q_INVOKABLE QList<qreal> aspectRatios() const;
@@ -83,9 +79,7 @@ public:
 
     int count() const;
     int totalCount() const;
-    qint64 totalSizeBytes() const;
     QString formattedTotalSize() const;
-    QString typeFilter() const;
     QString section() const;
     QString source() const;
     QString searchQuery() const;
@@ -96,7 +90,6 @@ public:
     int revision() const;
     int selectedCount() const;
     bool hasSelection() const;
-    QVariantList recentItems() const;
 
     void setTypeFilter(const QString& filter);
     void setSection(const QString& section);
@@ -116,7 +109,6 @@ public:
     Q_INVOKABLE void setGame(const QVariantList& mediaIds, const QString& gameName);
     Q_INVOKABLE bool deleteItem(qint64 mediaId, bool removeFileFromDisk = true);
     Q_INVOKABLE int deleteSelected(bool removeFilesFromDisk = true);
-    Q_INVOKABLE void openFile(const QString& filePath) const;
     Q_INVOKABLE void revealInFolder(const QString& filePath) const;
     Q_INVOKABLE void copyFileToClipboard(const QString& filePath, const QString& mediaType) const;
 
@@ -157,7 +149,6 @@ private:
     double m_recentBytesPerSecond = 0.0;
     int m_revision = 0;
     bool m_revisionPending = false;
-    QVariantList m_recentItems;
     int m_totalCount = 0;
     bool m_orphansChecked = false;
     qint64 m_totalSizeBytes = 0;

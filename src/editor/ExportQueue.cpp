@@ -259,28 +259,6 @@ QString ExportQueue::currentJobTitle() const
     return m_jobs.at(m_runningIndex).title;
 }
 
-QString ExportQueue::lastOutputPath() const
-{
-    return m_lastOutputPath;
-}
-
-QVariantList ExportQueue::jobs() const
-{
-    QVariantList list;
-    list.reserve(m_jobs.size());
-    for (const Job& j : m_jobs) {
-        QVariantMap map;
-        map.insert(QStringLiteral("id"), j.id);
-        map.insert(QStringLiteral("title"), j.title);
-        map.insert(QStringLiteral("outputPath"), j.outputPath);
-        map.insert(QStringLiteral("status"), static_cast<int>(j.status));
-        map.insert(QStringLiteral("progress"), j.progress);
-        map.insert(QStringLiteral("errorText"), j.errorText);
-        list.append(map);
-    }
-    return list;
-}
-
 ExportQueue::TargetSizePlan ExportQueue::computeTargetSizePlan(
     double targetSizeMb,
     double durationSec,
@@ -749,24 +727,6 @@ bool ExportQueue::cancelActiveJob()
         return false;
     }
     return cancelJob(m_jobs.at(m_runningIndex).id);
-}
-
-void ExportQueue::clearFinishedJobs()
-{
-    QList<Job> kept;
-    int newRunningIdx = -1;
-    for (int i = 0; i < m_jobs.size(); ++i) {
-        const Job& job = m_jobs.at(i);
-        if (job.status == JobStatus::Queued || job.status == JobStatus::Running) {
-            if (i == m_runningIndex) {
-                newRunningIdx = kept.size();
-            }
-            kept.append(job);
-        }
-    }
-    m_jobs = std::move(kept);
-    m_runningIndex = newRunningIdx;
-    emit stateChanged();
 }
 
 bool ExportQueue::waitForIdle(int timeoutMs)

@@ -396,7 +396,6 @@ void MpvItem::handlePropertyChange(const char* name, int format, void* data)
                 m_videoSize = size;
                 m_frameDirty.store(true);
                 update();
-                emit videoSizeChanged();
             }
         }
     } else if (std::strcmp(name, "pause") == 0 && format == MPV_FORMAT_FLAG && data) {
@@ -705,8 +704,6 @@ double MpvItem::volume() const { return m_volume; }
 double MpvItem::playbackSpeed() const { return m_playbackSpeed; }
 bool MpvItem::isMuted() const { return m_muted; }
 bool MpvItem::hwdecDisabled() const { return m_hwdecDisabled; }
-QSize MpvItem::videoSize() const { return m_videoSize; }
-bool MpvItem::loop() const { return m_loop; }
 bool MpvItem::trimRangeActive() const { return m_trimRangeActive; }
 double MpvItem::trimStartSec() const { return m_trimStartSec; }
 double MpvItem::trimEndSec() const { return m_trimEndSec; }
@@ -934,20 +931,6 @@ void MpvItem::syncSeekExact(double seconds)
 #else
     (void)seconds;
 #endif
-}
-
-void MpvItem::setLoop(bool loop)
-{
-    if (m_loop == loop) {
-        return;
-    }
-    m_loop = loop;
-#ifdef FRAGMAN_HAS_LIBMPV
-    if (m_mpv) {
-        mpv_set_property_string(m_mpv, "loop-file", loop ? "inf" : "no");
-    }
-#endif
-    emit loopChanged();
 }
 
 void MpvItem::setTrimRangeActive(bool active)

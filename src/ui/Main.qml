@@ -17,8 +17,6 @@ ApplicationWindow {
     property var navHistory: []
     property int navIndex: 0
     property bool _restoringHistory: false
-    readonly property bool canNavigateBack: navIndex > 0 || activeTab === 3
-    readonly property bool canNavigateForward: navIndex < (navHistory.length - 1)
 
     property bool viewerOpen: false
     property bool viewerScreenshot: false

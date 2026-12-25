@@ -201,10 +201,6 @@ void TestLibrary::testDatabaseCrudFilterSortAndBookmarks()
     const Database::LibraryStats stats = db.libraryStats();
     QCOMPARE(stats.count, 3);
     QCOMPARE(stats.totalSizeBytes, a.fileSizeBytes + b.fileSizeBytes + c.fileSizeBytes);
-    const QList<MediaItem> recent = db.recentMedia(2);
-    QCOMPARE(recent.size(), 2);
-    QCOMPARE(recent.at(0).id, idB);
-    QCOMPARE(recent.at(1).id, idC2);
 
     const QString scanDir = tempDir.filePath(QStringLiteral("ScanDir"));
     QVERIFY(QDir().mkpath(scanDir));
