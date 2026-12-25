@@ -5,7 +5,7 @@ import QtQuick.Controls.Basic
 import Fragman.UI
 
 // Puts the chosen clips in order before they become one.
-Popup {
+StagePanel {
     id: panel
 
     property var clips: []
@@ -24,24 +24,8 @@ Popup {
         panel.clips = next
     }
 
-    parent: Overlay.overlay
-    anchors.centerIn: parent
     width: Math.min(520, parent ? parent.width - 48 : 520)
-    height: Math.min(152 + panel.clips.length * 64, parent ? parent.height - 80 : 600)
-    padding: 20
-    modal: true
-    focus: true
-
-    Overlay.modal: Rectangle {
-        color: Qt.rgba(0, 0, 0, 0.6)
-    }
-
-    background: Rectangle {
-        radius: 6
-        color: Theme.surfaceCard
-        border.width: 1
-        border.color: Theme.hairlineStrong
-    }
+    height: Math.min(160 + panel.clips.length * 64, parent ? parent.height - 80 : 600)
 
     contentItem: Item {
         Text {

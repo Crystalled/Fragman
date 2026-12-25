@@ -231,6 +231,9 @@ bool ConfigManager::load()
 
     if (!file.exists()) {
         m_root = defaults;
+        QJsonObject general = m_root.value(QStringLiteral("general")).toObject();
+        general.insert(QStringLiteral("introSeen"), false);
+        m_root.insert(QStringLiteral("general"), general);
         return save();
     }
 

@@ -1042,6 +1042,37 @@ void AppCore::updateHiddenDesktop()
         watching && !m_captureBackend->isRecording() && !m_captureBackend->getActiveWindow().isLikelyGame);
 }
 
+namespace {
+
+// Raised together with the list in NewsPanel.qml.
+constexpr int kNewsEdition = 1;
+
+}
+
+bool AppCore::introPending() const
+{
+    return m_config && !m_config->value(QStringLiteral("general"), QStringLiteral("introSeen"), true).toBool();
+}
+
+bool AppCore::newsPending() const
+{
+    return m_config && !introPending() &&
+        m_config->value(QStringLiteral("general"), QStringLiteral("newsSeen"), 0).toInt() < kNewsEdition;
+}
+
+void AppCore::finishIntro()
+{
+    m_config->setValue(QStringLiteral("general"), QStringLiteral("newsSeen"), kNewsEdition);
+    m_config->setValue(QStringLiteral("general"), QStringLiteral("introSeen"), true);
+    emit introChanged();
+}
+
+void AppCore::finishNews()
+{
+    m_config->setValue(QStringLiteral("general"), QStringLiteral("newsSeen"), kNewsEdition);
+    emit introChanged();
+}
+
 void AppCore::checkDiskSpace()
 {
     if (!m_config) {

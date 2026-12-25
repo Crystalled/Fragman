@@ -14,6 +14,8 @@ Item {
     property int rowMinHeight: 74
     property string category: "replay"
 
+    signal newsRequested()
+
     readonly property var categories: [
         { value: "replay", label: qsTr("Anlık tekrar") },
         { value: "video", label: qsTr("Görüntü") },
@@ -386,280 +388,6 @@ Item {
         s = String(path).replace(/\\/g, "/")
         idx = s.lastIndexOf("/")
         return idx >= 0 ? s.slice(idx + 1) : s
-    }
-
-    function win32VkToken(vk) {
-        if ((vk >= 0x41 && vk <= 0x5A) || (vk >= 0x30 && vk <= 0x39))
-            return String.fromCharCode(vk)
-        if (vk >= 0x70 && vk <= 0x87)
-            return "F" + (vk - 0x70 + 1)
-        if (vk >= 0x60 && vk <= 0x69)
-            return "Num" + (vk - 0x60)
-
-        switch (vk) {
-        case 0x2C: return "Print"
-        case 0x08: return "Backspace"
-        case 0x09: return "Tab"
-        case 0x0D: return "Enter"
-        case 0x13: return "Pause"
-        case 0x14: return "CapsLock"
-        case 0x20: return "Space"
-        case 0x21: return "PageUp"
-        case 0x22: return "PageDown"
-        case 0x23: return "End"
-        case 0x24: return "Home"
-        case 0x25: return "Left"
-        case 0x26: return "Up"
-        case 0x27: return "Right"
-        case 0x28: return "Down"
-        case 0x2D: return "Insert"
-        case 0x2E: return "Delete"
-        case 0x5D: return "Menu"
-        case 0x6A: return "NumMul"
-        case 0x6B: return "NumAdd"
-        case 0x6D: return "NumSub"
-        case 0x6E: return "NumDec"
-        case 0x6F: return "NumDiv"
-        case 0x90: return "NumLock"
-        case 0x91: return "ScrollLock"
-        case 0xBA: return "Semicolon"
-        case 0xBB: return "Equals"
-        case 0xBC: return "Comma"
-        case 0xBD: return "Minus"
-        case 0xBE: return "Period"
-        case 0xBF: return "Slash"
-        case 0xC0: return "Grave"
-        case 0xDB: return "BracketLeft"
-        case 0xDC: return "Backslash"
-        case 0xDD: return "BracketRight"
-        case 0xDE: return "Quote"
-        case 0xDF: return "Oem8"
-        case 0xE2: return "Oem102"
-        default: break
-        }
-
-        if (vk >= 0x08 && vk <= 0xFE) {
-            let hex = vk.toString(16).toUpperCase()
-            return "VK_" + (hex.length < 2 ? "0" + hex : hex)
-        }
-        return ""
-    }
-
-    function buildKeySequence(event) {
-        if (event.key === Qt.Key_Control || event.key === Qt.Key_Shift ||
-            event.key === Qt.Key_Alt || event.key === Qt.Key_AltGr ||
-            event.key === Qt.Key_Meta || event.key === Qt.Key_Super_L ||
-            event.key === Qt.Key_Super_R || event.key === Qt.Key_Hyper_L ||
-            event.key === Qt.Key_Hyper_R) {
-            return ""
-        }
-
-        var parts = []
-        var keyName = ""
-        var isKeypad = (event.modifiers & Qt.KeypadModifier) !== 0
-        if (event.modifiers & Qt.ControlModifier)
-            parts.push("Ctrl")
-        if (event.modifiers & Qt.AltModifier)
-            parts.push("Alt")
-        if (event.modifiers & Qt.ShiftModifier)
-            parts.push("Shift")
-        if (event.modifiers & Qt.MetaModifier)
-            parts.push("Win")
-
-        if (event.key === Qt.Key_Print || event.key === Qt.Key_SysReq || (Qt.platform.os === "windows" && event.nativeVirtualKey === 0x2C)) {
-            keyName = "Print"
-        } else if (isKeypad) {
-            if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9) {
-                keyName = "Num" + (event.key - Qt.Key_0)
-            } else if (event.key === Qt.Key_Insert) {
-                keyName = "Num0"
-            } else if (event.key === Qt.Key_End) {
-                keyName = "Num1"
-            } else if (event.key === Qt.Key_Down) {
-                keyName = "Num2"
-            } else if (event.key === Qt.Key_PageDown) {
-                keyName = "Num3"
-            } else if (event.key === Qt.Key_Left) {
-                keyName = "Num4"
-            } else if (event.key === Qt.Key_Clear) {
-                keyName = "Num5"
-            } else if (event.key === Qt.Key_Right) {
-                keyName = "Num6"
-            } else if (event.key === Qt.Key_Home) {
-                keyName = "Num7"
-            } else if (event.key === Qt.Key_Up) {
-                keyName = "Num8"
-            } else if (event.key === Qt.Key_PageUp) {
-                keyName = "Num9"
-            } else if (event.key === Qt.Key_Plus) {
-                keyName = "NumAdd"
-            } else if (event.key === Qt.Key_Minus) {
-                keyName = "NumSub"
-            } else if (event.key === Qt.Key_Asterisk) {
-                keyName = "NumMul"
-            } else if (event.key === Qt.Key_Slash) {
-                keyName = "NumDiv"
-            } else if (event.key === Qt.Key_Period || event.key === Qt.Key_Comma || event.key === Qt.Key_Delete) {
-                keyName = "NumDec"
-            } else if (event.key === Qt.Key_Enter || event.key === Qt.Key_Return) {
-                keyName = "Enter"
-            }
-        }
-
-        if (keyName.length === 0) {
-            if (event.key >= Qt.Key_A && event.key <= Qt.Key_Z) {
-                keyName = String.fromCharCode(event.key)
-            } else if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9) {
-                keyName = String.fromCharCode(event.key)
-            } else if (event.key >= Qt.Key_F1 && event.key <= Qt.Key_F24) {
-                keyName = "F" + (event.key - Qt.Key_F1 + 1)
-            } else if (event.key === Qt.Key_Space) {
-                keyName = "Space"
-            } else if (event.key === Qt.Key_Tab) {
-                keyName = "Tab"
-            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                keyName = "Enter"
-            } else if (event.key === Qt.Key_Backspace) {
-                keyName = "Backspace"
-            } else if (event.key === Qt.Key_Insert) {
-                keyName = "Insert"
-            } else if (event.key === Qt.Key_Delete) {
-                keyName = "Delete"
-            } else if (event.key === Qt.Key_Home) {
-                keyName = "Home"
-            } else if (event.key === Qt.Key_End) {
-                keyName = "End"
-            } else if (event.key === Qt.Key_PageUp) {
-                keyName = "PageUp"
-            } else if (event.key === Qt.Key_PageDown) {
-                keyName = "PageDown"
-            } else if (event.key === Qt.Key_Left) {
-                keyName = "Left"
-            } else if (event.key === Qt.Key_Up) {
-                keyName = "Up"
-            } else if (event.key === Qt.Key_Right) {
-                keyName = "Right"
-            } else if (event.key === Qt.Key_Down) {
-                keyName = "Down"
-            } else if (event.key === Qt.Key_Pause) {
-                keyName = "Pause"
-            } else if (event.key === Qt.Key_CapsLock) {
-                keyName = "CapsLock"
-            } else if (event.key === Qt.Key_ScrollLock) {
-                keyName = "ScrollLock"
-            } else if (event.key === Qt.Key_NumLock) {
-                keyName = "NumLock"
-            } else if (event.key === Qt.Key_Menu) {
-                keyName = "Menu"
-            } else if (event.key === Qt.Key_Semicolon) {
-                keyName = "Semicolon"
-            } else if (event.key === Qt.Key_Equal || event.key === Qt.Key_Plus) {
-                keyName = "Equals"
-            } else if (event.key === Qt.Key_Comma) {
-                keyName = "Comma"
-            } else if (event.key === Qt.Key_Minus) {
-                keyName = "Minus"
-            } else if (event.key === Qt.Key_Period) {
-                keyName = "Period"
-            } else if (event.key === Qt.Key_Slash) {
-                keyName = "Slash"
-            } else if (event.key === Qt.Key_QuoteLeft) {
-                keyName = "Grave"
-            } else if (event.key === Qt.Key_BracketLeft) {
-                keyName = "BracketLeft"
-            } else if (event.key === Qt.Key_Backslash) {
-                keyName = "Backslash"
-            } else if (event.key === Qt.Key_BracketRight) {
-                keyName = "BracketRight"
-            } else if (event.key === Qt.Key_Apostrophe) {
-                keyName = "Quote"
-            } else if (event.key === Qt.Key_Less) {
-                keyName = "Oem102"
-            } else if (Qt.platform.os === "windows" && event.nativeVirtualKey && event.nativeVirtualKey > 0) {
-                keyName = view.win32VkToken(event.nativeVirtualKey)
-            }
-        }
-
-        if (keyName.length === 0)
-            return ""
-        parts.push(keyName)
-        return parts.join("+")
-    }
-
-    function buildMouseSequence(button, modifiers) {
-        var parts = []
-        if (modifiers & Qt.ControlModifier)
-            parts.push("Ctrl")
-        if (modifiers & Qt.AltModifier)
-            parts.push("Alt")
-        if (modifiers & Qt.ShiftModifier)
-            parts.push("Shift")
-        if (modifiers & Qt.MetaModifier)
-            parts.push("Win")
-
-        if (button === Qt.MiddleButton)
-            parts.push("Mouse3")
-        else if (button === Qt.BackButton)
-            parts.push("Mouse4")
-        else if (button === Qt.ForwardButton)
-            parts.push("Mouse5")
-        else
-            return ""
-
-        return parts.join("+")
-    }
-
-    Component.onDestruction: {
-        if (appCore && appCore.hotkeyCaptureActive) {
-            appCore.cancelHotkeyCapture()
-        }
-    }
-
-    Item {
-        id: hotkeyCaptureSink
-        width: 0
-        height: 0
-        focus: appCore.hotkeyCaptureActive
-
-        Keys.onPressed: function(event) {
-            var seq = ""
-            if (!appCore.hotkeyCaptureActive)
-                return
-            event.accepted = true
-            if (event.key === Qt.Key_Escape && (event.modifiers & ~Qt.KeypadModifier) === 0) {
-                appCore.clearHotkey(appCore.hotkeyCaptureAction)
-                return
-            }
-            if (!appCore.nativeHotkeyCaptureSupported) {
-                seq = view.buildKeySequence(event)
-                if (seq.length > 0) {
-                    appCore.updateHotkey(appCore.hotkeyCaptureAction, seq)
-                }
-            }
-        }
-
-        Keys.onReleased: function(event) {
-            var seq = ""
-            if (!appCore.hotkeyCaptureActive)
-                return
-            event.accepted = true
-            if (!appCore.nativeHotkeyCaptureSupported &&
-                (event.key === Qt.Key_Print || event.key === Qt.Key_SysReq || (Qt.platform.os === "windows" && event.nativeVirtualKey === 0x2C))) {
-                seq = view.buildKeySequence(event)
-                if (seq.length > 0) {
-                    appCore.updateHotkey(appCore.hotkeyCaptureAction, seq)
-                }
-            }
-        }
-    }
-
-    Connections {
-        target: appCore
-        function onHotkeyCaptureChanged() {
-            if (appCore.hotkeyCaptureActive) {
-                hotkeyCaptureSink.forceActiveFocus()
-            }
-        }
     }
 
     component ActionBtn: StageButton {
@@ -1449,69 +1177,10 @@ Item {
                                     }
                                 }
 
-                                Rectangle {
-                                    id: keyCaptureBox
-
-                                    readonly property bool capturing: appCore.hotkeyCaptureActive &&
-                                        appCore.hotkeyCaptureAction === hkDelegate.modelData.action
-                                    readonly property string keys:
-                                        view.keyLabel(hkDelegate.modelData.displaySequence || hkDelegate.modelData.sequence)
-
-                                    implicitHeight: 32
-                                    implicitWidth: Math.max(138, keyText.implicitWidth + 28)
-                                    radius: Theme.pillRadius
-                                    color: keyCaptureBox.capturing
-                                        ? Theme.surfaceRaised
-                                        : (keyMouse.containsMouse ? Theme.surfaceRaised : Theme.surfaceHover)
-                                    border.width: (keyCaptureBox.capturing || hkDelegate.modelData.conflicted) ? 1 : 0
-                                    border.color: keyCaptureBox.capturing
-                                        ? Theme.primary
-                                        : (hkDelegate.modelData.conflicted ? Theme.statusWarning : "transparent")
-
-                                    Text {
-                                        id: keyText
-                                        anchors.centerIn: parent
-                                        text: keyCaptureBox.capturing
-                                            ? (appCore.hotkeyCapturePreview.length > 0
-                                                ? view.keyLabel(appCore.hotkeyCapturePreview)
-                                                : qsTr("Tuşa basın, Esc kaldırır"))
-                                            : keyCaptureBox.keys || qsTr("Yok")
-                                        font: appCore.monoFont(12, false, 0.0, true)
-                                        color: keyCaptureBox.capturing
-                                            ? Theme.primary
-                                            : (hkDelegate.modelData.conflicted ? Theme.statusWarning
-                                                : (keyCaptureBox.keys.length > 0 ? Theme.ink : Theme.mute))
-                                    }
-
-                                    MouseArea {
-                                        id: keyMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.BackButton | Qt.ForwardButton
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: function(mouse) {
-                                            var mSeq = ""
-                                            if (appCore.hotkeyCaptureActive &&
-                                                !appCore.nativeHotkeyCaptureSupported &&
-                                                (mouse.button === Qt.MiddleButton ||
-                                                 mouse.button === Qt.BackButton ||
-                                                 mouse.button === Qt.ForwardButton)) {
-                                                mSeq = view.buildMouseSequence(mouse.button, mouse.modifiers)
-                                                if (mSeq.length > 0) {
-                                                    appCore.updateHotkey(appCore.hotkeyCaptureAction, mSeq)
-                                                }
-                                                return
-                                            }
-                                            if (mouse.button === Qt.LeftButton) {
-                                                if (keyCaptureBox.capturing) {
-                                                    appCore.cancelHotkeyCapture()
-                                                } else {
-                                                    appCore.beginHotkeyCapture(hkDelegate.modelData.action)
-                                                    hotkeyCaptureSink.forceActiveFocus()
-                                                }
-                                            }
-                                        }
-                                    }
+                                KeyBox {
+                                    action: hkDelegate.modelData.action
+                                    sequence: hkDelegate.modelData.displaySequence || hkDelegate.modelData.sequence
+                                    conflicted: hkDelegate.modelData.conflicted
                                 }
                             }
                         }
@@ -2341,6 +2010,18 @@ Item {
                 sourceComponent: {
                     switch (view.category) {
                     case "video": return videoPage
+                RowDivider {}
+
+                SettingRow {
+                    titleText: qsTr("Yenilikler")
+                    descriptionText: qsTr("Son sürümde neler değişti?")
+
+                    ActionBtn {
+                        text: qsTr("Göster")
+                        onClicked: view.newsRequested()
+                    }
+                }
+
                     case "audio": return audioPage
                     case "keys": return keysPage
                     case "osd": return osdPage

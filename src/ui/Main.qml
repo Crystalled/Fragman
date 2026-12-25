@@ -448,6 +448,7 @@ ApplicationWindow {
                 rowMinHeight: root.rowMinHeight
                 Component.onCompleted: category = root.settingsCategory
                 onCategoryChanged: root.settingsCategory = category
+                onNewsRequested: newsPanel.open()
             }
         }
 
@@ -841,6 +842,18 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    IntroPanel {
+        objectName: "introPanel"
+        visible: appCore.introPending
+    }
+
+    NewsPanel {
+        id: newsPanel
+        objectName: "newsPanel"
+        Component.onCompleted: if (appCore.newsPending) newsPanel.open()
+        onClosed: if (appCore.newsPending) appCore.finishNews()
     }
 
     CommandPalette {

@@ -95,6 +95,8 @@ class AppCore : public QObject {
     Q_PROPERTY(bool shouldDisableHwDecode READ shouldDisableHwDecode NOTIFY captureStateChanged)
     Q_PROPERTY(bool gameActive READ isGameActive NOTIFY gameActiveChanged)
     Q_PROPERTY(QVariantList availableAudioSources READ availableAudioSources NOTIFY audioSourcesChanged)
+    Q_PROPERTY(bool introPending READ introPending NOTIFY introChanged)
+    Q_PROPERTY(bool newsPending READ newsPending NOTIFY introChanged)
     Q_PROPERTY(QVariantList availableMonitors READ availableMonitors NOTIFY monitorsChanged)
 
     Q_PROPERTY(bool osdVisible READ isOsdVisible NOTIFY osdChanged)
@@ -133,6 +135,8 @@ public:
     bool initialize();
 
     ConfigManager* configManager() const;
+    bool introPending() const;
+    bool newsPending() const;
     ICaptureBackend* captureBackend() const;
     HotkeyManager* hotkeyManager() const;
     Watchdog* watchdog() const;
@@ -269,6 +273,8 @@ public:
     Q_INVOKABLE void setOutputDirectory(const QString& directoryPath);
     Q_INVOKABLE void browseOutputDirectory();
     Q_INVOKABLE void setQuotaEnabled(bool enabled);
+    Q_INVOKABLE void finishIntro();
+    Q_INVOKABLE void finishNews();
     Q_INVOKABLE void setQuotaMaxGb(int maxGb);
     Q_INVOKABLE void setOsdEnabled(bool enabled);
     Q_INVOKABLE void setOsdPosition(const QString& position);
@@ -306,6 +312,7 @@ signals:
     // The space bar was let go or the window lost the keyboard.
     void spaceReleased();
     void metricsChanged();
+    void introChanged();
     void gameActiveChanged();
     void osdChanged();
     void osdProgressStyleChanged();
