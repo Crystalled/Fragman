@@ -960,7 +960,7 @@ Item {
 
                 SettingRow {
                     titleText: qsTr("HDR yakalama")
-                    descriptionText: qsTr("HDR destekli ekranlarda renkleri ve parlaklığı doğru yakalar.")
+                    descriptionText: qsTr("Ekranın HDR modu açıksa klipler HDR kaydedilir. HDR klipler Discord gibi yerlerde soluk görünebilir; paylaşacaksan kapalı tut.")
 
                     ToggleSwitch {
                         checked: configManager.hdrEnabled

@@ -1550,6 +1550,11 @@
         <translation>Games in a window are recorded black. Play in full screen, or borderless covering the whole screen. A corner notification warns you when a game stays in a window.</translation>
     </message>
     <message>
+        <location filename="../src/ui/views/SettingsView.qml" line="963"/>
+        <source>Ekranın HDR modu açıksa klipler HDR kaydedilir. HDR klipler Discord gibi yerlerde soluk görünebilir; paylaşacaksan kapalı tut.</source>
+        <translation>Records clips in HDR while the screen is in HDR mode. HDR clips can look washed out in places like Discord, so keep this off if you share them.</translation>
+    </message>
+    <message>
         <location filename="../src/ui/views/SettingsView.qml" line="2018"/>
         <source>Denetle</source>
         <translation>Check</translation>
@@ -2268,11 +2273,6 @@
         <translation>HDR capture</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="963"/>
-        <source>HDR destekli ekranlarda renkleri ve parlaklığı doğru yakalar.</source>
-        <translation>Preserves wide color gamut and brightness when capturing on HDR displays.</translation>
-    </message>
-    <message>
         <location filename="../src/ui/views/SettingsView.qml" line="976"/>
         <source>Oyun performans modu</source>
         <translation>Game performance mode</translation>
@@ -2759,13 +2759,13 @@
         <translation>Last %1s</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="303"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="306"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="292"/>
         <source>Disk alanı azalıyor</source>
         <translation>Disk space is running low</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="304"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="307"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="292"/>
         <source>%1 GB boş alan kaldı</source>
         <translation>%1 GB free space left</translation>
@@ -2786,7 +2786,7 @@
         <translation>Finish the recording or export first.</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="626"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="629"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="287"/>
         <source>Klip kaydedildi</source>
         <translation>Clip saved</translation>
@@ -2873,28 +2873,28 @@
         <translation>Update and restart</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="579"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="746"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="582"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="749"/>
         <source>Diskte yer kalmadı</source>
         <translation>The disk is full</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="627"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="630"/>
         <source>%1 konumuna kaydedildi</source>
         <translation>Saved to %1</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="732"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="735"/>
         <source>Disk doldu, kayıt durdu</source>
         <translation>Disk full, recording stopped</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="732"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="735"/>
         <source>Buraya kadarki kısım kaydedildi</source>
         <translation>Everything up to now is saved</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="737"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="740"/>
         <source>Video kaydedildi</source>
         <translation>Recording saved</translation>
     </message>
@@ -2951,14 +2951,14 @@
         <translation>System hardware detected</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="755"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="758"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="289"/>
         <source>Kayıt başladı</source>
         <translation>Recording started</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="537"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="1169"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="540"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="1172"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="274"/>
         <source>Anlık Tekrar açık</source>
         <translation>Instant Replay is on</translation>
@@ -2969,49 +2969,49 @@
         <translation>Region screenshot saved</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="502"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="505"/>
         <source>Anlık Tekrar hazırlanıyor</source>
         <translation>Preparing Instant Replay</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="542"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="684"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="545"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="687"/>
         <source>Anlık Tekrar başlatılamadı</source>
         <translation>Instant Replay failed to start</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="579"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="590"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="647"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="582"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="593"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="650"/>
         <source>Klip kaydedilemedi</source>
         <translation>Clip could not be saved</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="746"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="758"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="749"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="761"/>
         <source>Kayıt başlatılamadı</source>
         <translation>Recording failed to start</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="433"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="734"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="436"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="737"/>
         <source>Kayıt yarıda kesildi</source>
         <translation>Recording was interrupted</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="673"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="676"/>
         <source>Kayıt klasörünü ve boş alanı kontrol edin</source>
         <translation>Check the recording folder and free disk space</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="522"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="1194"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="525"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="1197"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="294"/>
         <source>Anlık Tekrar kapalı</source>
         <translation>Instant Replay is off</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="411"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="414"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="290"/>
         <source>Yer imi eklendi</source>
         <translation>Bookmark added</translation>
@@ -3025,52 +3025,52 @@
 <context>
     <name>fragman::ExportQueue</name>
     <message>
-        <location filename="../src/editor/ExportQueue.cpp" line="315"/>
+        <location filename="../src/editor/ExportQueue.cpp" line="316"/>
         <source>%1 kbps · Orijinal</source>
         <translation>%1 kbps · Original</translation>
     </message>
     <message>
-        <location filename="../src/editor/ExportQueue.cpp" line="399"/>
+        <location filename="../src/editor/ExportQueue.cpp" line="400"/>
         <source>Kayıpsız Kırp · %1</source>
         <translation>Lossless Trim · %1</translation>
     </message>
     <message>
-        <location filename="../src/editor/ExportQueue.cpp" line="398"/>
+        <location filename="../src/editor/ExportQueue.cpp" line="399"/>
         <source>Kırp ve Uygula · %1</source>
         <translation>Trim &amp; Apply · %1</translation>
     </message>
     <message>
-        <location filename="../src/editor/ExportQueue.cpp" line="465"/>
+        <location filename="../src/editor/ExportQueue.cpp" line="466"/>
         <source>Hedef Boyut (%1 MB) · %2</source>
         <translation>Target Size (%1 MB) · %2</translation>
     </message>
     <message>
-        <location filename="../src/editor/ExportQueue.cpp" line="583"/>
+        <location filename="../src/editor/ExportQueue.cpp" line="584"/>
         <source>Birleştir · %1 klip</source>
         <translation>Merge · %1 clips</translation>
     </message>
     <message>
-        <location filename="../src/editor/ExportQueue.cpp" line="1009"/>
+        <location filename="../src/editor/ExportQueue.cpp" line="1018"/>
         <source>FFmpeg yürütücüsü bulunamadı.</source>
         <translation>FFmpeg executable not found.</translation>
     </message>
     <message>
-        <location filename="../src/editor/ExportQueue.cpp" line="1042"/>
+        <location filename="../src/editor/ExportQueue.cpp" line="1054"/>
         <source>FFmpeg başlatılamadı: %1</source>
         <translation>Failed to start FFmpeg: %1</translation>
     </message>
     <message>
-        <location filename="../src/editor/ExportQueue.cpp" line="1146"/>
+        <location filename="../src/editor/ExportQueue.cpp" line="1158"/>
         <source>%1 okunamadı.</source>
         <translation>%1 could not be read.</translation>
     </message>
     <message>
-        <location filename="../src/editor/ExportQueue.cpp" line="1190"/>
+        <location filename="../src/editor/ExportQueue.cpp" line="1202"/>
         <source>FFmpeg çıkış kodu: %1</source>
         <translation>FFmpeg exit code: %1</translation>
     </message>
     <message>
-        <location filename="../src/editor/ExportQueue.cpp" line="1216"/>
+        <location filename="../src/editor/ExportQueue.cpp" line="1228"/>
         <source>Dışa aktarma çıktı dosyası oluşturulamadı.</source>
         <translation>Export output file was not created.</translation>
     </message>

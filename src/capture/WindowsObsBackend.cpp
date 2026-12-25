@@ -27,6 +27,8 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <dxgi1_6.h>
+#include <wrl/client.h>
 #include <mmdeviceapi.h>
 #include <audioclient.h>
 #include <audioclientactivationparams.h>
@@ -113,6 +115,7 @@ struct EnumMonitorEntry {
     std::uint32_t width = 0;
     std::uint32_t height = 0;
     bool primary = false;
+    HMONITOR handle = nullptr;
 };
 
 BOOL CALLBACK collectMonitorInfoProc(HMONITOR handle, HDC, LPRECT rect, LPARAM param)
@@ -123,6 +126,7 @@ BOOL CALLBACK collectMonitorInfoProc(HMONITOR handle, HDC, LPRECT rect, LPARAM p
     }
 
     EnumMonitorEntry entry;
+    entry.handle = handle;
     if (rect) {
         entry.width = static_cast<std::uint32_t>(std::max<LONG>(0, rect->right - rect->left));
         entry.height = static_cast<std::uint32_t>(std::max<LONG>(0, rect->bottom - rect->top));
@@ -166,6 +170,43 @@ std::vector<EnumMonitorEntry> queryDesktopMonitors()
     std::vector<EnumMonitorEntry> monitors;
     EnumDisplayMonitors(nullptr, nullptr, &collectMonitorInfoProc, reinterpret_cast<LPARAM>(&monitors));
     return monitors;
+}
+
+// Whether Windows shows HDR on the chosen screen. Called often, so the answer is kept until the screens change.
+bool isScreenHdr(int requestedIndex)
+{
+    static std::mutex mutex;
+    static Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
+    static std::vector<HMONITOR> hdrScreens;
+    const std::lock_guard<std::mutex> lock(mutex);
+    if (!factory || !factory->IsCurrent()) {
+        hdrScreens.clear();
+        factory.Reset();
+        if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
+            return false;
+        }
+        Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+        for (UINT a = 0; factory->EnumAdapters1(a, &adapter) == S_OK; ++a) {
+            Microsoft::WRL::ComPtr<IDXGIOutput> output;
+            for (UINT o = 0; adapter->EnumOutputs(o, &output) == S_OK; ++o) {
+                Microsoft::WRL::ComPtr<IDXGIOutput6> output6;
+                DXGI_OUTPUT_DESC1 desc{};
+                if (SUCCEEDED(output.As(&output6)) && SUCCEEDED(output6->GetDesc1(&desc)) &&
+                    desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020) {
+                    hdrScreens.push_back(desc.Monitor);
+                }
+            }
+        }
+    }
+    if (hdrScreens.empty()) {
+        return false;
+    }
+    const std::vector<EnumMonitorEntry> monitors = queryDesktopMonitors();
+    if (monitors.empty()) {
+        return false;
+    }
+    const auto index = static_cast<std::size_t>(std::clamp(requestedIndex, 0, static_cast<int>(monitors.size()) - 1));
+    return std::find(hdrScreens.begin(), hdrScreens.end(), monitors[index].handle) != hdrScreens.end();
 }
 
 void resolveMonitorSelection(
@@ -554,7 +595,10 @@ bool WindowsObsBackend::initialize(const CaptureConfig& cfg)
         if (cfg.monitorIndex != m_config.monitorIndex || cfg.method != m_config.method) {
             m_forceMonitorWgc = false;
         }
+        const bool recordsHdr = m_config.hdrEnabled;
         m_config = cfg;
+        m_hdrWanted = cfg.hdrEnabled;
+        m_config.hdrEnabled = cfg.hdrEnabled && (recordsHdr || !m_videoSource);
 #if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
         for (std::size_t i = 0; i < m_audioSources.size(); ++i) {
             const AudioTrackConfig& track = cfg.audioTracks[i];
@@ -570,6 +614,7 @@ bool WindowsObsBackend::initialize(const CaptureConfig& cfg)
     }
 
     m_config = cfg;
+    m_hdrWanted = cfg.hdrEnabled;
     m_activeMethod = cfg.method;
     m_health = CaptureHealth::Idle;
     m_lastError.clear();
@@ -786,6 +831,10 @@ bool WindowsObsBackend::ensureActivePipeline()
     std::uint32_t monW = 0;
     std::uint32_t monH = 0;
     resolveMonitorSelection(m_config.monitorIndex, selectedMonitorId, monW, monH);
+    m_config.hdrEnabled = m_hdrWanted && isScreenHdr(m_config.monitorIndex);
+    if (m_hdrWanted) {
+        spdlog::info("HDR capture is {}.", m_config.hdrEnabled ? "on" : "off, the screen does not show HDR");
+    }
     const VideoPipelineSpec vSpec = buildVideoSpec(m_config, monW, monH);
 
     const bool videoSpecChanged =
@@ -1771,6 +1820,17 @@ void WindowsObsBackend::setPictureHidden(bool hidden)
         obs_set_output_source(0, m_videoSource);
         obs_source_dec_showing(m_videoSource);
     }
+#endif
+}
+
+bool WindowsObsBackend::hdrSwitched()
+{
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
+    const std::unique_lock<std::timed_mutex> lock(m_mutex, std::try_to_lock);
+    return lock.owns_lock() && m_hdrWanted && m_videoSource &&
+        isScreenHdr(m_config.monitorIndex) != m_config.hdrEnabled;
+#else
+    return false;
 #endif
 }
 

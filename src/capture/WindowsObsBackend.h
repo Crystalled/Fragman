@@ -64,6 +64,7 @@ public:
     bool hasLiveAudioTrack(int trackIndex) const override;
     bool isReplayArmed() const override;
     void setPictureHidden(bool hidden) override;
+    bool hdrSwitched() override;
     bool isRecording() const override;
     CaptureHealthSnapshot healthSnapshot() const override;
     bool recoverPipeline() override;
@@ -134,6 +135,8 @@ private:
     bool m_audioInitialized = false;
     bool m_preferAmfFallback = false;
     bool m_forceMonitorWgc = false;
+    // The setting. m_config.hdrEnabled only stays on while the screen shows HDR.
+    bool m_hdrWanted = false;
     int m_lastAudioBitrateKbps = 192;
     SelectedEncoderSpec m_activeEncoderSpec;
     std::vector<std::string> m_activeEncoderCandidates;

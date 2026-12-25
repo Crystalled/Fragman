@@ -249,6 +249,10 @@ void AppCore::watchGame()
     if (const QString game = gameInFront(); !game.isEmpty()) {
         m_seenGames.append({now, game});
     }
+    if (!m_captureBackend->isRecording() && !m_reconfigInFlight.load(std::memory_order_acquire) &&
+        m_captureBackend->hdrSwitched()) {
+        syncActiveCaptureConfig(true);
+    }
     qint64 keepFrom = now - m_config->currentReplaySec() * 2000LL;
     if (m_captureBackend->isRecording()) {
         keepFrom = std::min(keepFrom, m_recordingSinceMs);

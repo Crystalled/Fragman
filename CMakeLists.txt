@@ -325,6 +325,7 @@ if(WIN32)
             winmm
             version
             dwmapi
+            dxgi
     )
     set(FRAGMAN_LIBOBS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libobs")
     if(EXISTS "${FRAGMAN_LIBOBS_DIR}/include/obs.h" AND EXISTS "${FRAGMAN_LIBOBS_DIR}/lib/obs.lib")

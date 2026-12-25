@@ -207,6 +207,8 @@ public:
     virtual bool isRecording() const { return false; }
     // Records black instead of the screen without stopping the capture or its sound.
     virtual void setPictureHidden(bool) {}
+    // True after HDR was switched on or off for the screen while it is being captured.
+    virtual bool hdrSwitched() { return false; }
     virtual CaptureHealthSnapshot healthSnapshot() const { return {}; }
     virtual bool recoverPipeline() { return false; }
     virtual std::string pipewireRestoreToken() const { return {}; }
