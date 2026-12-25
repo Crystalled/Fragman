@@ -10,6 +10,8 @@ Button {
 
     property bool measuring: false
     property bool compact: false
+    // Opened by a click, so it stays until the next one.
+    property bool pinned: false
     property var levels: [0, 0, 0, 0]
     readonly property var rows: [
         { role: "game", label: qsTr("Oyun"), hint: qsTr("Yalnızca oyunlar") },
@@ -27,7 +29,15 @@ Button {
     implicitWidth: Math.ceil(content.implicitWidth) + 34
     padding: 0
     focusPolicy: Qt.TabFocus
-    onClicked: panel.open()
+    onClicked: {
+        openTimer.stop()
+        closeTimer.stop()
+        control.pinned = !control.pinned
+        if (control.pinned)
+            panel.open()
+        else
+            panel.close()
+    }
     onVisibleChanged: if (!visible) panel.close()
     Component.onDestruction: appCore.stopAudioLevels()
 
@@ -126,6 +136,8 @@ Button {
         id: panel
 
         objectName: "soundPanel"
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        onClosed: control.pinned = false
         x: control.width - width
         y: control.height + 6
         width: 340
@@ -230,7 +242,7 @@ Button {
     }
 
     function followPointer() {
-        if (buttonHover.hovered || panelHover.hovered)
+        if (control.pinned || buttonHover.hovered || panelHover.hovered)
             closeTimer.stop()
         else
             closeTimer.restart()
