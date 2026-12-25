@@ -406,6 +406,7 @@ private:
     bool m_gameActive = false;
     int m_pendingReplaySaves = 0;
     qint64 m_recordingSinceMs = 0;
+    QString m_recordingPath;
     QList<std::pair<qint64, QString>> m_seenGames;
     QTimer* m_gameWatchTimer = nullptr;
     bool m_longReplayShortcut = false;
@@ -416,6 +417,7 @@ private:
     QTimer* m_hiddenDesktopTimer = nullptr;
     QTimer* m_gameSettingsTimer = nullptr;
     unsigned long m_gameProcessId = 0;
+    QElapsedTimer m_gameClosed;
     QSet<QString> m_fullscreenGames;
     QSet<QString> m_warnedGames;
     QString m_windowedGame;

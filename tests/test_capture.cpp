@@ -5,6 +5,7 @@
 #include "capture/ObsCommon.h"
 #include "capture/ScreenshotService.h"
 #include "capture/WindowsObsBackend.h"
+#include "library/Database.h"
 #include "core/AppCore.h"
 #include "core/ConfigManager.h"
 #include "core/HotkeyManager.h"
@@ -204,6 +205,7 @@ private slots:
     void testMutingKeepsTheReplay();
     void testCaptureMethodAndMonitorSelection();
     void testGameSettingsFollowTheRunningGame();
+    void testClipSavedDuringARecording();
     void testReplayModeAlwaysAndAutoGame();
     void testRecordingPathNeverOverwrites();
     void testScreenshotClipboardAndReentrancy();
@@ -863,8 +865,64 @@ void TestCapture::testGameSettingsFollowTheRunningGame()
     config->setGameSetting(QStringLiteral("Mock Game"), QStringLiteral("replayDurationSec"), QVariant());
     QCOMPARE(config->currentReplaySec(), 45);
     QCOMPARE(config->gameSettings().size(), 1);
+
+    // The end of a closed game can still be saved for as long as a clip is.
+    config->setGameSetting(QStringLiteral("Mock Game"), QStringLiteral("replayDurationSec"), 5);
+    mock->activeProcessId = 0;
+    mock->activeWindowIsGame = true;
+    QTest::qWait(1500);
+    QVERIFY(core.toggleReplayArm());
+    mock->activeWindowIsGame = false;
+    QTest::qWait(3000);
+    QCOMPARE(config->activeGame(), QStringLiteral("Mock Game"));
+    QTRY_VERIFY_WITH_TIMEOUT(config->activeGame().isEmpty(), 6000);
+
     config->removeGame(QStringLiteral("Mock Game"));
     QVERIFY(micOn());
+}
+
+void TestCapture::testClipSavedDuringARecording()
+{
+    // A user name with letters outside ASCII is part of every path.
+    QTemporaryDir tempDir(QDir::tempPath() + QStringLiteral("/\u00d6rnek-XXXXXX"));
+    QVERIFY(tempDir.isValid());
+    const auto writeFile = [&tempDir](const QString& name) {
+        QFile file(tempDir.filePath(name));
+        return file.open(QIODevice::WriteOnly) && file.write("video") > 0;
+    };
+    QVERIFY(writeFile(QStringLiteral("recording.mp4")));
+    QVERIFY(writeFile(QStringLiteral("saved.mp4")));
+
+    auto mock = std::make_shared<MockCaptureBackend>();
+    AppCore::Options opts;
+    opts.instanceKey = QStringLiteral("Fragman_During_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.configFilePath = tempDir.filePath(QStringLiteral("app/config.json"));
+    opts.logFilePath = tempDir.filePath(QStringLiteral("app/logs/fragman.log"));
+    opts.enableTray = false;
+    opts.enableNativeHotkeys = false;
+    opts.enableNativeSystemIntegration = false;
+    opts.scanLibraryOnStartup = false;
+    opts.customBackend = mock;
+
+    AppCore core(opts);
+    QVERIFY(core.initialize());
+    QVERIFY(QFileInfo::exists(opts.logFilePath));
+    QVERIFY(core.configManager()->setValue(QStringLiteral("storage"), QStringLiteral("outputDirectory"), tempDir.path()));
+    QVERIFY(!core.saveReplayClip());
+    QVERIFY(core.toggleReplayArm());
+
+    mock->outputPath = tempDir.filePath(QStringLiteral("recording.mp4")).toStdString();
+    QVERIFY(core.toggleRecording());
+    mock->outputPath = tempDir.filePath(QStringLiteral("saved.mp4")).toStdString();
+    QVERIFY(core.saveReplayClip());
+    QVERIFY(core.toggleRecording());
+
+    const auto gameOf = [&](const QString& name) {
+        const auto item = core.database()->getByPath(tempDir.filePath(name));
+        return item ? item->gameName : QString();
+    };
+    QTRY_COMPARE_WITH_TIMEOUT(gameOf(QStringLiteral("recording.mp4")), QStringLiteral("Mock Game"), 5000);
+    QCOMPARE(gameOf(QStringLiteral("saved.mp4")), QStringLiteral("Mock Game"));
 }
 
 void TestCapture::testCaptureMethodAndMonitorSelection()
@@ -968,6 +1026,9 @@ void TestCapture::testRecordingPathNeverOverwrites()
     existing.close();
     const QString second = QString::fromStdString(obs_common::buildOutputFilePath(cfg, "game", stamp));
     QCOMPARE(QFileInfo(second).fileName(), QStringLiteral("game_2026-01-02_03-04-05_2.mp4"));
+    // The file of the last clip may not be there yet.
+    const QString third = QString::fromStdString(obs_common::buildOutputFilePath(cfg, "game", stamp, {first.toStdString(), second.toStdString()}));
+    QCOMPARE(QFileInfo(third).fileName(), QStringLiteral("game_2026-01-02_03-04-05_3.mp4"));
 }
 
 void TestCapture::testScreenshotClipboardAndReentrancy()

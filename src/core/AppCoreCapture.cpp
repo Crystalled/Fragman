@@ -204,8 +204,19 @@ void AppCore::followGameSettings()
         return;
     }
     if (game == m_config->activeGame()) {
+        m_gameClosed.invalidate();
         return;
     }
+    if (game.isEmpty() && m_captureBackend->isReplayArmed()) {
+        // Other settings start the buffer again, so the end of the game stays savable for as long as a clip is.
+        if (!m_gameClosed.isValid()) {
+            m_gameClosed.start();
+        }
+        if (m_gameClosed.elapsed() < m_config->currentReplaySec() * 1000LL) {
+            return;
+        }
+    }
+    m_gameClosed.invalidate();
     const CaptureConfig before = m_config->toCaptureConfig();
     m_config->setActiveGame(game);
     updateGameSettingsTimer();
@@ -570,11 +581,16 @@ bool AppCore::saveLongReplayClip()
 
 bool AppCore::saveClip(bool longReplay)
 {
-    if (!m_captureBackend || !m_captureBackend->isReplayArmed()) {
+    if (!m_captureBackend) {
         return false;
     }
     if (m_options.enableNativeSystemIntegration &&
         ((m_watchdog && m_watchdog->isRecovering()) || m_reconfigInFlight.load(std::memory_order_acquire))) {
+        showOsdNotification(tr("Klip kaydedilemedi"), tr("Anlık Tekrar hazırlanıyor"), QStringLiteral("error"));
+        return false;
+    }
+    if (!m_captureBackend->isReplayArmed()) {
+        showOsdNotification(tr("Klip kaydedilemedi"), tr("Anlık Tekrar kapalı"), QStringLiteral("error"));
         return false;
     }
 
@@ -722,8 +738,7 @@ bool AppCore::toggleRecording()
         const qint64 stoppedAtMs = QDateTime::currentMSecsSinceEpoch();
         m_captureBackend->stopRecording();
         constexpr qint64 kFileTimeToleranceMs = 1000;
-        m_savedReplays.append({stoppedAtMs - kFileTimeToleranceMs, libraryPath(m_captureBackend->lastOutputPath()),
-                               game, audioPrograms});
+        m_savedReplays.append({stoppedAtMs - kFileTimeToleranceMs, m_recordingPath, game, audioPrograms});
         persistPipewireRestoreToken();
         updateTelemetryTimerState();
         QTimer::singleShot(1200, this, [this]() {
@@ -755,6 +770,8 @@ bool AppCore::toggleRecording()
         persistPipewireRestoreToken();
         updateTelemetryTimerState();
         if (ok) {
+            // Clips saved during the recording change the last path.
+            m_recordingPath = libraryPath(m_captureBackend->lastOutputPath());
             showOsdNotification(tr("Kayıt başladı"), QString(), QStringLiteral("record"));
             logCaptureTelemetry("start");
         } else {
