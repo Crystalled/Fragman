@@ -22,7 +22,7 @@ Item {
     }
 
     Shortcut {
-        sequences: [StandardKey.Undo]
+        sequences: windowKeys.keys.undo
         onActivated: layer.undo()
     }
     Shortcut {

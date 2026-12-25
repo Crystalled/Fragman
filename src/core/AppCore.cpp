@@ -13,6 +13,7 @@
 #include "core/NativeOsdOverlay.h"
 #include "core/Updater.h"
 #include "core/Watchdog.h"
+#include "core/WindowKeys.h"
 #include "core/Win32WindowChrome.h"
 #include "editor/ExportQueue.h"
 #include "editor/MediaEditorController.h"
@@ -408,6 +409,19 @@ bool AppCore::initialize()
         ? QStringLiteral("tr_TR")
         : QStringLiteral("en_US");
     applyTranslator(m_currentLanguage);
+    m_windowKeys = std::make_unique<WindowKeys>(m_config.get());
+
+    if (m_config->isNew() && m_options.enableNativeSystemIntegration) {
+        const QStringList languages = QLocale::system().uiLanguages();
+        if (!languages.isEmpty() && languages.first().startsWith(QStringLiteral("tr"))) {
+            m_config->setValue(QStringLiteral("general"), QStringLiteral("language"), QStringLiteral("tr_TR"));
+        }
+#ifdef _WIN32
+        // Games are only recognized reliably here.
+        m_config->setValue(QStringLiteral("capture"), QStringLiteral("replayMode"), QStringLiteral("auto_game"));
+#endif
+    }
+
     media_text::setLanguage(m_currentLanguage);
     loadBundledFonts();
     setupApplicationTypography();

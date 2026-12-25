@@ -443,6 +443,25 @@ Item {
     component SettingRow: Item {
         id: setRow
 
+    component ConflictBadge: Rectangle {
+        implicitHeight: 24
+        implicitWidth: conflictText.implicitWidth + 14
+        radius: Theme.pillRadius
+        color: Theme.warningSubtle
+        border.width: Theme.borderWidth
+        border.color: Theme.statusWarning
+
+        Text {
+            id: conflictText
+            anchors.centerIn: parent
+            text: qsTr("Çakışma")
+            font.family: Theme.fontSans
+            font.pixelSize: 11
+            font.weight: Font.Bold
+            color: Theme.statusWarning
+        }
+    }
+
         default property alias trailingControl: rightSlot.data
         property string titleText: ""
         property string descriptionText: ""
@@ -1341,6 +1360,8 @@ Item {
             spacing: 16
 
             Panel {
+                heading: qsTr("Oyundayken")
+
                 SettingRow {
                     visible: appCore.portalShortcutsActive
                     titleText: qsTr("Portal kısayolları")
@@ -1392,25 +1413,7 @@ Item {
                                     elide: Text.ElideRight
                                 }
 
-                                Rectangle {
-                                    visible: Boolean(hkDelegate.modelData.conflicted)
-                                    implicitHeight: 24
-                                    implicitWidth: conflictLbl.implicitWidth + 14
-                                    radius: Theme.pillRadius
-                                    color: Theme.warningSubtle
-                                    border.width: Theme.borderWidth
-                                    border.color: Theme.statusWarning
-
-                                    Text {
-                                        id: conflictLbl
-                                        anchors.centerIn: parent
-                                        text: qsTr("Çakışma")
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 11
-                                        font.weight: Font.Bold
-                                        color: Theme.statusWarning
-                                    }
-                                }
+                                ConflictBadge { visible: Boolean(hkDelegate.modelData.conflicted) }
 
                                 KeyBox {
                                     action: hkDelegate.modelData.action
@@ -1421,6 +1424,68 @@ Item {
                         }
                     }
                 }
+            }
+
+            Repeater {
+                model: windowKeys.groups
+
+                delegate: Panel {
+                    id: keyGroup
+
+                    required property var modelData
+
+                    heading: keyGroup.modelData.title
+
+                    Repeater {
+                        model: keyGroup.modelData.rows
+
+                        delegate: ColumnLayout {
+                            id: keyRow
+
+                            required property var modelData
+                            required property int index
+
+                            Layout.fillWidth: true
+                            spacing: 0
+
+                            RowDivider { visible: keyRow.index > 0 }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 24
+                                Layout.rightMargin: 24
+                                Layout.preferredHeight: 52
+                                spacing: 12
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: keyRow.modelData.label
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 14
+                                    font.weight: Font.Medium
+                                    color: Theme.ink
+                                    elide: Text.ElideRight
+                                }
+
+                                ConflictBadge { visible: keyRow.modelData.conflicted }
+
+                                WindowKeyBox {
+                                    objectName: "windowKey_" + keyRow.modelData.name
+                                    action: keyRow.modelData.name
+                                    keys: keyRow.modelData.keys
+                                    conflicted: keyRow.modelData.conflicted
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            ActionBtn {
+                Layout.alignment: Qt.AlignRight
+                visible: windowKeys.customized
+                text: qsTr("Varsayılan tuşlara dön")
+                onClicked: windowKeys.reset()
             }
         }
     }

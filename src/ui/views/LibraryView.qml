@@ -123,7 +123,7 @@ Item {
     }
 
     Shortcut {
-        sequences: [StandardKey.Find]
+        sequences: windowKeys.keys.search
         enabled: !view.viewerOpen
         onActivated: {
             searchInput.forceActiveFocus()
@@ -131,7 +131,7 @@ Item {
         }
     }
     Shortcut {
-        sequences: [StandardKey.SelectAll]
+        sequences: windowKeys.keys.selectAll
         enabled: !view.viewerOpen && !searchInput.activeFocus
         onActivated: view.library.selectAll()
     }

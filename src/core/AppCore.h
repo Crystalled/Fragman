@@ -38,6 +38,7 @@ class logger;
 namespace fragman {
 
 class ClipMedia;
+class WindowKeys;
 class ConfigManager;
 class Database;
 class ExportQueue;
@@ -280,8 +281,8 @@ signals:
     void captureStateChanged();
     void hotkeysChanged();
     void hotkeyCaptureChanged();
-    // The space bar was let go or the window lost the keyboard.
-    void spaceReleased();
+    // The play key was let go or the window lost the keyboard.
+    void playKeyReleased();
     void introChanged();
     void metricsChanged();
     void gameActiveChanged();
@@ -387,6 +388,7 @@ private:
     QString m_primaryGpuEncoderLabel;
     QString m_detectedCpuName;
     QString m_detectedGpuName;
+    std::unique_ptr<WindowKeys> m_windowKeys;
     QString m_recommendedEncoder = QStringLiteral("auto_gpu");
     QString m_recommendedCodec = QStringLiteral("h264");
     QString m_captureDriveFreeText = QStringLiteral("—");

@@ -192,6 +192,7 @@ qt_add_qml_module(fragman_ui
         src/ui/components/MergePanel.qml
         src/ui/components/GamePanel.qml
         src/ui/components/KeyBox.qml
+        src/ui/components/WindowKeyBox.qml
         src/ui/components/StagePanel.qml
         src/ui/components/IntroPanel.qml
         src/ui/components/NewsPanel.qml
@@ -272,6 +273,10 @@ qt_add_library(fragman_core STATIC
     src/core/FormerName.cpp
     src/core/FormerName.h
     src/core/HotkeyManager.cpp
+    src/core/ProblemReport.cpp
+    src/core/ProblemReport.h
+    src/core/WindowKeys.cpp
+    src/core/WindowKeys.h
     src/core/UpdatePackage.h
     src/core/UpdatePackage.cpp
     src/core/Updater.h

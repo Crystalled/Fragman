@@ -260,7 +260,7 @@ ApplicationWindow {
     }
 
     Shortcut {
-        sequences: ["Ctrl+K"]
+        sequences: windowKeys.keys.commands
         enabled: !appCore.hotkeyCaptureActive
         context: Qt.WindowShortcut
         onActivated: {
@@ -272,28 +272,28 @@ ApplicationWindow {
     }
 
     Shortcut {
-        sequences: ["Ctrl+1"]
+        sequences: windowKeys.keys.home
         enabled: !appCore.hotkeyCaptureActive
         context: Qt.WindowShortcut
         onActivated: root.switchToTab(root.homeTab)
     }
 
     Shortcut {
-        sequences: ["Ctrl+2"]
+        sequences: windowKeys.keys.clips
         enabled: !appCore.hotkeyCaptureActive
         context: Qt.WindowShortcut
         onActivated: root.switchToTab(0)
     }
 
     Shortcut {
-        sequences: ["Ctrl+3"]
+        sequences: windowKeys.keys.screenshots
         enabled: !appCore.hotkeyCaptureActive
         context: Qt.WindowShortcut
         onActivated: root.switchToTab(1)
     }
 
     Shortcut {
-        sequences: ["Ctrl+4"]
+        sequences: windowKeys.keys.settings
         enabled: !appCore.hotkeyCaptureActive
         context: Qt.WindowShortcut
         onActivated: root.switchToTab(2)

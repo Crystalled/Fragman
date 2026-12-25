@@ -2,6 +2,7 @@
 #include "core/ConfigManager.h"
 #include "core/HotkeyManager.h"
 #include "core/Updater.h"
+#include "core/WindowKeys.h"
 #include "core/Watchdog.h"
 #include "core/Win32WindowChrome.h"
 #include "editor/ExportQueue.h"
@@ -382,11 +383,11 @@ bool AppCore::eventFilter(QObject* watched, QEvent* event)
             }
         } else if (event->type() == QEvent::KeyRelease) {
             const auto* ke = static_cast<const QKeyEvent*>(event);
-            if (ke->key() == Qt::Key_Space && !ke->isAutoRepeat()) {
-                emit spaceReleased();
+            if (!ke->isAutoRepeat() && m_windowKeys && m_windowKeys->isPlayKey(ke->key())) {
+                emit playKeyReleased();
             }
         } else if (event->type() == QEvent::FocusOut) {
-            emit spaceReleased();
+            emit playKeyReleased();
         } else if (event->type() == QEvent::KeyPress) {
             const auto* ke = static_cast<const QKeyEvent*>(event);
             if (ke->key() == Qt::Key_Back) {
@@ -492,6 +493,10 @@ void AppCore::openWindow()
     if (m_exportQueue) {
         QJSEngine::setObjectOwnership(m_exportQueue.get(), QJSEngine::CppOwnership);
         engine->rootContext()->setContextProperty(QStringLiteral("exportQueue"), m_exportQueue.get());
+    if (m_windowKeys) {
+        QJSEngine::setObjectOwnership(m_windowKeys.get(), QJSEngine::CppOwnership);
+        engine->rootContext()->setContextProperty(QStringLiteral("windowKeys"), m_windowKeys.get());
+    }
     }
     if (m_updater) {
         QJSEngine::setObjectOwnership(m_updater.get(), QJSEngine::CppOwnership);
@@ -820,6 +825,9 @@ void AppCore::setLanguage(const QString& locale)
 
     if (m_engine) {
         m_engine->retranslate();
+    }
+    if (m_windowKeys) {
+        m_windowKeys->retranslate();
     }
 
     updateTrayMenuTexts();

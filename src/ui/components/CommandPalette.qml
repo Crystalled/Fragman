@@ -20,10 +20,10 @@ Item {
         if (!palette.visible)
             return []
         var list = [
-            { id: "tab_home", label: qsTr("Ana sayfa"), hint: qsTr("Kayıt durumu ve son klipler"), shortcut: "Ctrl+1" },
-            { id: "tab_clips", label: qsTr("Klipler"), hint: qsTr("Bütün klipler bir arada"), shortcut: "Ctrl+2" },
-            { id: "tab_shots", label: qsTr("Görüntüler"), hint: qsTr("Ekran görüntüleri"), shortcut: "Ctrl+3" },
-            { id: "tab_settings", label: qsTr("Ayarlar"), hint: qsTr("Dil, görünüm, depolama ve kısayollar"), shortcut: "Ctrl+4" },
+            { id: "tab_home", label: qsTr("Ana sayfa"), hint: qsTr("Kayıt durumu ve son klipler"), shortcut: windowKeys.labels.home },
+            { id: "tab_clips", label: qsTr("Klipler"), hint: qsTr("Bütün klipler bir arada"), shortcut: windowKeys.labels.clips },
+            { id: "tab_shots", label: qsTr("Görüntüler"), hint: qsTr("Ekran görüntüleri"), shortcut: windowKeys.labels.screenshots },
+            { id: "tab_settings", label: qsTr("Ayarlar"), hint: qsTr("Dil, görünüm, depolama ve kısayollar"), shortcut: windowKeys.labels.settings },
             { id: "set_video", label: qsTr("Görüntü ayarları"), hint: qsTr("Çözünürlük, kare hızı ve codec"), shortcut: "" },
             { id: "set_audio", label: qsTr("Ses ayarları"), hint: qsTr("Oyun, sohbet ve mikrofon kanalları"), shortcut: "" },
             { id: "ss_region", label: qsTr("Seçili Alanı Yakala"), hint: qsTr("Ekranda seçtiğiniz alanı kaydeder"), shortcut: "" },
@@ -49,7 +49,7 @@ Item {
             { id: "filter_favorites", label: qsTr("Favori klipler"), hint: qsTr("Yıldızlı klipleri listele"), shortcut: "" },
             { id: "trash", label: qsTr("Çöp kutusu"), hint: qsTr("Silinen klipleri listele"), shortcut: "" },
             { id: "rescan", label: qsTr("Kütüphaneyi Yenile"), hint: qsTr("Kayıt klasörünü yeniden tara"), shortcut: "" },
-            { id: "open_out", label: qsTr("Kayıt Klasörünü Aç"), hint: configManager.outputDirectory, shortcut: "" },
+            { id: "open_out", label: qsTr("Kayıt Klasörünü Aç"), hint: configManager.outputDirectoryText, shortcut: "" },
             { id: "tray_teardown", label: qsTr("Tepsiye Küçült"), hint: qsTr("Pencereyi kapatıp arka planda düşük bellekle çalışır"), shortcut: "" }
         )
         return list

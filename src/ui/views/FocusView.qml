@@ -279,47 +279,47 @@ Item {
 
     Connections {
         target: appCore
-        function onSpaceReleased() { spaceHold.release() }
+        function onPlayKeyReleased() { spaceHold.release() }
     }
 
     Shortcut {
-        sequences: ["Space"]
+        sequences: windowKeys.keys.play
         autoRepeat: false
         enabled: view.keysEnabled && !view.screenshots
         onActivated: spaceHold.press()
     }
     Shortcut {
-        sequences: ["Left"]
+        sequences: windowKeys.keys.back
         enabled: view.keysEnabled
         onActivated: view.arrowKey(-1)
     }
     Shortcut {
-        sequences: ["Right"]
+        sequences: windowKeys.keys.forward
         enabled: view.keysEnabled
         onActivated: view.arrowKey(1)
     }
     Shortcut {
-        sequences: ["Shift+Left"]
+        sequences: windowKeys.keys.previous
         enabled: view.keysEnabled && !view.screenshots
         onActivated: view.step(-1)
     }
     Shortcut {
-        sequences: ["Shift+Right"]
+        sequences: windowKeys.keys.next
         enabled: view.keysEnabled && !view.screenshots
         onActivated: view.step(1)
     }
     Shortcut {
-        sequences: ["S"]
+        sequences: windowKeys.keys.slower
         enabled: view.keysEnabled && !view.screenshots
         onActivated: view.stepSpeed(-1)
     }
     Shortcut {
-        sequences: ["D"]
+        sequences: windowKeys.keys.faster
         enabled: view.keysEnabled && !view.screenshots
         onActivated: view.stepSpeed(1)
     }
     Shortcut {
-        sequences: ["I"]
+        sequences: windowKeys.keys.markStart
         enabled: view.keysEnabled && !view.screenshots
         onActivated: {
             if (view.player)
@@ -328,7 +328,7 @@ Item {
         }
     }
     Shortcut {
-        sequences: ["O"]
+        sequences: windowKeys.keys.markEnd
         enabled: view.keysEnabled && !view.screenshots
         onActivated: {
             if (view.player)
@@ -337,7 +337,7 @@ Item {
         }
     }
     Shortcut {
-        sequences: ["B"]
+        sequences: windowKeys.keys.bookmark
         enabled: view.keysEnabled && !view.screenshots
         onActivated: {
             editorController.addBookmark(editorController.currentPlaybackMs)
@@ -345,17 +345,17 @@ Item {
         }
     }
     Shortcut {
-        sequences: ["M"]
+        sequences: windowKeys.keys.mute
         enabled: view.keysEnabled && !view.screenshots
         onActivated: view.toggleMuted()
     }
     Shortcut {
-        sequences: [StandardKey.Copy]
+        sequences: windowKeys.keys.copy
         enabled: view.keysEnabled && !clipMedia.copying
         onActivated: view.copyCurrent()
     }
     Shortcut {
-        sequences: ["F"]
+        sequences: windowKeys.keys.fullscreen
         enabled: view.keysEnabled
         onActivated: view.fullscreenRequested()
     }
@@ -518,7 +518,7 @@ Item {
         anchors.leftMargin: Math.max(20, stage.x + picture.x - width - 18)
         enabled: view.row > 0
         glyph: "back"
-        tip: view.screenshots ? qsTr("Önceki (←)") : qsTr("Önceki klip (Shift+←)")
+        tip: view.screenshots ? qsTr("Önceki") + windowKeys.tips.back : qsTr("Önceki klip") + windowKeys.tips.previous
         onClicked: view.step(-1)
     }
 
@@ -528,7 +528,7 @@ Item {
         anchors.rightMargin: Math.max(20, view.width - stage.x - picture.x - picture.width - width - 18)
         enabled: view.row >= 0 && view.row < view.strip.count - 1
         glyph: "forward"
-        tip: view.screenshots ? qsTr("Sonraki (→)") : qsTr("Sonraki klip (Shift+→)")
+        tip: view.screenshots ? qsTr("Sonraki") + windowKeys.tips.forward : qsTr("Sonraki klip") + windowKeys.tips.next
         onClicked: view.step(1)
     }
 
@@ -680,7 +680,7 @@ Item {
                 StageButton {
                     visible: !view.screenshots
                     glyph: view.player && view.player.muted ? "muted" : "volume"
-                    tip: view.player && view.player.muted ? qsTr("Sesi aç (M)") : qsTr("Sesi kapat (M)")
+                    tip: (view.player && view.player.muted ? qsTr("Sesi aç") : qsTr("Sesi kapat")) + windowKeys.tips.mute
                     onClicked: view.toggleMuted()
 
                     WheelHandler {
@@ -723,20 +723,23 @@ Item {
                     DarkToolTip {
                         targetHovered: speedBox.hovered && !speedBox.popup.visible
                         preferAbove: true
-                        text: qsTr("Oynatma hızı (S yavaş, D hızlı)")
+                        text: {
+                            const range = [windowKeys.labels.slower, windowKeys.labels.faster].filter(key => key.length > 0)
+                            return qsTr("Oynatma hızı") + (range.length > 0 ? " (" + range.join(" / ") + ")" : "")
+                        }
                     }
                 }
                 StageButton {
                     objectName: "focusBookmarkButton"
                     visible: !view.screenshots && !view.compact
                     glyph: "bookmark"
-                    tip: qsTr("Anı işaretle (B)")
+                    tip: qsTr("Anı işaretle") + windowKeys.tips.bookmark
                     onClicked: editorController.addBookmark(editorController.currentPlaybackMs)
                 }
                 StageButton {
                     visible: !view.compact || view.fullscreen
                     glyph: view.fullscreen ? "window" : "full"
-                    tip: view.fullscreen ? qsTr("Tam ekrandan çık (F)") : qsTr("Tam ekran (F)")
+                    tip: (view.fullscreen ? qsTr("Tam ekrandan çık") : qsTr("Tam ekran")) + windowKeys.tips.fullscreen
                     onClicked: view.fullscreenRequested()
                 }
                 StageButton {

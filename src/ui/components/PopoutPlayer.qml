@@ -63,12 +63,12 @@ Window {
         onTriggered: win.controlsShown = !player.playing || controlsHover.hovered || bar.dragging
     }
 
-    Shortcut { sequences: ["Space"]; onActivated: playPulse.toggle(player) }
-    Shortcut { sequences: ["F"]; onActivated: win.toggleFullscreen() }
-    Shortcut { sequences: ["M"]; onActivated: player.muted = !player.muted }
-    Shortcut { sequences: ["Left", ","]; onActivated: player.stepFrameBackward() }
-    Shortcut { sequences: ["Right", "."]; onActivated: player.stepFrameForward() }
-    Shortcut { sequences: ["0"]; onActivated: player.resetZoomPan() }
+    Shortcut { sequences: windowKeys.keys.play; onActivated: playPulse.toggle(player) }
+    Shortcut { sequences: windowKeys.keys.fullscreen; onActivated: win.toggleFullscreen() }
+    Shortcut { sequences: windowKeys.keys.mute; onActivated: player.muted = !player.muted }
+    Shortcut { sequences: windowKeys.keys.frameBack; onActivated: player.stepFrameBackward() }
+    Shortcut { sequences: windowKeys.keys.frameForward; onActivated: player.stepFrameForward() }
+    Shortcut { sequences: windowKeys.keys.resetZoom; onActivated: player.resetZoomPan() }
     Shortcut {
         sequences: ["Escape"]
         onActivated: win.isFullscreen ? win.toggleFullscreen() : win.close()
@@ -180,7 +180,7 @@ Window {
             }
             StageButton {
                 glyph: win.isFullscreen ? "window" : "full"
-                tip: win.isFullscreen ? qsTr("Tam ekrandan çık (F)") : qsTr("Tam ekran (F)")
+                tip: (win.isFullscreen ? qsTr("Tam ekrandan çık") : qsTr("Tam ekran")) + windowKeys.tips.fullscreen
                 onClicked: win.toggleFullscreen()
             }
             StageButton {

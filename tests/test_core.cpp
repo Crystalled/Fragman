@@ -1,3 +1,5 @@
+#include "core/ProblemReport.h"
+#include "core/WindowKeys.h"
 #include "core/AppCore.h"
 #include "core/ConfigManager.h"
 #include "core/FormerName.h"
@@ -29,6 +31,8 @@ class TestCore : public QObject {
 
 private slots:
     void initTestCase();
+    void testProblemReport();
+    void testWindowKeys();
     void testConfigManagerDefaultsAndPersistence();
     void testConfigSaveCoalescing();
 #if defined(__linux__)
@@ -425,4 +429,81 @@ void TestCore::testLanguageSwitch()
 }
 
 QTEST_MAIN(TestCore)
+void TestCore::testProblemReport()
+{
+    const QString home = QStringLiteral("C:/Users/Umut");
+    QCOMPARE(problem_report::withoutPersonal(
+                 QStringLiteral("a C:/Users/umut/x b C:\\\\Users\\\\Umut\\\\y Umut umutlu").replace(QStringLiteral("\\\\"), QStringLiteral("\\")),
+                 home, QStringLiteral("Umut")),
+             QStringLiteral("a ~/x b ~\\y user umutlu"));
+
+    QString log = QStringLiteral("[2026-01-01 10:00:00.000] [error] broken\n");
+    for (int i = 0; i < 2000; ++i) {
+        log += QStringLiteral("[2026-01-01 10:00:01.000] [info] line %1\n\tdetail\n").arg(i);
+    }
+    const QString part = problem_report::excerpt(log, 1000);
+    QVERIFY(part.startsWith(QStringLiteral("[10:00:00.000] [error] broken")));
+    QVERIFY(part.endsWith(QStringLiteral("line 1999")));
+    QVERIFY(!part.contains(QStringLiteral("detail")));
+    QVERIFY(QUrl::toPercentEncoding(part).size() <= 1000);
+
+    const QString what = QString(600, QChar(0x015f)) + QStringLiteral(" & # + %");
+    const QUrl url = problem_report::issueUrl(what, QStringLiteral("1.0"), QStringLiteral("Windows 11"), log);
+    QVERIFY(url.isValid());
+    QVERIFY(url.toEncoded().size() <= 5200);
+    const QUrlQuery query(url);
+    QCOMPARE(query.queryItemValue(QStringLiteral("what"), QUrl::FullyDecoded), what);
+    QVERIFY(!query.queryItemValue(QStringLiteral("log"), QUrl::FullyDecoded).isEmpty());
+
+    const QUrl mail = problem_report::mailUrl(QStringLiteral("a@example.org"), what, QStringLiteral("1.0"), QStringLiteral("Windows 11"), log);
+    QVERIFY(mail.toEncoded().startsWith("mailto:a@example.org?subject=Fragman%201.0&body="));
+    QVERIFY2(mail.toEncoded().size() <= 2000, mail.toEncoded().constData());
+}
+
+void TestCore::testWindowKeys()
+{
+    QTemporaryDir dir;
+    ConfigManager config(dir.filePath(QStringLiteral("config.json")));
+    QVERIFY(config.load());
+    QVERIFY(config.isNew());
+    QCOMPARE(config.replayDurationSec(), 30);
+    WindowKeys keys(&config);
+    const auto keyOf = [&](const char* name) { return keys.keys().value(QLatin1String(name)).toStringList(); };
+    QCOMPARE(keyOf("play"), QStringList{QStringLiteral("Space")});
+    QVERIFY(!keys.customized());
+    QVERIFY(keys.isPlayKey(Qt::Key_Space));
+
+    QVERIFY(!keys.assign(QStringLiteral("play"), Qt::Key_Shift, Qt::ShiftModifier));
+    QVERIFY(keys.assign(QStringLiteral("play"), Qt::Key_P, Qt::ControlModifier | Qt::KeypadModifier));
+    QCOMPARE(keyOf("play"), QStringList{QStringLiteral("Ctrl+P")});
+    QVERIFY(keys.isPlayKey(Qt::Key_P) && !keys.isPlayKey(Qt::Key_Space));
+    keys.clear(QStringLiteral("mute"));
+    QVERIFY(keyOf("mute").isEmpty());
+    QVERIFY(keys.tips().value(QStringLiteral("mute")).toString().isEmpty());
+
+    const auto conflicts = [&]() {
+        QStringList names;
+        for (const QVariant& group : keys.groups()) {
+            for (const QVariant& row : group.toMap().value(QStringLiteral("rows")).toList()) {
+                if (row.toMap().value(QStringLiteral("conflicted")).toBool()) {
+                    names.append(row.toMap().value(QStringLiteral("name")).toString());
+                }
+            }
+        }
+        return names;
+    };
+    // The viewer and the editor are never open together, so both can use the arrows.
+    QVERIFY(conflicts().isEmpty());
+    QVERIFY(keys.assign(QStringLiteral("faster"), Qt::Key_S, Qt::NoModifier));
+    QCOMPARE(conflicts(), (QStringList{QStringLiteral("slower"), QStringLiteral("faster")}));
+
+    ConfigManager again(dir.filePath(QStringLiteral("config.json")));
+    QVERIFY(config.save());
+    QVERIFY(again.load());
+    QVERIFY(!again.isNew());
+    QCOMPARE(WindowKeys(&again).keys().value(QStringLiteral("play")).toStringList(), QStringList{QStringLiteral("Ctrl+P")});
+    keys.reset();
+    QVERIFY(!keys.customized());
+}
+
 #include "test_core.moc"

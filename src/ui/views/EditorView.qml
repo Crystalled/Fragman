@@ -332,27 +332,27 @@ Item {
         }
     }
 
-    Shortcut { sequences: ["Space"]; enabled: view.videoKeys; onActivated: view.togglePlay() }
+    Shortcut { sequences: windowKeys.keys.play; enabled: view.videoKeys; onActivated: view.togglePlay() }
     Shortcut {
-        sequences: ["Alt+Left", "PgUp"]
+        sequences: windowKeys.keys.editPrevious
         enabled: view.keysEnabled && editorController.hasPreviousMedia
         onActivated: editorController.openPreviousMedia()
     }
     Shortcut {
-        sequences: ["Alt+Right", "PgDown"]
+        sequences: windowKeys.keys.editNext
         enabled: view.keysEnabled && editorController.hasNextMedia
         onActivated: editorController.openNextMedia()
     }
-    Shortcut { sequences: ["Left", ","]; enabled: view.videoKeys; onActivated: if (view.player) view.player.stepFrameBackward() }
-    Shortcut { sequences: ["Right", "."]; enabled: view.videoKeys; onActivated: if (view.player) view.player.stepFrameForward() }
-    Shortcut { sequences: ["I"]; enabled: view.videoKeys; onActivated: view.markStart() }
-    Shortcut { sequences: ["O"]; enabled: view.videoKeys; onActivated: view.markEnd() }
-    Shortcut { sequences: ["M"]; enabled: view.videoKeys; onActivated: if (view.player) view.player.muted = !view.player.muted }
-    Shortcut { sequences: ["B"]; enabled: view.videoKeys; onActivated: editorController.addBookmark(view.positionMs()) }
-    Shortcut { sequences: ["0"]; enabled: view.keysEnabled; onActivated: view.resetZoom() }
-    Shortcut { sequences: ["F"]; enabled: view.keysEnabled; onActivated: view.toggleFullscreenRequested() }
+    Shortcut { sequences: windowKeys.keys.frameBack; enabled: view.videoKeys; onActivated: if (view.player) view.player.stepFrameBackward() }
+    Shortcut { sequences: windowKeys.keys.frameForward; enabled: view.videoKeys; onActivated: if (view.player) view.player.stepFrameForward() }
+    Shortcut { sequences: windowKeys.keys.markStart; enabled: view.videoKeys; onActivated: view.markStart() }
+    Shortcut { sequences: windowKeys.keys.markEnd; enabled: view.videoKeys; onActivated: view.markEnd() }
+    Shortcut { sequences: windowKeys.keys.mute; enabled: view.videoKeys; onActivated: if (view.player) view.player.muted = !view.player.muted }
+    Shortcut { sequences: windowKeys.keys.bookmark; enabled: view.videoKeys; onActivated: editorController.addBookmark(view.positionMs()) }
+    Shortcut { sequences: windowKeys.keys.resetZoom; enabled: view.keysEnabled; onActivated: view.resetZoom() }
+    Shortcut { sequences: windowKeys.keys.fullscreen; enabled: view.keysEnabled; onActivated: view.toggleFullscreenRequested() }
     Shortcut {
-        sequences: [StandardKey.Save]
+        sequences: windowKeys.keys.save
         enabled: view.keysEnabled && !exportQueue.busy
         onActivated: view.save()
     }
@@ -648,7 +648,7 @@ Item {
                 implicitHeight: 38
                 solid: true
                 glyph: view.isFullscreen ? "window" : "full"
-                tip: view.isFullscreen ? qsTr("Tam ekrandan çık (F)") : qsTr("Tam ekran (F)")
+                tip: (view.isFullscreen ? qsTr("Tam ekrandan çık") : qsTr("Tam ekran")) + windowKeys.tips.fullscreen
                 onClicked: view.toggleFullscreenRequested()
             }
         }
@@ -819,12 +819,12 @@ Item {
 
                 Chip {
                     text: qsTr("Buradan başlat")
-                    tip: qsTr("Oynatma çizgisinin olduğu yer (I)")
+                    tip: qsTr("Oynatma çizgisinin olduğu yer") + windowKeys.tips.markStart
                     onClicked: view.markStart()
                 }
                 Chip {
                     text: qsTr("Burada bitir")
-                    tip: qsTr("Oynatma çizgisinin olduğu yer (O)")
+                    tip: qsTr("Oynatma çizgisinin olduğu yer") + windowKeys.tips.markEnd
                     onClicked: view.markEnd()
                 }
                 Chip {
@@ -844,7 +844,7 @@ Item {
                     implicitHeight: 36
                     glyph: "bookmark"
                     text: qsTr("Yer imi ekle")
-                    tip: qsTr("Bu anı işaretle (B)")
+                    tip: qsTr("Bu anı işaretle") + windowKeys.tips.bookmark
                     onClicked: editorController.addBookmark(view.positionMs())
                 }
                 StageButton {
@@ -960,7 +960,7 @@ Item {
                     StageButton {
                         implicitHeight: 36
                         glyph: view.player && view.player.muted ? "muted" : "volume"
-                        tip: view.player && view.player.muted ? qsTr("Sesi aç (M)") : qsTr("Sesi kapat (M)")
+                        tip: (view.player && view.player.muted ? qsTr("Sesi aç") : qsTr("Sesi kapat")) + windowKeys.tips.mute
                         onClicked: if (view.player) view.player.muted = !view.player.muted
                     }
                     Label { text: qsTr("Genel") ; color: Theme.ink }
@@ -1244,7 +1244,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             implicitHeight: 36
                             glyph: "stepBack"
-                            tip: qsTr("Bir kare geri (←)")
+                            tip: qsTr("Bir kare geri") + windowKeys.tips.frameBack
                             onClicked: if (view.player) view.player.stepFrameBackward()
                         }
                         StageButton {
@@ -1259,7 +1259,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             implicitHeight: 36
                             glyph: "stepForward"
-                            tip: qsTr("Bir kare ileri (→)")
+                            tip: qsTr("Bir kare ileri") + windowKeys.tips.frameForward
                             onClicked: if (view.player) view.player.stepFrameForward()
                         }
                     }
