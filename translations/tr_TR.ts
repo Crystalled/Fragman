@@ -2304,19 +2304,19 @@
     <name>fragman::AppCore</name>
     <message>
         <location filename="../src/core/AppCore.cpp" line="1165"/>
-        <location filename="../src/core/AppCore.cpp" line="3544"/>
+        <location filename="../src/core/AppCore.cpp" line="3534"/>
         <source>Yer imi eklendi</source>
         <translation>Yer imi eklendi</translation>
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="1280"/>
-        <location filename="../src/core/AppCore.cpp" line="3545"/>
+        <location filename="../src/core/AppCore.cpp" line="3535"/>
         <source>Dışa aktarma tamamlandı</source>
         <translation>Dışa aktarma tamamlandı</translation>
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="1285"/>
-        <location filename="../src/core/AppCore.cpp" line="3547"/>
+        <location filename="../src/core/AppCore.cpp" line="3537"/>
         <source>Dışa aktarma hatası</source>
         <translation>Dışa aktarma hatası</translation>
     </message>
@@ -2397,7 +2397,7 @@
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="2099"/>
-        <location filename="../src/core/AppCore.cpp" line="3542"/>
+        <location filename="../src/core/AppCore.cpp" line="3532"/>
         <source>Ekran görüntüsü kaydedildi</source>
         <translation>Ekran görüntüsü kaydedildi</translation>
     </message>
@@ -2414,14 +2414,14 @@
     <message>
         <location filename="../src/core/AppCore.cpp" line="2200"/>
         <location filename="../src/core/AppCore.cpp" line="3276"/>
-        <location filename="../src/core/AppCore.cpp" line="3548"/>
+        <location filename="../src/core/AppCore.cpp" line="3538"/>
         <source>Anlık Tekrar kapalı</source>
         <translation>Anlık Tekrar kapalı</translation>
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="2215"/>
         <location filename="../src/core/AppCore.cpp" line="3250"/>
-        <location filename="../src/core/AppCore.cpp" line="3528"/>
+        <location filename="../src/core/AppCore.cpp" line="3518"/>
         <source>Anlık Tekrar açık</source>
         <translation>Anlık Tekrar açık</translation>
     </message>
@@ -2443,12 +2443,17 @@
         <translation>Kayıt başlatılamadı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="4087"/>
+        <location filename="../src/core/AppCore.cpp" line="3509"/>
+        <source>Ses dosyaları</source>
+        <translation>Ses dosyaları</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCore.cpp" line="4077"/>
         <source>Güncelleme bekliyor</source>
         <translation>Güncelleme bekliyor</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="4087"/>
+        <location filename="../src/core/AppCore.cpp" line="4077"/>
         <source>Önce kaydı veya dışa aktarmayı bitir.</source>
         <translation>Önce kaydı veya dışa aktarmayı bitir.</translation>
     </message>
@@ -2465,7 +2470,7 @@
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="2289"/>
-        <location filename="../src/core/AppCore.cpp" line="3541"/>
+        <location filename="../src/core/AppCore.cpp" line="3531"/>
         <source>Klip kaydedildi</source>
         <translation>Klip kaydedildi</translation>
     </message>
@@ -2561,45 +2566,40 @@
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="2403"/>
-        <location filename="../src/core/AppCore.cpp" line="3543"/>
+        <location filename="../src/core/AppCore.cpp" line="3533"/>
         <source>Kayıt başladı</source>
         <translation>Kayıt başladı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="3362"/>
+        <location filename="../src/core/AppCore.cpp" line="3360"/>
         <source>Kayıt Klasörü Seç</source>
         <translation>Kayıt Klasörü Seç</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="3515"/>
+        <location filename="../src/core/AppCore.cpp" line="3509"/>
         <source>Bildirim Sesi Seç (.wav)</source>
         <translation>Bildirim Sesi Seç (.wav)</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="3517"/>
-        <source>Ses Dosyaları (*.wav)</source>
-        <translation>Ses Dosyaları (*.wav)</translation>
-    </message>
-    <message>
-        <location filename="../src/core/AppCore.cpp" line="3529"/>
-        <location filename="../src/core/AppCore.cpp" line="3541"/>
+        <location filename="../src/core/AppCore.cpp" line="3519"/>
+        <location filename="../src/core/AppCore.cpp" line="3531"/>
         <source>Son %1 sn</source>
         <translation>Son %1 sn</translation>
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="1062"/>
-        <location filename="../src/core/AppCore.cpp" line="3546"/>
+        <location filename="../src/core/AppCore.cpp" line="3536"/>
         <source>Disk alanı azalıyor</source>
         <translation>Disk alanı azalıyor</translation>
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="1063"/>
-        <location filename="../src/core/AppCore.cpp" line="3546"/>
+        <location filename="../src/core/AppCore.cpp" line="3536"/>
         <source>%1 GB boş alan kaldı</source>
         <translation>%1 GB boş alan kaldı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="3547"/>
+        <location filename="../src/core/AppCore.cpp" line="3537"/>
         <source>Kodlayıcı başlatılamadı</source>
         <translation>Kodlayıcı başlatılamadı</translation>
     </message>

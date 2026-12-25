@@ -8,6 +8,7 @@
 #endif
 #include "core/ConfigManager.h"
 #include "capture/AudioLevels.h"
+#include "core/FilePicker.h"
 #include "core/FormerName.h"
 #include "core/HotkeyManager.h"
 #ifdef __linux__
@@ -36,7 +37,6 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QKeyEvent>
@@ -3357,13 +3357,8 @@ void AppCore::browseOutputDirectory()
     if (!m_config) {
         return;
     }
-    const QString selected = QFileDialog::getExistingDirectory(
-        nullptr,
-        tr("Kayıt Klasörü Seç"),
-        m_config->outputDirectory());
-    if (!selected.isEmpty()) {
-        setOutputDirectory(selected);
-    }
+    file_picker::open(this, m_mainWindow, {tr("Kayıt Klasörü Seç"), m_config->outputDirectory(), {}, {}},
+                      [this](const QString& path) { setOutputDirectory(path); });
 }
 
 void AppCore::setQuotaEnabled(bool enabled)
@@ -3510,14 +3505,9 @@ void AppCore::browseOsdSoundFile()
     if (!m_config) {
         return;
     }
-    const QString selected = QFileDialog::getOpenFileName(
-        nullptr,
-        tr("Bildirim Sesi Seç (.wav)"),
-        QFileInfo(m_config->osdSoundPath()).absolutePath(),
-        tr("Ses Dosyaları (*.wav)"));
-    if (!selected.isEmpty()) {
-        setOsdSoundPath(selected);
-    }
+    file_picker::open(this, m_mainWindow,
+                      {tr("Bildirim Sesi Seç (.wav)"), m_config->osdSoundPath(), tr("Ses dosyaları"), QStringLiteral("*.wav")},
+                      [this](const QString& path) { setOsdSoundPath(path); });
 }
 
 void AppCore::testOsdNotification()

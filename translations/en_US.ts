@@ -2334,46 +2334,51 @@
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="2099"/>
-        <location filename="../src/core/AppCore.cpp" line="3542"/>
+        <location filename="../src/core/AppCore.cpp" line="3532"/>
         <source>Ekran görüntüsü kaydedildi</source>
         <translation>Screenshot saved</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="3529"/>
-        <location filename="../src/core/AppCore.cpp" line="3541"/>
+        <location filename="../src/core/AppCore.cpp" line="3509"/>
+        <source>Ses dosyaları</source>
+        <translation>Sound files</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCore.cpp" line="3519"/>
+        <location filename="../src/core/AppCore.cpp" line="3531"/>
         <source>Son %1 sn</source>
         <translation>Last %1s</translation>
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="1062"/>
-        <location filename="../src/core/AppCore.cpp" line="3546"/>
+        <location filename="../src/core/AppCore.cpp" line="3536"/>
         <source>Disk alanı azalıyor</source>
         <translation>Disk space is running low</translation>
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="1063"/>
-        <location filename="../src/core/AppCore.cpp" line="3546"/>
+        <location filename="../src/core/AppCore.cpp" line="3536"/>
         <source>%1 GB boş alan kaldı</source>
         <translation>%1 GB free space left</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="3547"/>
+        <location filename="../src/core/AppCore.cpp" line="3537"/>
         <source>Kodlayıcı başlatılamadı</source>
         <translation>Encoder could not be started</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="4087"/>
+        <location filename="../src/core/AppCore.cpp" line="4077"/>
         <source>Güncelleme bekliyor</source>
         <translation>Update is waiting</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="4087"/>
+        <location filename="../src/core/AppCore.cpp" line="4077"/>
         <source>Önce kaydı veya dışa aktarmayı bitir.</source>
         <translation>Finish the recording or export first.</translation>
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="2289"/>
-        <location filename="../src/core/AppCore.cpp" line="3541"/>
+        <location filename="../src/core/AppCore.cpp" line="3531"/>
         <source>Klip kaydedildi</source>
         <translation>Clip saved</translation>
     </message>
@@ -2458,19 +2463,14 @@
         <translation>Recording saved</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="3362"/>
+        <location filename="../src/core/AppCore.cpp" line="3360"/>
         <source>Kayıt Klasörü Seç</source>
         <translation>Select Capture Folder</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="3515"/>
+        <location filename="../src/core/AppCore.cpp" line="3509"/>
         <source>Bildirim Sesi Seç (.wav)</source>
         <translation>Select Notification Sound (.wav)</translation>
-    </message>
-    <message>
-        <location filename="../src/core/AppCore.cpp" line="3517"/>
-        <source>Ses Dosyaları (*.wav)</source>
-        <translation>Audio Files (*.wav)</translation>
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="1666"/>
@@ -2499,13 +2499,13 @@
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="1280"/>
-        <location filename="../src/core/AppCore.cpp" line="3545"/>
+        <location filename="../src/core/AppCore.cpp" line="3535"/>
         <source>Dışa aktarma tamamlandı</source>
         <translation>Export complete</translation>
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="1285"/>
-        <location filename="../src/core/AppCore.cpp" line="3547"/>
+        <location filename="../src/core/AppCore.cpp" line="3537"/>
         <source>Dışa aktarma hatası</source>
         <translation>Export failed</translation>
     </message>
@@ -2541,14 +2541,14 @@
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="2403"/>
-        <location filename="../src/core/AppCore.cpp" line="3543"/>
+        <location filename="../src/core/AppCore.cpp" line="3533"/>
         <source>Kayıt başladı</source>
         <translation>Recording started</translation>
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="2215"/>
         <location filename="../src/core/AppCore.cpp" line="3250"/>
-        <location filename="../src/core/AppCore.cpp" line="3528"/>
+        <location filename="../src/core/AppCore.cpp" line="3518"/>
         <source>Anlık Tekrar açık</source>
         <translation>Instant Replay is on</translation>
     </message>
@@ -2593,13 +2593,13 @@
     <message>
         <location filename="../src/core/AppCore.cpp" line="2200"/>
         <location filename="../src/core/AppCore.cpp" line="3276"/>
-        <location filename="../src/core/AppCore.cpp" line="3548"/>
+        <location filename="../src/core/AppCore.cpp" line="3538"/>
         <source>Anlık Tekrar kapalı</source>
         <translation>Instant Replay is off</translation>
     </message>
     <message>
         <location filename="../src/core/AppCore.cpp" line="1165"/>
-        <location filename="../src/core/AppCore.cpp" line="3544"/>
+        <location filename="../src/core/AppCore.cpp" line="3534"/>
         <source>Yer imi eklendi</source>
         <translation>Bookmark added</translation>
     </message>

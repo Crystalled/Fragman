@@ -257,6 +257,7 @@ qt_add_library(fragman_core STATIC
     src/core/ConfigManager.h
     src/core/ConfigManager.cpp
     src/core/HotkeyManager.h
+    src/core/FilePicker.cpp
     src/core/FormerName.cpp
     src/core/FormerName.h
     src/core/HotkeyManager.cpp
