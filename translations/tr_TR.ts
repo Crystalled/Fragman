@@ -1935,27 +1935,27 @@
         <translation>Göster</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2084"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2099"/>
         <source>Denetle</source>
         <translation>Denetle</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2090"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2105"/>
         <source>Yeniden Başlat</source>
         <translation>Yeniden Başlat</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2096"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2111"/>
         <source>İndir</source>
         <translation>İndir</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2115"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2130"/>
         <source>Oturum açıldığında UAC uyarısı çıkarmadan yönetici yetkisiyle başlatır.</source>
         <translation>Oturum açıldığında UAC uyarısı çıkarmadan yönetici yetkisiyle başlatır.</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2129"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2144"/>
         <source>Kayıtları silmeden önce ikinci bir onay ister.</source>
         <translation>Kayıtları silmeden önce ikinci bir onay ister.</translation>
     </message>
@@ -2055,22 +2055,22 @@
         <translation>Çakışma</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2143"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2158"/>
         <source>Sürüm, donanım ve günlük bilgilerini içeren bir rapor hazırlar.</source>
         <translation>Sürüm, donanım ve günlük bilgilerini içeren bir rapor hazırlar.</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2156"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2171"/>
         <source>Ayar dosyasının ve sorun giderme günlüklerinin bulunduğu klasörleri açın.</source>
         <translation>Ayar dosyasının ve sorun giderme günlüklerinin bulunduğu klasörleri açın.</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2159"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2174"/>
         <source>Ayar Klasörü</source>
         <translation>Ayar Klasörü</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2164"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2179"/>
         <source>Günlük Klasörü</source>
         <translation>Günlük Klasörü</translation>
     </message>
@@ -2818,42 +2818,52 @@
         <translation>Tepside başlat</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2078"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2075"/>
+        <source>Güncellemeden sonra yenilikleri göster</source>
+        <translation>Güncellemeden sonra yenilikleri göster</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/views/SettingsView.qml" line="2076"/>
+        <source>Yeni sürümün ilk açılışında yenilikler penceresini açar.</source>
+        <translation>Yeni sürümün ilk açılışında yenilikler penceresini açar.</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/views/SettingsView.qml" line="2093"/>
         <source>Otomatik güncelleme</source>
         <translation>Otomatik güncelleme</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2114"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2129"/>
         <source>Yönetici olarak başlat</source>
         <translation>Yönetici olarak başlat</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2128"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2143"/>
         <source>Silmeden önce onay iste</source>
         <translation>Silmeden önce onay iste</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2142"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2157"/>
         <source>Sorun bildir</source>
         <translation>Sorun bildir</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2147"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2162"/>
         <source>Bildir</source>
         <translation>Bildir</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2155"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2170"/>
         <source>Ayar ve günlük klasörleri</source>
         <translation>Ayar ve günlük klasörleri</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2288"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2303"/>
         <source>%1 saniyelik klip, en fazla</source>
         <translation>%1 saniyelik klip, en fazla</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2289"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2304"/>
         <source>%1 saniyelik klip, yaklaşık</source>
         <translation>%1 saniyelik klip, yaklaşık</translation>
     </message>
@@ -3008,27 +3018,27 @@
         <translation>Dışa aktarma hatası</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="327"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="334"/>
         <source>Çıkış</source>
         <translation>Çıkış</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="352"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="359"/>
         <source>Yeniden Bağlanıyor</source>
         <translation>Yeniden Bağlanıyor</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="355"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="362"/>
         <source>Kayıtta</source>
         <translation>Kayıtta</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="358"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="365"/>
         <source>Anlık Tekrar</source>
         <translation>Anlık Tekrar</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="360"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="367"/>
         <source>Hazır</source>
         <translation>Hazır</translation>
     </message>
@@ -3179,73 +3189,73 @@
         <translation>Pencere modunda, tam ekrana al</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="303"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="310"/>
         <source>Kayıt sürüyor</source>
         <translation>Kayıt sürüyor</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="303"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="310"/>
         <source>Son %1 saniye hazır</source>
         <translation>Son %1 saniye hazır</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="303"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="310"/>
         <source>Anlık tekrar kapalı</source>
         <translation>Anlık tekrar kapalı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="308"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="315"/>
         <source>Fragman’ı aç</source>
         <translation>Fragman’ı aç</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="309"/>
-        <location filename="../src/core/AppCoreWindow.cpp" line="312"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="316"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="319"/>
         <source>Son %1 saniyeyi kaydet</source>
         <translation>Son %1 saniyeyi kaydet</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="315"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="322"/>
         <source>Kaydı durdur</source>
         <translation>Kaydı durdur</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="315"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="322"/>
         <source>Kaydı başlat</source>
         <translation>Kaydı başlat</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="318"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="325"/>
         <source>Anlık tekrarı kapat</source>
         <translation>Anlık tekrarı kapat</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="318"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="325"/>
         <source>Anlık tekrarı aç</source>
         <translation>Anlık tekrarı aç</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="321"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="328"/>
         <source>Ekran görüntüsü al</source>
         <translation>Ekran görüntüsü al</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="322"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="329"/>
         <source>Alan seçip yakala</source>
         <translation>Alan seçip yakala</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="323"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="330"/>
         <source>Klip klasörünü aç</source>
         <translation>Klip klasörünü aç</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="324"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="331"/>
         <source>Ayarlar</source>
         <translation>Ayarlar</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="325"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="332"/>
         <source>Güncelle ve yeniden başlat</source>
         <translation>Güncelle ve yeniden başlat</translation>
     </message>

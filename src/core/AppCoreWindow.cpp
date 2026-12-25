@@ -71,7 +71,7 @@ bool AppCore::introPending() const
 
 bool AppCore::newsPending() const
 {
-    return m_config && !introPending() &&
+    return m_config && !introPending() && m_config->showNews() &&
         m_config->value(QStringLiteral("general"), QStringLiteral("newsSeen"), 0).toInt() < kNewsEdition;
 }
 
@@ -86,6 +86,13 @@ void AppCore::finishNews()
 {
     m_config->setValue(QStringLiteral("general"), QStringLiteral("newsSeen"), kNewsEdition);
     emit introChanged();
+}
+
+void AppCore::setShowNews(bool enabled)
+{
+    m_config->setValue(QStringLiteral("general"), QStringLiteral("showNews"), enabled);
+    // Only what later versions bring opens by itself, not what was skipped until now.
+    finishNews();
 }
 
 void AppCore::setupApplicationTypography() const

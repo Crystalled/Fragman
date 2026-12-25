@@ -23,6 +23,7 @@ class ConfigManager : public QObject {
     Q_PROPERTY(bool runAsAdmin READ runAsAdmin NOTIFY generalChanged)
     Q_PROPERTY(bool autoUpdate READ autoUpdate NOTIFY generalChanged)
     Q_PROPERTY(bool confirmBeforeDelete READ confirmBeforeDelete NOTIFY generalChanged)
+    Q_PROPERTY(bool showNews READ showNews NOTIFY generalChanged)
     Q_PROPERTY(QString startPage READ startPage NOTIFY generalChanged)
     Q_PROPERTY(int libraryCardSize READ libraryCardSize NOTIFY generalChanged)
     Q_PROPERTY(bool exportUseGpuFast READ exportUseGpuFast NOTIFY generalChanged)
@@ -88,6 +89,7 @@ public:
     bool runAsAdmin() const;
     bool autoUpdate() const;
     bool confirmBeforeDelete() const;
+    bool showNews() const;
     QString startPage() const;
     int libraryCardSize() const;
     bool exportUseGpuFast() const;

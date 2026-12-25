@@ -838,6 +838,15 @@ void TestCapture::testGameSettingsFollowTheRunningGame()
     QVERIFY(!core.newsPending());
     core.finishIntro();
     QVERIFY(!core.introPending() && !core.newsPending());
+    // After an update the news open by themselves unless that is switched off.
+    const auto update = [&core]() { core.configManager()->setValue(QStringLiteral("general"), QStringLiteral("newsSeen"), 0); };
+    update();
+    QVERIFY(core.newsPending());
+    core.setShowNews(false);
+    update();
+    QVERIFY(!core.newsPending());
+    core.setShowNews(true);
+    QVERIFY(!core.newsPending());
 
     ConfigManager* config = core.configManager();
     core.setReplayDurationSec(45);

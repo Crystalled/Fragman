@@ -256,6 +256,7 @@ public:
     Q_INVOKABLE void browseOutputDirectory();
     Q_INVOKABLE void finishIntro();
     Q_INVOKABLE void finishNews();
+    Q_INVOKABLE void setShowNews(bool enabled);
     Q_INVOKABLE void setQuotaEnabled(bool enabled);
     Q_INVOKABLE void setQuotaMaxGb(int maxGb);
     Q_INVOKABLE void setOsdEnabled(bool enabled);

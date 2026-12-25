@@ -2069,6 +2069,21 @@ Item {
                     }
                 }
 
+                RowDivider {}
+
+                SettingRow {
+                    titleText: qsTr("Güncellemeden sonra yenilikleri göster")
+                    descriptionText: qsTr("Yeni sürümün ilk açılışında yenilikler penceresini açar.")
+
+                    ToggleSwitch {
+                        objectName: "showNewsSwitch"
+                        checked: configManager.showNews
+                        onToggled: function(val) {
+                            appCore.setShowNews(val)
+                        }
+                    }
+                }
+
                 RowDivider {
                     visible: updater.supported
                 }
