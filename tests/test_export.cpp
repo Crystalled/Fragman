@@ -533,7 +533,13 @@ void TestExport::testAppCoreSettingsOsdAndPreviews()
     QCOMPARE(core.configManager()->osdPosition(), QStringLiteral("bottom_left"));
     core.setOsdPosition(QStringLiteral("bottom_right"));
     core.setOsdDurationMs(2200);
+    QCOMPARE(core.configManager()->osdSound(), QStringLiteral("chime"));
+    core.setOsdSound(QStringLiteral("tap"));
+    QCOMPARE(core.configManager()->osdSound(), QStringLiteral("tap"));
+    core.setOsdSoundPath(QString());
+    QCOMPARE(core.configManager()->osdSound(), QStringLiteral("off"));
     core.setOsdSoundPath(QStringLiteral("/tmp/notify_chime.wav"));
+    QCOMPARE(core.configManager()->osdSound(), QStringLiteral("file"));
     core.setOsdOpacityPct(20);
     QCOMPARE(core.configManager()->osdOpacityPct(), 40);
     core.setOsdOpacityPct(140);

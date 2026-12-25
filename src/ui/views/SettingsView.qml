@@ -362,6 +362,14 @@ Item {
         { value: 6000, label: qsTr("6 sn") }
     ]
 
+    readonly property var osdSoundOptions: [
+        { value: "off", label: qsTr("Kapalı") },
+        { value: "chime", label: qsTr("Çan") },
+        { value: "drop", label: qsTr("Damla") },
+        { value: "tap", label: qsTr("Tık") },
+        { value: "file", label: qsTr("Dosya") }
+    ]
+
     function previewFilename(tpl) {
         var s = String(tpl && tpl.length > 0 ? tpl : "{game}_{date}_{time}")
         s = s.replace(/\{game\}/g, "Rust")
@@ -1703,28 +1711,40 @@ Item {
                     enabled: configManager.osdEnabled
                     opacity: configManager.osdEnabled ? 1.0 : 0.45
                     titleText: qsTr("Bildirim sesi")
-                    descriptionText: configManager.osdSoundPath.length > 0
+                    descriptionText: configManager.osdSound === "file"
                         ? qsTr("Seçili ses: %1").arg(view.fileNameFromPath(configManager.osdSoundPath))
-                        : qsTr("Varsayılan (Sessiz)")
+                        : qsTr("Seçince bir kez çalar.")
 
                     ActionBtn {
-                        text: qsTr("Ses Seç")
+                        visible: configManager.osdSound === "file"
+                        text: qsTr("Değiştir")
                         onClicked: appCore.browseOsdSoundFile()
                     }
 
-                    ActionBtn {
-                        visible: configManager.osdSoundPath.length > 0
-                        text: qsTr("Temizle")
-                        onClicked: appCore.setOsdSoundPath("")
+                    SegmentedControl {
+                        objectName: "osdSoundControl"
+                        controlRadius: view.controlRadius
+                        options: view.osdSoundOptions
+                        currentValue: configManager.osdSound
+                        onSelected: function(val) { appCore.setOsdSound(val) }
                     }
+                }
+
+                RowDivider {}
+
+                SettingRow {
+                    enabled: configManager.osdEnabled
+                    opacity: configManager.osdEnabled ? 1.0 : 0.45
+                    titleText: qsTr("Bildirimi dene")
+                    descriptionText: qsTr("Örnek bir bildirim gösterir ve sesini çalar.")
 
                     ActionBtn {
-                        text: qsTr("Bildirimi Dene")
+                        text: qsTr("Dene")
                         onClicked: appCore.testOsdNotification()
                     }
 
                     ActionBtn {
-                        text: qsTr("Tüm Türleri Dene")
+                        text: qsTr("Tüm türleri dene")
                         onClicked: appCore.testOsdShowcase()
                     }
                 }

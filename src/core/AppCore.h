@@ -270,6 +270,7 @@ public:
     Q_INVOKABLE void setOsdEnabled(bool enabled);
     Q_INVOKABLE void setOsdPosition(const QString& position);
     Q_INVOKABLE void setOsdDurationMs(int durationMs);
+    Q_INVOKABLE void setOsdSound(const QString& sound);
     Q_INVOKABLE void setOsdSoundPath(const QString& filePath);
     Q_INVOKABLE void setOsdOpacityPct(int opacityPct);
     Q_INVOKABLE void setOsdSize(const QString& sizePreset);
@@ -313,6 +314,7 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    void playOsdSound();
     void setupLogger();
     void setupApplicationTypography() const;
     void setupCaptureSubsystem();
@@ -391,6 +393,7 @@ private:
     QString m_captureDriveFreeText = QStringLiteral("—");
     QTimer* m_metricsTimer = nullptr;
     QTimer* m_osdTimer = nullptr;
+    QByteArray m_osdSoundData;
     QTimer* m_replayModeTimer = nullptr;
     QTimer* m_replaySaveTimer = nullptr;
     QElapsedTimer m_replaySaveClock;

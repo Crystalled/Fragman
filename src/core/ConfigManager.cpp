@@ -159,6 +159,7 @@ QJsonObject ConfigManager::defaultConfigObject()
         {QStringLiteral("osdEnabled"), true},
         {QStringLiteral("osdPosition"), QStringLiteral("top_right")},
         {QStringLiteral("osdDurationMs"), 2500},
+        {QStringLiteral("osdSound"), QString()},
         {QStringLiteral("osdSoundPath"), QString()},
         {QStringLiteral("osdOpacityPct"), 92},
         {QStringLiteral("osdSize"), QStringLiteral("normal")},
@@ -397,6 +398,18 @@ QString ConfigManager::osdPosition() const
 int ConfigManager::osdDurationMs() const
 {
     return std::clamp(value(QStringLiteral("appearance"), QStringLiteral("osdDurationMs"), 2500).toInt(), 800, 10000);
+}
+
+QString ConfigManager::osdSound() const
+{
+    const QString sound = value(QStringLiteral("appearance"), QStringLiteral("osdSound"), QString()).toString();
+    static const QStringList known{
+        QStringLiteral("off"), QStringLiteral("chime"), QStringLiteral("drop"), QStringLiteral("tap"), QStringLiteral("file")};
+    if (known.contains(sound)) {
+        return sound;
+    }
+    // Never picked here: a file chosen in an earlier version stays in use.
+    return osdSoundPath().isEmpty() ? QStringLiteral("chime") : QStringLiteral("file");
 }
 
 QString ConfigManager::osdSoundPath() const

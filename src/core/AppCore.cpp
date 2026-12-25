@@ -1830,32 +1830,58 @@ void AppCore::showOsdNotification(const QString& title, const QString& detail, c
         m_nativeOsd->showToast(spec);
     }
 
+    playOsdSound();
+}
+
+void AppCore::playOsdSound()
+{
+    if (!m_config || !m_options.enableNativeSystemIntegration) {
+        return;
+    }
+    const QString choice = m_config->osdSound();
+    if (choice == QStringLiteral("off")) {
+        return;
+    }
+    const bool ownFile = choice == QStringLiteral("file");
+    const QString path = ownFile ? m_config->osdSoundPath() : QStringLiteral(":/sounds/%1.wav").arg(choice);
+    if (path.isEmpty() || !QFileInfo::exists(path)) {
+        return;
+    }
 #ifdef _WIN32
-    if (m_config) {
-        const QString wavPath = m_config->osdSoundPath();
-        if (!wavPath.isEmpty() && QFileInfo::exists(wavPath)) {
-            PlaySoundW(reinterpret_cast<LPCWSTR>(wavPath.utf16()), nullptr, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
-        }
+    if (ownFile) {
+        PlaySoundW(reinterpret_cast<LPCWSTR>(path.utf16()), nullptr, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+        return;
+    }
+    // Windows reads the bytes while it plays, so they stay until the sound before is stopped.
+    QFile file(path);
+    if (file.open(QIODevice::ReadOnly)) {
+        PlaySoundW(nullptr, nullptr, 0);
+        m_osdSoundData = file.readAll();
+        PlaySoundW(reinterpret_cast<LPCWSTR>(m_osdSoundData.constData()), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
     }
 #elif defined(__linux__)
-    if (m_config) {
-        const QString wavPath = m_config->osdSoundPath();
-        if (!wavPath.isEmpty() && QFileInfo::exists(wavPath)) {
 #ifdef FRAGMAN_HAS_QT_MULTIMEDIA
-            auto* effect = findChild<QSoundEffect*>(QStringLiteral("fragman_osd_sound"));
-            if (!effect) {
-                effect = new QSoundEffect(this);
-                effect->setObjectName(QStringLiteral("fragman_osd_sound"));
-            }
-            effect->setSource(QUrl::fromLocalFile(wavPath));
-            effect->play();
+    auto* effect = findChild<QSoundEffect*>(QStringLiteral("fragman_osd_sound"));
+    if (!effect) {
+        effect = new QSoundEffect(this);
+        effect->setObjectName(QStringLiteral("fragman_osd_sound"));
+    }
+    effect->setSource(ownFile ? QUrl::fromLocalFile(path) : QUrl(QStringLiteral("qrc") + path));
+    effect->play();
 #else
-            if (!QProcess::startDetached(QStringLiteral("pw-play"), {wavPath})) {
-                QProcess::startDetached(QStringLiteral("paplay"), {wavPath});
-            }
-#endif
+    QString playable = path;
+    if (!ownFile) {
+        const QDir cache(QStandardPaths::writableLocation(QStandardPaths::CacheLocation));
+        cache.mkpath(QStringLiteral("."));
+        playable = cache.filePath(choice + QStringLiteral(".wav"));
+        if (!QFileInfo::exists(playable)) {
+            QFile::copy(path, playable);
         }
     }
+    if (!QProcess::startDetached(QStringLiteral("pw-play"), {playable})) {
+        QProcess::startDetached(QStringLiteral("paplay"), {playable});
+    }
+#endif
 #endif
 }
 
@@ -3343,6 +3369,20 @@ void AppCore::setOsdSoundPath(const QString& filePath)
         return;
     }
     m_config->setValue(QStringLiteral("appearance"), QStringLiteral("osdSoundPath"), filePath.trimmed());
+    setOsdSound(filePath.trimmed().isEmpty() ? QStringLiteral("off") : QStringLiteral("file"));
+}
+
+void AppCore::setOsdSound(const QString& sound)
+{
+    if (!m_config) {
+        return;
+    }
+    if (sound == QStringLiteral("file") && m_config->osdSoundPath().isEmpty()) {
+        browseOsdSoundFile();
+        return;
+    }
+    m_config->setValue(QStringLiteral("appearance"), QStringLiteral("osdSound"), sound);
+    playOsdSound();
 }
 
 void AppCore::setOsdOpacityPct(int opacityPct)

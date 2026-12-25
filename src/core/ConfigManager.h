@@ -31,6 +31,7 @@ class ConfigManager : public QObject {
     Q_PROPERTY(bool osdEnabled READ osdEnabled NOTIFY appearanceChanged)
     Q_PROPERTY(QString osdPosition READ osdPosition NOTIFY appearanceChanged)
     Q_PROPERTY(int osdDurationMs READ osdDurationMs NOTIFY appearanceChanged)
+    Q_PROPERTY(QString osdSound READ osdSound NOTIFY appearanceChanged)
     Q_PROPERTY(QString osdSoundPath READ osdSoundPath NOTIFY appearanceChanged)
     Q_PROPERTY(int osdOpacityPct READ osdOpacityPct NOTIFY appearanceChanged)
     Q_PROPERTY(QString osdSize READ osdSize NOTIFY appearanceChanged)
@@ -89,6 +90,8 @@ public:
     bool osdEnabled() const;
     QString osdPosition() const;
     int osdDurationMs() const;
+    // off, one of the sounds that come with the app (chime, drop, tap) or file for osdSoundPath.
+    QString osdSound() const;
     QString osdSoundPath() const;
     int osdOpacityPct() const;
     QString osdSize() const;

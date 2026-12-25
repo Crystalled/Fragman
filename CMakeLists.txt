@@ -520,6 +520,15 @@ qt_add_resources(fragman_core "fragman_fonts"
         assets/fonts/OFL.txt
 )
 
+qt_add_resources(fragman_core "fragman_sounds"
+    PREFIX "/sounds"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/sounds"
+    FILES
+        assets/sounds/chime.wav
+        assets/sounds/drop.wav
+        assets/sounds/tap.wav
+)
+
 qt_add_resources(fragman_core "fragman_icons"
     PREFIX "/icons"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons"
