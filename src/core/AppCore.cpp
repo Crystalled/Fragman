@@ -584,7 +584,7 @@ void AppCore::setupLogger()
 
     try {
         auto fileSink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
-            m_logFilePath.toStdString(), kMaxLogBytes, kMaxLogFiles);
+            m_logFilePath.toLocal8Bit().toStdString(), kMaxLogBytes, kMaxLogFiles);
         auto consoleSink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
 
         std::vector<spdlog::sink_ptr> sinks{fileSink, consoleSink};
