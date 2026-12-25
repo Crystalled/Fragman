@@ -19,6 +19,8 @@ Item {
     property bool closing: false
     property int copyLimitMb: 0
     property real volume: 100
+    property real speed: 1
+    readonly property var speeds: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]
 
     readonly property var strip: view.screenshots ? shotModel : clipModel
     readonly property bool hasItem: editorController.hasMedia && editorController.isScreenshot === view.screenshots
@@ -26,7 +28,7 @@ Item {
     readonly property bool playing: view.player !== null && view.player.playing
     readonly property bool compact: view.width < 1280
     readonly property bool narrow: view.width < 1120
-    readonly property bool deckInUse: trimBar.dragging || volumeSlider.pressed || itemMenu.visible || view.editingTitle
+    readonly property bool deckInUse: trimBar.dragging || volumeSlider.pressed || itemMenu.visible || speedBox.popup.visible || view.editingTitle
         || clipMedia.copying || copiedTimer.running
     readonly property int sideMargin: 28
     readonly property int row: {
@@ -102,14 +104,24 @@ Item {
         view.openRow(view.row < 0 ? 0 : view.row + delta)
     }
 
-    // In full screen a clip is being watched, so the arrow keys move inside it.
     function arrowKey(direction) {
-        if (view.fullscreen && !view.screenshots) {
-            if (view.player)
-                view.player.seekRelative(direction * 5)
-        } else {
+        if (view.screenshots)
             view.step(direction)
-        }
+        else if (view.player)
+            view.player.seekRelative(direction * 5)
+    }
+
+    // Stays the same from clip to clip until the viewer is closed.
+    function setSpeed(speed) {
+        view.speed = speed
+        if (view.player)
+            view.player.playbackSpeed = speed
+    }
+
+    function stepSpeed(direction) {
+        const next = view.speeds[view.speeds.indexOf(view.speed) + direction]
+        if (next !== undefined)
+            view.setSpeed(next)
     }
 
     function copyCurrent() {
@@ -239,12 +251,22 @@ Item {
     Shortcut {
         sequences: ["Shift+Left"]
         enabled: view.keysEnabled && !view.screenshots
-        onActivated: if (view.player) view.player.seekRelative(-5)
+        onActivated: view.step(-1)
     }
     Shortcut {
         sequences: ["Shift+Right"]
         enabled: view.keysEnabled && !view.screenshots
-        onActivated: if (view.player) view.player.seekRelative(5)
+        onActivated: view.step(1)
+    }
+    Shortcut {
+        sequences: ["S"]
+        enabled: view.keysEnabled && !view.screenshots
+        onActivated: view.stepSpeed(-1)
+    }
+    Shortcut {
+        sequences: ["D"]
+        enabled: view.keysEnabled && !view.screenshots
+        onActivated: view.stepSpeed(1)
     }
     Shortcut {
         sequences: ["I"]
@@ -357,6 +379,7 @@ Item {
                     trimRangeActive: editorController.hasTrimRange
                     trimStartSec: editorController.trimStartMs / 1000.0
                     trimEndSec: editorController.trimEndMs / 1000.0
+                    onLoadedChanged: if (loaded) playbackSpeed = view.speed
                     onDurationChanged: editorController.syncDurationMs(Math.round(duration * 1000))
                     onPositionChanged: editorController.setCurrentPlaybackMs(Math.round(position * 1000))
                 }
@@ -426,7 +449,7 @@ Item {
         anchors.leftMargin: Math.max(20, stage.x + picture.x - width - 18)
         enabled: view.row > 0
         glyph: "back"
-        tip: view.fullscreen && !view.screenshots ? qsTr("Önceki klip") : qsTr("Önceki (←)")
+        tip: view.screenshots ? qsTr("Önceki (←)") : qsTr("Önceki klip (Shift+←)")
         onClicked: view.step(-1)
     }
 
@@ -436,7 +459,7 @@ Item {
         anchors.rightMargin: Math.max(20, view.width - stage.x - picture.x - picture.width - width - 18)
         enabled: view.row >= 0 && view.row < view.strip.count - 1
         glyph: "forward"
-        tip: view.fullscreen && !view.screenshots ? qsTr("Sonraki klip") : qsTr("Sonraki (→)")
+        tip: view.screenshots ? qsTr("Sonraki (→)") : qsTr("Sonraki klip (Shift+→)")
         onClicked: view.step(1)
     }
 
@@ -617,6 +640,23 @@ Item {
                         onWheel: function(event) { view.setVolume(view.volume + event.angleDelta.y / 24) }
                     }
                 }
+                DarkComboBox {
+                    id: speedBox
+                    objectName: "focusSpeed"
+                    visible: !view.screenshots
+                    Layout.preferredWidth: 82
+                    Layout.preferredHeight: 42
+                    boldDisplay: true
+                    model: view.speeds.map(speed => speed + "x")
+                    currentIndex: view.speeds.indexOf(view.speed)
+                    onActivated: function(idx) { view.setSpeed(view.speeds[idx]) }
+
+                    DarkToolTip {
+                        targetHovered: speedBox.hovered && !speedBox.popup.visible
+                        preferAbove: true
+                        text: qsTr("Oynatma hızı (S yavaş, D hızlı)")
+                    }
+                }
                 StageButton {
                     objectName: "focusBookmarkButton"
                     visible: !view.screenshots && !view.compact
@@ -714,21 +754,15 @@ Item {
                 endMs: editorController.trimEndMs
                 hasRange: editorController.hasTrimRange
                 bookmarks: editorController.bookmarks
+                onHoveredChanged: if (hovered && view.player) view.player.prepareScrub()
                 onSeekRequested: function(ms, settled) {
-                    if (view.player && (settled || !seekLimiter.running)) {
-                        view.player.seek(ms / 1000)
-                        seekLimiter.restart()
-                    }
+                    if (view.player)
+                        view.player.scrub(ms / 1000, settled)
                 }
                 onRangeRequested: function(startMs, endMs) {
                     editorController.setTrimRangeMs(Math.round(startMs), Math.round(endMs))
                 }
                 onRangeCleared: editorController.resetTrim()
-
-                Timer {
-                    id: seekLimiter
-                    interval: 45
-                }
             }
 
             ListView {
