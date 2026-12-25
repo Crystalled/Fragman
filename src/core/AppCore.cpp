@@ -3207,17 +3207,6 @@ void AppCore::setCornerRadiusPreset(const QString& preset)
     m_config->setValue(QStringLiteral("appearance"), QStringLiteral("cornerRadius"), normalized);
 }
 
-void AppCore::setDensityPreset(const QString& preset)
-{
-    if (!m_config) {
-        return;
-    }
-    const QString normalized = (preset == QStringLiteral("compact"))
-        ? QStringLiteral("compact")
-        : QStringLiteral("comfortable");
-    m_config->setValue(QStringLiteral("appearance"), QStringLiteral("density"), normalized);
-}
-
 void AppCore::setFontFamily(const QString& family)
 {
     if (!m_config) {

@@ -30,7 +30,6 @@ ApplicationWindow {
 
     readonly property int cornerRadiusCard: Theme.cardRadius(configManager.cornerRadiusPreset)
     readonly property int cornerRadiusControl: Theme.controlRadius(configManager.cornerRadiusPreset)
-    readonly property int rowMinHeight: configManager.densityPreset === "compact" ? 58 : 74
 
     function openCommandPalette() {
         commandPalette.open()
@@ -445,7 +444,6 @@ ApplicationWindow {
             sourceComponent: SettingsView {
                 cardRadius: root.cornerRadiusCard
                 controlRadius: root.cornerRadiusControl
-                rowMinHeight: root.rowMinHeight
                 Component.onCompleted: category = root.settingsCategory
                 onCategoryChanged: root.settingsCategory = category
                 onNewsRequested: newsPanel.open()

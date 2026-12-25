@@ -650,10 +650,8 @@ void TestCapture::testAppCoreCaptureLifecycleAndUiTeardown()
     QCOMPARE(core.configManager()->audioTracks().at(3).toMap().value(QStringLiteral("enabled")).toBool(), true);
 
     core.setCornerRadiusPreset(QStringLiteral("soft"));
-    core.setDensityPreset(QStringLiteral("compact"));
     core.setSubfolderByGame(false);
     QCOMPARE(core.configManager()->cornerRadiusPreset(), QStringLiteral("soft"));
-    QCOMPARE(core.configManager()->densityPreset(), QStringLiteral("compact"));
     QCOMPARE(core.configManager()->subfolderByGame(), false);
 
     QVERIFY(core.updateHotkey(static_cast<int>(HotkeyManager::HotkeyAction::SaveReplay), QStringLiteral("Mouse4")));

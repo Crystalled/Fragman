@@ -60,7 +60,6 @@ void TestCore::testConfigManagerDefaultsAndPersistence()
 
         QCOMPARE(cfg.language(), QStringLiteral("en_US"));
         QCOMPARE(cfg.cornerRadiusPreset(), QStringLiteral("balanced"));
-        QCOMPARE(cfg.densityPreset(), QStringLiteral("comfortable"));
         QCOMPARE(cfg.osdProgressStyle(), QStringLiteral("ring"));
         QCOMPARE(cfg.osdOnScreenshot(), true);
         QCOMPARE(cfg.startPage(), QStringLiteral("home"));

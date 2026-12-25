@@ -11,7 +11,6 @@ Item {
     property int cardRadius: 4
     property int controlRadius: 4
     property int contentPadding: 28
-    property int rowMinHeight: 74
     property string category: "replay"
 
     signal newsRequested()
@@ -300,11 +299,6 @@ Item {
         { value: "tr_TR", label: "Türkçe" }
     ]
 
-    readonly property var densityOptions: [
-        { value: "comfortable", label: qsTr("Rahat") },
-        { value: "compact", label: qsTr("Kompakt") }
-    ]
-
     readonly property var radiusOptions: [
         { value: "sharp", label: qsTr("Keskin") },
         { value: "balanced", label: qsTr("Dengeli") },
@@ -451,7 +445,7 @@ Item {
         property string descriptionText: ""
 
         Layout.fillWidth: true
-        implicitHeight: Math.max(view.rowMinHeight, Math.max(textCol.implicitHeight, rightSlot.implicitHeight) + 26)
+        implicitHeight: Math.max(74, Math.max(textCol.implicitHeight, rightSlot.implicitHeight) + 26)
 
         RowLayout {
             anchors.fill: parent
@@ -1898,22 +1892,6 @@ Item {
                         currentValue: appCore.currentLanguage
                         onSelected: function(val) {
                             appCore.setLanguage(val)
-                        }
-                    }
-                }
-
-                RowDivider {}
-
-                SettingRow {
-                    titleText: qsTr("Arayüz yoğunluğu")
-                    descriptionText: qsTr("Satırların ve kartların yerleşim sıklığı.")
-
-                    SegmentedControl {
-                        controlRadius: view.controlRadius
-                        options: view.densityOptions
-                        currentValue: configManager.densityPreset
-                        onSelected: function(val) {
-                            appCore.setDensityPreset(val)
                         }
                     }
                 }

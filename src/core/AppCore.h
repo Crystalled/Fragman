@@ -245,7 +245,6 @@ public:
     Q_INVOKABLE void setScreenshotQuality(int quality);
     Q_INVOKABLE void setScreenshotAutoCopy(bool enabled);
     Q_INVOKABLE void setCornerRadiusPreset(const QString& preset);
-    Q_INVOKABLE void setDensityPreset(const QString& preset);
     Q_INVOKABLE void setFontFamily(const QString& family);
     Q_INVOKABLE void setFilenameTemplate(const QString& tmpl);
     Q_INVOKABLE void setSubfolderByGame(bool enabled);

@@ -154,7 +154,6 @@ QJsonObject ConfigManager::defaultConfigObject()
 
     QJsonObject appearance{
         {QStringLiteral("cornerRadius"), QStringLiteral("balanced")},
-        {QStringLiteral("density"), QStringLiteral("comfortable")},
         {QStringLiteral("interfaceVersion"), 2},
         {QStringLiteral("fontFamily"), QStringLiteral("Barlow")},
         {QStringLiteral("osdEnabled"), true},
@@ -374,11 +373,6 @@ bool ConfigManager::exportUseGpuFast() const
 QString ConfigManager::cornerRadiusPreset() const
 {
     return value(QStringLiteral("appearance"), QStringLiteral("cornerRadius"), QStringLiteral("balanced")).toString();
-}
-
-QString ConfigManager::densityPreset() const
-{
-    return value(QStringLiteral("appearance"), QStringLiteral("density"), QStringLiteral("comfortable")).toString();
 }
 
 QString ConfigManager::fontFamily() const

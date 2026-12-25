@@ -29,7 +29,6 @@ class ConfigManager : public QObject {
     Q_PROPERTY(int libraryCardSize READ libraryCardSize NOTIFY generalChanged)
     Q_PROPERTY(bool exportUseGpuFast READ exportUseGpuFast NOTIFY generalChanged)
     Q_PROPERTY(QString cornerRadiusPreset READ cornerRadiusPreset NOTIFY appearanceChanged)
-    Q_PROPERTY(QString densityPreset READ densityPreset NOTIFY appearanceChanged)
     Q_PROPERTY(QString fontFamily READ fontFamily NOTIFY appearanceChanged)
     Q_PROPERTY(bool osdEnabled READ osdEnabled NOTIFY appearanceChanged)
     Q_PROPERTY(QString osdPosition READ osdPosition NOTIFY appearanceChanged)
@@ -93,7 +92,6 @@ public:
     int libraryCardSize() const;
     bool exportUseGpuFast() const;
     QString cornerRadiusPreset() const;
-    QString densityPreset() const;
     QString fontFamily() const;
     bool osdEnabled() const;
     QString osdPosition() const;
