@@ -1742,7 +1742,7 @@ Item {
 
                 SettingRow {
                     titleText: qsTr("Oyuna göre alt klasör")
-                    descriptionText: qsTr("Video kayıtlarını oyuna göre ayrı klasörlere koyar. Ekran görüntüleri Screenshots, dışa aktarımlar Exports klasörüne gider.")
+                    descriptionText: qsTr("Yeni klipleri ve kayıtları oyunun adıyla açılan klasöre koyar. Oyun dışında kaydedilenler ana klasörde kalır.")
 
                     ToggleSwitch {
                         checked: configManager.subfolderByGame

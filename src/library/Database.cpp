@@ -34,7 +34,7 @@ QString inferMediaType(const QFileInfo& info)
         extLower == QStringLiteral("jpg") || extLower == QStringLiteral("jpeg")) {
         return QStringLiteral("screenshot");
     }
-    // Name of saved replays. Recordings start with the program they show.
+    // Name of clips saved outside a game.
     static const QRegularExpression savedReplay(QStringLiteral("^Fragman_\\d{4}-"));
     if (inExports || savedReplay.match(baseName).hasMatch() || baseName.contains(QStringLiteral("replay"), Qt::CaseInsensitive) ||
         baseName.contains(QStringLiteral("clip"), Qt::CaseInsensitive)) {
@@ -59,7 +59,11 @@ QString inferGameName(const QFileInfo& info, const QDir& rootDir, bool subfolder
     }
     const QString stem = info.completeBaseName();
     const int sep = stem.indexOf(QLatin1Char('_'));
-    return sep > 0 ? game_names::fromProcess(stem.left(sep)) : QString();
+    static const QRegularExpression date(QStringLiteral("^\\d{4}-\\d{2}-\\d{2}$"));
+    if (sep <= 0 || date.match(stem.left(sep)).hasMatch()) {
+        return {};
+    }
+    return game_names::fromProcess(stem.left(sep));
 }
 
 QString nearestExistingDir(const QString& filePath)
@@ -510,22 +514,43 @@ bool Database::setTitle(qint64 mediaId, const QString& title)
     return ok;
 }
 
-int Database::assignReplayGame(qint64 sinceMs, const QString& gameName)
+int Database::setGame(const QList<qint64>& mediaIds, const QString& gameName)
 {
     QMutexLocker locker(&m_mutex);
     sqlite3_stmt* stmt = nullptr;
-    if (!m_db || gameName.isEmpty() ||
-        sqlite3_prepare_v2(m_db,
-            "UPDATE media_items SET game_name = ?1 WHERE game_name = '' AND media_type = 'clip' "
-            "AND file_name LIKE 'Fragman\\_%' ESCAPE '\\' AND created_at_ms >= ?2;", -1, &stmt, nullptr) != SQLITE_OK) {
+    if (!m_db ||
+        sqlite3_prepare_v2(m_db, "UPDATE media_items SET game_name = ?1 WHERE id = ?2;", -1, &stmt, nullptr) != SQLITE_OK) {
         return 0;
     }
-    const QByteArray utf8 = gameName.toUtf8();
+    const QByteArray utf8 = gameName.trimmed().left(120).toUtf8();
     sqlite3_bind_text(stmt, 1, utf8.constData(), utf8.size(), SQLITE_TRANSIENT);
-    sqlite3_bind_int64(stmt, 2, sinceMs);
-    const int changed = sqlite3_step(stmt) == SQLITE_DONE ? sqlite3_changes(m_db) : 0;
+    int changed = 0;
+    for (const qint64 id : mediaIds) {
+        sqlite3_reset(stmt);
+        sqlite3_bind_int64(stmt, 2, id);
+        if (sqlite3_step(stmt) == SQLITE_DONE) {
+            changed += sqlite3_changes(m_db);
+        }
+    }
     sqlite3_finalize(stmt);
     return changed;
+}
+
+bool Database::setGameOfFile(const QString& filePath, const QString& gameName)
+{
+    QMutexLocker locker(&m_mutex);
+    sqlite3_stmt* stmt = nullptr;
+    if (!m_db ||
+        sqlite3_prepare_v2(m_db, "UPDATE media_items SET game_name = ?1 WHERE file_path = ?2;", -1, &stmt, nullptr) != SQLITE_OK) {
+        return false;
+    }
+    const QByteArray game = gameName.toUtf8();
+    const QByteArray path = filePath.toUtf8();
+    sqlite3_bind_text(stmt, 1, game.constData(), game.size(), SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 2, path.constData(), path.size(), SQLITE_TRANSIENT);
+    const bool ok = sqlite3_step(stmt) == SQLITE_DONE && sqlite3_changes(m_db) > 0;
+    sqlite3_finalize(stmt);
+    return ok;
 }
 
 int Database::assignAudioPrograms(qint64 sinceMs, qint64 untilMs, const QString& audioPrograms)

@@ -15,6 +15,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -124,6 +125,7 @@ public:
         int replayModePollIntervalMs = 2000;
         int autoGameDisarmTicks = 5;
         std::shared_ptr<ICaptureBackend> customBackend;
+        std::function<qint64(const QString&)> freeBytes;
     };
 
     explicit AppCore(QObject* parent = nullptr);
@@ -330,6 +332,8 @@ protected:
 private:
     void playOsdSound();
     void checkDiskSpace();
+    qint64 freeDiskBytes() const;
+    QString gameInFront() const;
     void updateHiddenDesktop();
     void warnAboutWindowedGame(const ActiveWindowInfo& active);
     // Switches to the settings of the game in front and back once that game is closed.
@@ -426,6 +430,7 @@ private:
     std::uint64_t m_replaySavesFailedSeen = 0;
     struct SavedReplay {
         qint64 sinceMs = 0;
+        QString path;
         QString game;
         QString audioPrograms;
     };
@@ -433,6 +438,7 @@ private:
     bool m_gameActive = false;
     int m_pendingReplaySaves = 0;
     qint64 m_recordingSinceMs = 0;
+    QString m_recordingGame;
     bool m_longReplayShortcut = false;
     quint64 m_replayRearmGeneration = 0;
     bool m_replayBeforeRecovery = false;

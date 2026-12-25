@@ -62,9 +62,10 @@ std::uint32_t computeAudioTrackMask(const CaptureConfig& cfg);
 ObsReplayOutputSpec buildReplaySpec(const CaptureConfig& cfg, int seconds, int maxRamMb);
 ObsRecordingOutputSpec buildRecordingSpec(const CaptureConfig& cfg);
 std::string sanitizeFilenameComponent(std::string_view raw);
+// Without a game the file goes to the output folder itself and is named after the app.
 std::string buildOutputFilePath(
     const CaptureConfig& cfg,
-    const ActiveWindowInfo& activeWin,
+    std::string_view game,
     std::string_view timestampOverride = {});
 bool isNonGameProcess(std::string_view exeName);
 bool evaluateGameCaptureFallback(std::int64_t elapsedMs, bool hasFrame);

@@ -49,6 +49,8 @@ public:
 
     bool armReplay(int seconds, int maxRamMb) override;
     void disarmReplay() override;
+    void setGameName(const std::string& game) override;
+    std::string lastOutputPath() const override;
     bool saveReplay() override;
     bool saveLongReplay() override;
 
@@ -102,6 +104,8 @@ private:
     mutable std::timed_mutex m_mutex;
     mutable std::mutex m_tokenMutex;
     CaptureConfig m_config;
+    std::string m_gameName;
+    std::string m_lastOutputPath;
     EncoderCapabilities m_cachedCaps;
     mutable std::string m_restoreToken;
     std::atomic<bool> m_initialized{false};

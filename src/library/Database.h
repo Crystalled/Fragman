@@ -72,7 +72,8 @@ public:
     bool updateVideoInfo(qint64 mediaId, qint64 durationMs, int width, int height);
     bool setFavorite(qint64 mediaId, bool favorite);
     bool setTitle(qint64 mediaId, const QString& title);
-    int assignReplayGame(qint64 sinceMs, const QString& gameName);
+    int setGame(const QList<qint64>& mediaIds, const QString& gameName);
+    bool setGameOfFile(const QString& filePath, const QString& gameName);
     int assignAudioPrograms(qint64 sinceMs, qint64 untilMs, const QString& audioPrograms);
     bool deleteMedia(qint64 mediaId);
     int deleteMediaBatch(const QList<qint64>& mediaIds);

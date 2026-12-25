@@ -21,22 +21,6 @@ namespace fragman::obs_common {
 
 namespace {
 
-std::string stripExtensionAndPath(std::string_view pathOrName)
-{
-    const std::size_t lastSlash = pathOrName.find_last_of("/\\");
-    std::string_view file = (lastSlash == std::string_view::npos)
-        ? pathOrName
-        : pathOrName.substr(lastSlash + 1);
-    if (file.empty()) {
-        return "Desktop";
-    }
-    const std::size_t lastDot = file.rfind('.');
-    if (lastDot != std::string_view::npos && lastDot > 0) {
-        file = file.substr(0, lastDot);
-    }
-    return file.empty() ? std::string("Desktop") : std::string(file);
-}
-
 std::string formatCurrentTimestamp()
 {
     const auto now = std::chrono::system_clock::now();
@@ -246,13 +230,10 @@ std::string sanitizeFilenameComponent(std::string_view raw)
 
 std::string buildOutputFilePath(
     const CaptureConfig& cfg,
-    const ActiveWindowInfo& activeWin,
+    std::string_view game,
     std::string_view timestampOverride)
 {
-    const std::string rawGame = !activeWin.processName.empty()
-        ? stripExtensionAndPath(activeWin.processName)
-        : stripExtensionAndPath(activeWin.title);
-    const std::string gameName = sanitizeFilenameComponent(rawGame);
+    const std::string gameName = game.empty() ? std::string("Fragman") : sanitizeFilenameComponent(game);
 
     const std::string stamp = timestampOverride.empty()
         ? formatCurrentTimestamp()
@@ -266,9 +247,11 @@ std::string buildOutputFilePath(
     pattern = replaceAll(std::move(pattern), "{date}", datePart);
     pattern = replaceAll(std::move(pattern), "{time}", timePart);
     pattern = sanitizeFilenameComponent(pattern);
+    // libobs fills in what follows a percent sign.
+    std::replace(pattern.begin(), pattern.end(), '%', '_');
 
     std::filesystem::path dir = pathFromUtf8(cfg.outputDirectory.empty() ? std::string_view(".") : std::string_view(cfg.outputDirectory));
-    if (cfg.subfolderByGame) {
+    if (cfg.subfolderByGame && !game.empty()) {
         dir /= pathFromUtf8(gameName);
     }
     const std::string ext = cfg.useHybridMp4 ? ".mp4" : ".mkv";

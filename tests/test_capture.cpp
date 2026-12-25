@@ -72,6 +72,9 @@ public:
         }
     }
 
+    void setGameName(const std::string& game) override { gameName = game; }
+    std::string lastOutputPath() const override { return outputPath; }
+
     bool saveReplay() override
     {
         if (!replayArmedState) {
@@ -156,6 +159,8 @@ public:
     bool initialized = false;
     bool activeWindowIsGame = true;
     unsigned long activeProcessId = 0;
+    std::string gameName;
+    std::string outputPath;
     bool replayArmedState = false;
     bool recordingState = false;
     bool failRecovery = false;
@@ -351,11 +356,13 @@ void TestCapture::testDynamicResolutionsAndHybridMp4Specs()
     QCOMPARE(replaySpec.maxRamMb, 768);
     QCOMPARE(replaySpec.audioTrackMask, 0x0FU);
 
-    ActiveWindowInfo win;
-    win.processName = "Valorant:Win64?.exe";
     const QString outPath = QDir::fromNativeSeparators(QString::fromStdString(
-        WindowsObsBackend::buildOutputFilePath(cfg, win, "2026-12-10_23-00-00")));
-    QVERIFY(outPath.endsWith(QStringLiteral("/Valorant_Win64_/Valorant_Win64__2026-12-10_23-00-00.mp4")));
+        WindowsObsBackend::buildOutputFilePath(cfg, "Tom Clancy: 100%", "2026-12-10_23-00-00")));
+    QVERIFY(outPath.endsWith(QStringLiteral("/Tom Clancy_ 100%/Tom Clancy_ 100__2026-12-10_23-00-00.mp4")));
+    const QString noGame = QDir::fromNativeSeparators(QString::fromStdString(
+        WindowsObsBackend::buildOutputFilePath(cfg, "", "2026-12-10_23-00-00")));
+    QVERIFY(noGame.endsWith(QStringLiteral("/Fragman_2026-12-10_23-00-00.mp4")));
+    QVERIFY(!noGame.contains(QStringLiteral("/Fragman/")));
 }
 
 void TestCapture::testGameCaptureTwoSecondFallback()
@@ -558,6 +565,8 @@ void TestCapture::testAppCoreCaptureLifecycleAndUiTeardown()
 
     auto mock = std::make_shared<MockCaptureBackend>();
     AppCore::Options opts;
+    qint64 freeBytes = 100LL * 1024 * 1024 * 1024;
+    opts.freeBytes = [&freeBytes](const QString&) { return freeBytes; };
     opts.instanceKey = QStringLiteral("Fragman_Test_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
     opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
     opts.logFilePath = tempDir.filePath(QStringLiteral("logs/fragman.log"));
@@ -583,6 +592,11 @@ void TestCapture::testAppCoreCaptureLifecycleAndUiTeardown()
 
     core.hotkeyManager()->triggerAction(HotkeyManager::HotkeyAction::SaveReplay);
     QCOMPARE(mock->saveReplayCalls, 1);
+    QCOMPARE(mock->gameName, std::string("Mock Game"));
+    mock->activeWindowIsGame = false;
+    QVERIFY(core.saveReplayClip());
+    QCOMPARE(mock->gameName, std::string());
+    mock->activeWindowIsGame = true;
 
     core.openWindow();
     QVERIFY(core.isWindowOpen());
@@ -649,7 +663,11 @@ void TestCapture::testAppCoreCaptureLifecycleAndUiTeardown()
     QVERIFY(core.replayArmed());
     QVERIFY(core.recordingActive());
 
+    freeBytes = 100LL * 1024 * 1024;
+    QVERIFY(!core.saveReplayClip());
     QVERIFY(core.toggleRecording());
+    QVERIFY(!core.toggleRecording());
+    QVERIFY(!core.recordingActive());
     QVERIFY(core.toggleReplayArm());
     QVERIFY(!core.replayArmed());
     QVERIFY(!core.recordingActive());
@@ -937,16 +955,13 @@ void TestCapture::testRecordingPathNeverOverwrites()
     CaptureConfig cfg;
     cfg.outputDirectory = dir.path().toStdString();
     cfg.subfolderByGame = false;
-    ActiveWindowInfo win;
-    win.processName = "game";
-
     const std::string stamp = "2026-01-02_03-04-05";
-    const QString first = QString::fromStdString(obs_common::buildOutputFilePath(cfg, win, stamp));
+    const QString first = QString::fromStdString(obs_common::buildOutputFilePath(cfg, "game", stamp));
     QCOMPARE(QFileInfo(first).fileName(), QStringLiteral("game_2026-01-02_03-04-05.mp4"));
     QFile existing(first);
     QVERIFY(existing.open(QIODevice::WriteOnly));
     existing.close();
-    const QString second = QString::fromStdString(obs_common::buildOutputFilePath(cfg, win, stamp));
+    const QString second = QString::fromStdString(obs_common::buildOutputFilePath(cfg, "game", stamp));
     QCOMPARE(QFileInfo(second).fileName(), QStringLiteral("game_2026-01-02_03-04-05_2.mp4"));
 }
 

@@ -703,8 +703,10 @@ void TestLibrary::testOldLibraryGameNamesAreCleaned()
     QVERIFY(db.setTitle(own, QStringLiteral("Benim klibim")));
     QCOMPARE(db.getById(own)->title, QStringLiteral("Benim klibim"));
 
-    QCOMPARE(db.assignReplayGame(1800000000000LL, QStringLiteral("VALORANT")), 0);
-    QCOMPARE(db.assignReplayGame(1600000000000LL, QStringLiteral("VALORANT")), 2);
+    QVERIFY(!db.setGameOfFile(QStringLiteral("C:/nowhere.mp4"), QStringLiteral("VALORANT")));
+    QVERIFY(db.setGameOfFile(db.getById(savedReplay)->filePath, QStringLiteral("VALORANT")));
+    QCOMPARE(db.getById(savedReplay)->gameName, QStringLiteral("VALORANT"));
+    QCOMPARE(db.setGame({own, 999999}, QStringLiteral(" VALORANT ")), 1);
     QCOMPARE(db.assignAudioPrograms(1500000000000LL, 1500000000001LL, QStringLiteral("{}")), 0);
     QVERIFY(db.assignAudioPrograms(1600000000000LL, 4000000000000LL, QStringLiteral("{\"Chat Audio\":[\"Discord\"]}")) >= 1);
     QCOMPARE(db.getById(own)->gameName, QStringLiteral("VALORANT"));

@@ -186,6 +186,10 @@ public:
     virtual void shutdown() = 0;
     virtual bool armReplay(int seconds, int maxRamMb) = 0;
     virtual void disarmReplay() = 0;
+    // Used for the name and the folder of what is saved from now on, empty outside games.
+    virtual void setGameName(const std::string&) {}
+    // File of the latest replay or recording.
+    virtual std::string lastOutputPath() const { return {}; }
     virtual bool saveReplay() = 0;
     virtual bool saveLongReplay() { return false; }
     virtual bool startRecording() = 0;

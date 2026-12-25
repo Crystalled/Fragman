@@ -46,6 +46,8 @@ public:
 
     bool armReplay(int seconds, int maxRamMb) override;
     void disarmReplay() override;
+    void setGameName(const std::string& game) override;
+    std::string lastOutputPath() const override;
     bool saveReplay() override;
     bool saveLongReplay() override;
 
@@ -80,7 +82,7 @@ public:
     static std::string sanitizeFilenameComponent(std::string_view raw);
     static std::string buildOutputFilePath(
         const CaptureConfig& cfg,
-        const ActiveWindowInfo& activeWin,
+        std::string_view game,
         std::string_view timestampOverride = {});
     static bool isNonGameProcess(std::string_view exeName);
     static bool evaluateGameCaptureFallback(std::int64_t elapsedMs, bool hasFrame);
@@ -110,6 +112,8 @@ private:
 
     mutable std::timed_mutex m_mutex;
     CaptureConfig m_config;
+    std::string m_gameName;
+    std::string m_lastOutputPath;
     EncoderCapabilities m_cachedCaps;
     std::atomic<bool> m_initialized{false};
     std::atomic<bool> m_libobsLoaded{false};

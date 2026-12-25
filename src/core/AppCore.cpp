@@ -732,6 +732,9 @@ bool AppCore::initialize()
     connect(m_telemetryTimer, &QTimer::timeout, this, [this]() {
         logCaptureTelemetry("10s");
         checkDiskSpace();
+        if (m_captureBackend && m_captureBackend->isRecording() && m_recordingGame.isEmpty()) {
+            m_recordingGame = gameInFront();
+        }
     });
 
     m_hiddenDesktopTimer = new QTimer(this);
@@ -1110,6 +1113,14 @@ bool processRuns(unsigned long processId)
 // Raised together with the list in NewsPanel.qml.
 constexpr int kNewsEdition = 1;
 
+// Below this a recording ends while its file can still be finished.
+constexpr qint64 kNoSpaceBytes = 500LL * 1024 * 1024;
+
+QString libraryPath(const std::string& path)
+{
+    return QDir::cleanPath(QDir::fromNativeSeparators(QString::fromStdString(path)));
+}
+
 }
 
 void AppCore::updateGameSettingsTimer()
@@ -1180,18 +1191,41 @@ void AppCore::finishNews()
     emit introChanged();
 }
 
+qint64 AppCore::freeDiskBytes() const
+{
+    if (!m_config) {
+        return -1;
+    }
+    if (m_options.freeBytes) {
+        return m_options.freeBytes(m_config->outputDirectory());
+    }
+    const QStorageInfo storage(m_config->outputDirectory());
+    return storage.isValid() ? storage.bytesAvailable() : -1;
+}
+
+QString AppCore::gameInFront() const
+{
+    const ActiveWindowInfo active = m_captureBackend->getActiveWindow();
+    return game_names::fromWindow(
+        QString::fromStdString(active.processName), QString::fromStdString(active.title), active.isLikelyGame);
+}
+
 void AppCore::checkDiskSpace()
 {
     if (!m_config) {
         return;
     }
-    const QStorageInfo storage(m_config->outputDirectory());
-    if (!storage.isValid() || storage.bytesAvailable() < 0) {
+    const qint64 freeBytes = freeDiskBytes();
+    if (freeBytes < 0) {
+        return;
+    }
+    if (freeBytes < kNoSpaceBytes && m_captureBackend && m_captureBackend->isRecording()) {
+        toggleRecording();
         return;
     }
     constexpr double kLowGb = 5.0;
     constexpr double kVeryLowGb = 1.0;
-    const double freeGb = static_cast<double>(storage.bytesAvailable()) / (1024.0 * 1024.0 * 1024.0);
+    const double freeGb = static_cast<double>(freeBytes) / (1024.0 * 1024.0 * 1024.0);
     if (freeGb > kLowGb + 1.0) {
         m_warnedFreeGb = 0.0;
         return;
@@ -2327,20 +2361,22 @@ QString AppCore::audioProgramsSince(qint64 fromMs, const QString& game) const
 
 void AppCore::rememberReplayGame(int seconds)
 {
-    const ActiveWindowInfo active = m_captureBackend->getActiveWindow();
-    const QString game = game_names::fromWindow(
-        QString::fromStdString(active.processName), QString::fromStdString(active.title), active.isLikelyGame);
+    const QString game = gameInFront();
+    m_captureBackend->setGameName(game.toStdString());
     constexpr qint64 kFileTimeToleranceMs = 1000;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    m_savedReplays.append({now - kFileTimeToleranceMs, game, audioProgramsSince(now - seconds * 1000LL, game)});
+    m_savedReplays.append({now - kFileTimeToleranceMs, QString(), game, audioProgramsSince(now - seconds * 1000LL, game)});
 }
 
 void AppCore::applyReplayGames()
 {
     constexpr qint64 kKeepMs = 120000;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    for (auto it = m_savedReplays.crbegin(); it != m_savedReplays.crend(); ++it) {
-        m_database->assignReplayGame(it->sinceMs, it->game);
+    for (auto it = m_savedReplays.rbegin(); it != m_savedReplays.rend(); ++it) {
+        // Once is enough, the game may be changed by hand afterwards.
+        if (!it->path.isEmpty() && !it->game.isEmpty() && m_database->setGameOfFile(it->path, it->game)) {
+            it->path.clear();
+        }
         m_database->assignAudioPrograms(it->sinceMs, it->sinceMs + kKeepMs, it->audioPrograms);
     }
     m_savedReplays.removeIf([now](const SavedReplay& saved) { return now - saved.sinceMs > kKeepMs; });
@@ -2431,6 +2467,11 @@ bool AppCore::saveClip(bool longReplay)
         return false;
     }
 
+    if (const qint64 freeBytes = freeDiskBytes(); freeBytes >= 0 && freeBytes < kNoSpaceBytes) {
+        showOsdNotification(tr("Klip kaydedilemedi"), tr("Diskte yer kalmadı"), QStringLiteral("error"));
+        return false;
+    }
+
     const CaptureHealthSnapshot before = m_captureBackend->healthSnapshot();
     rememberReplayGame((m_config ? m_config->currentReplaySec() : 60) * (longReplay ? 2 : 1));
     const bool ok = longReplay ? m_captureBackend->saveLongReplay() : m_captureBackend->saveReplay();
@@ -2441,6 +2482,7 @@ bool AppCore::saveClip(bool longReplay)
         reportCaptureError(tr("Klip kaydedilemedi"));
         return false;
     }
+    m_savedReplays.last().path = libraryPath(m_captureBackend->lastOutputPath());
 #ifdef __linux__
     if (!m_options.customBackend) {
         if (m_pendingReplaySaves == 0) {
@@ -2564,18 +2606,22 @@ bool AppCore::toggleRecording()
     if (m_captureBackend->isRecording()) {
         logCaptureTelemetry("stop");
         const bool broken = m_captureBackend->healthSnapshot().state == CaptureHealth::EncoderError;
-        const QString audioPrograms = audioProgramsSince(m_recordingSinceMs, QString());
+        const QString audioPrograms = audioProgramsSince(m_recordingSinceMs, m_recordingGame);
         const qint64 stoppedAtMs = QDateTime::currentMSecsSinceEpoch();
         m_captureBackend->stopRecording();
         constexpr qint64 kFileTimeToleranceMs = 1000;
-        m_savedReplays.append({stoppedAtMs - kFileTimeToleranceMs, QString(), audioPrograms});
+        m_savedReplays.append({stoppedAtMs - kFileTimeToleranceMs, libraryPath(m_captureBackend->lastOutputPath()),
+                               m_recordingGame, audioPrograms});
         persistPipewireRestoreToken();
         updateTelemetryTimerState();
         QTimer::singleShot(1200, this, [this]() {
             rescanLibrary();
             enforceStorageQuota();
         });
-        if (broken) {
+        if (const qint64 freeBytes = freeDiskBytes(); freeBytes >= 0 && freeBytes < kNoSpaceBytes) {
+            showOsdNotification(
+                tr("Disk doldu, kayıt durdu"), tr("Buraya kadarki kısım kaydedildi"), QStringLiteral("error"));
+        } else if (broken) {
             reportCaptureError(tr("Kayıt yarıda kesildi"));
         } else {
             showOsdNotification(
@@ -2587,7 +2633,13 @@ bool AppCore::toggleRecording()
             m_logger->info("Recording stopped.");
         }
     } else {
+        if (const qint64 freeBytes = freeDiskBytes(); freeBytes >= 0 && freeBytes < kNoSpaceBytes) {
+            showOsdNotification(tr("Kayıt başlatılamadı"), tr("Diskte yer kalmadı"), QStringLiteral("error"));
+            return false;
+        }
         m_recordingSinceMs = QDateTime::currentMSecsSinceEpoch();
+        m_recordingGame = gameInFront();
+        m_captureBackend->setGameName(m_recordingGame.toStdString());
         ok = m_captureBackend->startRecording();
         persistPipewireRestoreToken();
         updateTelemetryTimerState();
