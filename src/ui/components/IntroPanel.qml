@@ -11,7 +11,14 @@ StagePanel {
 
     readonly property int micTrack: configManager.audioTracks.findIndex(track => track.role === "mic")
 
+    readonly property var replayNotes: ({
+        manual: qsTr("Ana sayfadan açınca son %1 saniyeyi bellekte tutar."),
+        auto_game: qsTr("Oyun açılınca son %1 saniyeyi bellekte tutmaya başlar."),
+        always: qsTr("Son %1 saniyeyi her zaman bellekte tutar.")
+    })
+
     closePolicy: Popup.NoAutoClose
+    height: Math.min(implicitHeight, parent ? parent.height - 40 : implicitHeight)
     width: Math.min(620, parent ? parent.width - 48 : 620)
 
     component Choice: RowLayout {
@@ -61,57 +68,99 @@ StagePanel {
             color: Theme.ink
         }
 
-        Choice {
-            title: qsTr("Dil")
-            note: qsTr("Arayüz ve bildirimler bu dilde olur.")
+        Flickable {
+            id: area
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.preferredHeight: choices.implicitHeight
+            contentHeight: choices.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: DarkScrollBar {}
 
-            SegmentedControl {
-                options: [{ value: "en_US", label: "English" }, { value: "tr_TR", label: "Türkçe" }]
-                currentValue: appCore.currentLanguage
-                onSelected: function(value) { appCore.setLanguage(value) }
-            }
-        }
+            ColumnLayout {
+                id: choices
+                width: parent.width - (area.contentHeight > area.height + 1 ? 14 : 0)
+                spacing: 14
 
-        Choice {
-            visible: appCore.backendAvailable
-            title: qsTr("Anlık tekrar")
-            note: qsTr("Son %1 saniyeyi bellekte hazır tutar.").arg(configManager.replayDurationSec)
+                Choice {
+                    title: qsTr("Dil")
+                    note: qsTr("Arayüz ve bildirimler bu dilde olur.")
 
-            ToggleSwitch {
-                checked: appCore.replayArmed
-                onToggled: function() { appCore.toggleReplayArm() }
-            }
-        }
+                    SegmentedControl {
+                        options: [{ value: "en_US", label: "English" }, { value: "tr_TR", label: "Türkçe" }]
+                        currentValue: appCore.currentLanguage
+                        onSelected: function(value) { appCore.setLanguage(value) }
+                    }
+                }
 
-        Choice {
-            title: qsTr("Klibi kaydet")
-            note: qsTr("Oyundayken bu tuşa bas, son anlar klip olur.")
+                Choice {
+                    visible: appCore.backendAvailable
+                    title: qsTr("Anlık tekrar")
+                    note: panel.replayNotes[configManager.replayMode].arg(configManager.replayDurationSec)
 
-            KeyBox {
-                action: 0
-                sequence: appCore.saveReplayShortcut
-            }
-        }
+                    SegmentedControl {
+                        options: [
+                            { value: "manual", label: qsTr("Manuel") },
+                            { value: "auto_game", label: qsTr("Oyun Açıkken") },
+                            { value: "always", label: qsTr("Sürekli") }
+                        ]
+                        currentValue: configManager.replayMode
+                        onSelected: function(value) { appCore.setReplayMode(value) }
+                    }
+                }
 
-        Choice {
-            visible: panel.micTrack >= 0
-            title: qsTr("Mikrofon")
-            note: qsTr("Sesin kliplere ayrı bir kanal olarak eklenir.")
+                Choice {
+                    title: qsTr("Klibi kaydet")
+                    note: qsTr("Oyundayken bu tuşa bas, son anlar klip olur.")
 
-            ToggleSwitch {
-                checked: panel.micTrack >= 0 && configManager.audioTracks[panel.micTrack].enabled
-                onToggled: function(value) { appCore.setAudioTrackEnabled(panel.micTrack, value) }
-            }
-        }
+                    KeyBox {
+                        action: 0
+                        sequence: appCore.saveReplayShortcut
+                    }
+                }
 
-        Choice {
-            title: qsTr("Kayıt klasörü")
-            note: configManager.outputDirectory
+                Choice {
+                    visible: panel.micTrack >= 0
+                    title: qsTr("Mikrofon")
+                    note: qsTr("Sesin kliplere ayrı bir kanal olarak eklenir.")
 
-            StageButton {
-                implicitHeight: 36
-                text: qsTr("Değiştir")
-                onClicked: appCore.browseOutputDirectory()
+                    ToggleSwitch {
+                        checked: panel.micTrack >= 0 && configManager.audioTracks[panel.micTrack].enabled
+                        onToggled: function(value) { appCore.setAudioTrackEnabled(panel.micTrack, value) }
+                    }
+                }
+
+                Choice {
+                    title: qsTr("Kayıt klasörü")
+                    note: configManager.outputDirectory
+
+                    StageButton {
+                        implicitHeight: 36
+                        text: qsTr("Değiştir")
+                        onClicked: appCore.browseOutputDirectory()
+                    }
+                }
+
+                Choice {
+                    title: qsTr("Bilgisayarla başlat")
+                    note: qsTr("Bilgisayar açılınca arka planda hazır olur.")
+
+                    ToggleSwitch {
+                        checked: configManager.startWithSystem
+                        onToggled: function(value) { appCore.setStartWithSystem(value) }
+                    }
+                }
+
+                Choice {
+                    title: qsTr("Tepside başlat")
+                    note: qsTr("Kendin açtığında da pencere yerine simge olarak başlar.")
+
+                    ToggleSwitch {
+                        checked: configManager.startMinimizedToTray
+                        onToggled: function(value) { appCore.setStartMinimizedToTray(value) }
+                    }
+                }
             }
         }
 
