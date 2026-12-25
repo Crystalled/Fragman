@@ -63,7 +63,7 @@ Window {
         onTriggered: win.controlsShown = !player.playing || controlsHover.hovered || bar.dragging
     }
 
-    Shortcut { sequences: ["Space"]; onActivated: player.togglePlayPause() }
+    Shortcut { sequences: ["Space"]; onActivated: playPulse.toggle(player) }
     Shortcut { sequences: ["F"]; onActivated: win.toggleFullscreen() }
     Shortcut { sequences: ["M"]; onActivated: player.muted = !player.muted }
     Shortcut { sequences: ["Left", ","]; onActivated: player.stepFrameBackward() }
@@ -102,9 +102,16 @@ Window {
         cursorShape: win.controlsShown ? Qt.ArrowCursor : Qt.BlankCursor
         onMouseXChanged: win.wake()
         onMouseYChanged: win.wake()
-        onTapped: player.togglePlayPause()
-        onDoubleClicked: win.toggleFullscreen()
+        onTapped: clicks.click(mouseX, mouseY)
     }
+
+    ClickCounter {
+        id: clicks
+        onSingle: playPulse.toggle(player)
+        onTwice: win.toggleFullscreen()
+    }
+
+    PlayPulse { id: playPulse }
 
     Rectangle {
         anchors.left: parent.left
@@ -180,7 +187,7 @@ Window {
                 primary: true
                 glyph: player.playing ? "pause" : "play"
                 tip: player.playing ? qsTr("Duraklat") : qsTr("Oynat")
-                onClicked: player.togglePlayPause()
+                onClicked: playPulse.toggle(player)
             }
         }
 

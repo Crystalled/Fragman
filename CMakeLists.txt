@@ -185,6 +185,8 @@ qt_add_qml_module(fragman_ui
         src/ui/components/CommandPalette.qml
         src/ui/components/CropOverlay.qml
         src/ui/components/ZoomArea.qml
+        src/ui/components/ClickCounter.qml
+        src/ui/components/PlayPulse.qml
         src/ui/components/PopoutPlayer.qml
         src/ui/components/OsdToast.qml
         src/ui/components/DarkScrollBar.qml

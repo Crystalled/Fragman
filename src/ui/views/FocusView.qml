@@ -224,7 +224,7 @@ Item {
     Shortcut {
         sequences: ["Space"]
         enabled: view.keysEnabled && !view.screenshots
-        onActivated: if (view.player) view.player.togglePlayPause()
+        onActivated: playPulse.toggle(view.player)
     }
     Shortcut {
         sequences: ["Left"]
@@ -382,13 +382,20 @@ Item {
                         titleField.finish(true)
                     else if (mouse.button === Qt.RightButton)
                         itemMenu.popup()
-                    else if (view.player)
-                        view.player.togglePlayPause()
+                    else
+                        clicks.click(mouse.x, mouse.y)
                 }
-                onDoubleClicked: function(mouse) {
-                    if (mouse.button === Qt.LeftButton)
-                        view.fullscreenRequested()
-                }
+            }
+
+            ClickCounter {
+                id: clicks
+                onSingle: playPulse.toggle(view.player)
+                onTwice: view.fullscreenRequested()
+            }
+
+            PlayPulse {
+                id: playPulse
+                objectName: "focusPlayPulse"
             }
 
             Loader {
@@ -482,7 +489,7 @@ Item {
                     visible: !view.screenshots
                     glyph: view.playing ? "pause" : "play"
                     tip: view.playing ? qsTr("Duraklat") : qsTr("Oynat")
-                    onClicked: if (view.player) view.player.togglePlayPause()
+                    onClicked: playPulse.toggle(view.player)
                 }
 
                 Text {

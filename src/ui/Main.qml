@@ -61,11 +61,8 @@ ApplicationWindow {
     }
 
     function toggleEditorFullscreen() {
-        if (root.editorFullscreen) {
-            root.exitEditorFullscreen()
-        } else {
-            root.enterEditorFullscreen()
-        }
+        if (!fullscreenFade.running && (root.editorFullscreen || root.canFullscreen))
+            fullscreenFade.start()
     }
 
     function pushHistory(tab, mediaId) {
@@ -313,7 +310,7 @@ ApplicationWindow {
         context: Qt.WindowShortcut
         onActivated: {
             if (root.editorFullscreen) {
-                root.exitEditorFullscreen()
+                root.toggleEditorFullscreen()
             } else if (root.activeTab === 3) {
                 root.closeEditor()
             } else {
@@ -859,6 +856,26 @@ ApplicationWindow {
         onOpenSettings: function(category) {
             root.settingsCategory = category
             root.switchToTab(2)
+        }
+    }
+
+    // Covers the jump while the window changes its size.
+    Rectangle {
+        id: fullscreenCover
+        z: 85
+        anchors.fill: parent
+        color: "#000000"
+        opacity: 0
+        visible: opacity > 0
+
+        SequentialAnimation {
+            id: fullscreenFade
+            NumberAnimation { target: fullscreenCover; property: "opacity"; to: 1; duration: 130; easing.type: Easing.OutQuad }
+            ScriptAction {
+                script: root.editorFullscreen ? root.exitEditorFullscreen() : root.enterEditorFullscreen()
+            }
+            PauseAnimation { duration: 90 }
+            NumberAnimation { target: fullscreenCover; property: "opacity"; to: 0; duration: 220; easing.type: Easing.InOutQuad }
         }
     }
 

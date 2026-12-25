@@ -113,8 +113,7 @@ Item {
     }
 
     function togglePlay() {
-        if (view.player)
-            view.player.togglePlayPause()
+        playPulse.toggle(view.player)
     }
 
     function markStart() {
@@ -554,6 +553,8 @@ Item {
             onPressed: if (view.textInputFocused) view.forceActiveFocus()
             onTapped: if (clickable) view.togglePlay()
         }
+
+        PlayPulse { id: playPulse }
 
         CropOverlay {
             objectName: "editorCropOverlay"
