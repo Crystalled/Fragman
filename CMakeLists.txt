@@ -278,6 +278,12 @@ qt_add_library(fragman_core STATIC
     src/core/Watchdog.cpp
     src/core/AppCore.h
     src/core/AppCore.cpp
+    src/core/AppCoreCapture.cpp
+    src/core/AppCoreHardware.cpp
+    src/core/AppCoreLibrary.cpp
+    src/core/AppCoreOsd.cpp
+    src/core/AppCoreSettings.cpp
+    src/core/AppCoreWindow.cpp
     src/core/Win32WindowChrome.h
     src/core/Win32WindowChrome.cpp
     src/core/NativeOsdOverlay.h

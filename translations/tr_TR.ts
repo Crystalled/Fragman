@@ -2712,312 +2712,312 @@
 <context>
     <name>fragman::AppCore</name>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1329"/>
-        <location filename="../src/core/AppCore.cpp" line="3667"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="410"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="290"/>
         <source>Yer imi eklendi</source>
         <translation>Yer imi eklendi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1438"/>
-        <location filename="../src/core/AppCore.cpp" line="3668"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="86"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="291"/>
         <source>Dışa aktarma tamamlandı</source>
         <translation>Dışa aktarma tamamlandı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1443"/>
-        <location filename="../src/core/AppCore.cpp" line="3670"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="91"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="293"/>
         <source>Dışa aktarma hatası</source>
         <translation>Dışa aktarma hatası</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1754"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="327"/>
         <source>Çıkış</source>
         <translation>Çıkış</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1793"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="352"/>
         <source>Yeniden Bağlanıyor</source>
         <translation>Yeniden Bağlanıyor</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1796"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="355"/>
         <source>Kayıtta</source>
         <translation>Kayıtta</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1799"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="358"/>
         <source>Anlık Tekrar</source>
         <translation>Anlık Tekrar</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1801"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="360"/>
         <source>Hazır</source>
         <translation>Hazır</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1879"/>
+        <location filename="../src/core/AppCoreHardware.cpp" line="344"/>
         <source>Sistem donanımı algılandı</source>
         <translation>Sistem donanımı algılandı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1898"/>
+        <location filename="../src/core/AppCoreHardware.cpp" line="362"/>
         <source>Ekran kartınız donanım destekli AV1 sunuyor; en küçük boyutta en yüksek kaliteyi sağlar.</source>
         <translation>Ekran kartınız donanım destekli AV1 sunuyor; en küçük boyutta en yüksek kaliteyi sağlar.</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1901"/>
+        <location filename="../src/core/AppCoreHardware.cpp" line="365"/>
         <source>Ekran kartınızda en az yükle yüksek sıkıştırma verimliliği sağlar.</source>
         <translation>Ekran kartınızda en az yükle yüksek sıkıştırma verimliliği sağlar.</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1903"/>
+        <location filename="../src/core/AppCoreHardware.cpp" line="367"/>
         <source>Donanım kodlayıcısı ile işlemci yükünü azaltır ve en geniş uyumluluğu sunar.</source>
         <translation>Donanım kodlayıcısı ile işlemci yükünü azaltır ve en geniş uyumluluğu sunar.</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1905"/>
+        <location filename="../src/core/AppCoreHardware.cpp" line="369"/>
         <source>Donanım kodlayıcısı bulunamadı; işlemciyle kodlama önerilir.</source>
         <translation>Donanım kodlayıcısı bulunamadı; işlemciyle kodlama önerilir.</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="2192"/>
-        <location filename="../src/core/AppCore.cpp" line="3665"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="245"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="288"/>
         <source>Ekran görüntüsü kaydedildi</source>
         <translation>Ekran görüntüsü kaydedildi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="2221"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="274"/>
         <source>Seçili alan kaydedildi</source>
         <translation>Seçili alan kaydedildi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="2298"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="501"/>
         <source>Anlık Tekrar hazırlanıyor</source>
         <translation>Anlık Tekrar hazırlanıyor</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="2318"/>
-        <location filename="../src/core/AppCore.cpp" line="3410"/>
-        <location filename="../src/core/AppCore.cpp" line="3671"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="521"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="1193"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="294"/>
         <source>Anlık Tekrar kapalı</source>
         <translation>Anlık Tekrar kapalı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="2333"/>
-        <location filename="../src/core/AppCore.cpp" line="3385"/>
-        <location filename="../src/core/AppCore.cpp" line="3651"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="536"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="1168"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="274"/>
         <source>Anlık Tekrar açık</source>
         <translation>Anlık Tekrar açık</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="2338"/>
-        <location filename="../src/core/AppCore.cpp" line="2480"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="541"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="683"/>
         <source>Anlık Tekrar başlatılamadı</source>
         <translation>Anlık Tekrar başlatılamadı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="2375"/>
-        <location filename="../src/core/AppCore.cpp" line="2386"/>
-        <location filename="../src/core/AppCore.cpp" line="2443"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="578"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="589"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="646"/>
         <source>Klip kaydedilemedi</source>
         <translation>Klip kaydedilemedi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="2375"/>
-        <location filename="../src/core/AppCore.cpp" line="2542"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="578"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="745"/>
         <source>Diskte yer kalmadı</source>
         <translation>Diskte yer kalmadı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="2528"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="731"/>
         <source>Disk doldu, kayıt durdu</source>
         <translation>Disk doldu, kayıt durdu</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="2528"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="731"/>
         <source>Buraya kadarki kısım kaydedildi</source>
         <translation>Buraya kadarki kısım kaydedildi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="2542"/>
-        <location filename="../src/core/AppCore.cpp" line="2554"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="745"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="757"/>
         <source>Kayıt başlatılamadı</source>
         <translation>Kayıt başlatılamadı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="3642"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="265"/>
         <source>Ses dosyaları</source>
         <translation>Ses dosyaları</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="4271"/>
+        <location filename="../src/core/AppCore.cpp" line="680"/>
         <source>Güncelleme bekliyor</source>
         <translation>Güncelleme bekliyor</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="4271"/>
+        <location filename="../src/core/AppCore.cpp" line="680"/>
         <source>Önce kaydı veya dışa aktarmayı bitir.</source>
         <translation>Önce kaydı veya dışa aktarmayı bitir.</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1351"/>
-        <location filename="../src/core/AppCore.cpp" line="2530"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="432"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="733"/>
         <source>Kayıt yarıda kesildi</source>
         <translation>Kayıt yarıda kesildi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="2469"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="672"/>
         <source>Kayıt klasörünü ve boş alanı kontrol edin</source>
         <translation>Kayıt klasörünü ve boş alanı kontrol edin</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="2422"/>
-        <location filename="../src/core/AppCore.cpp" line="3664"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="625"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="287"/>
         <source>Klip kaydedildi</source>
         <translation>Klip kaydedildi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="768"/>
+        <location filename="../src/core/AppCore.cpp" line="527"/>
         <source>Sürüm %1 yayınlandı</source>
         <translation>Sürüm %1 yayınlandı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="769"/>
+        <location filename="../src/core/AppCore.cpp" line="528"/>
         <source>Ayarlar&apos;dan indirebilirsin.</source>
         <translation>Ayarlar&apos;dan indirebilirsin.</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1044"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="180"/>
         <source>Oyun siyah kaydediliyor</source>
         <translation>Oyun siyah kaydediliyor</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1044"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="180"/>
         <source>Pencere modunda, tam ekrana al</source>
         <translation>Pencere modunda, tam ekrana al</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1730"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="303"/>
         <source>Kayıt sürüyor</source>
         <translation>Kayıt sürüyor</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1730"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="303"/>
         <source>Son %1 saniye hazır</source>
         <translation>Son %1 saniye hazır</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1730"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="303"/>
         <source>Anlık tekrar kapalı</source>
         <translation>Anlık tekrar kapalı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1735"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="308"/>
         <source>Fragman’ı aç</source>
         <translation>Fragman’ı aç</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1736"/>
-        <location filename="../src/core/AppCore.cpp" line="1739"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="309"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="312"/>
         <source>Son %1 saniyeyi kaydet</source>
         <translation>Son %1 saniyeyi kaydet</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1742"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="315"/>
         <source>Kaydı durdur</source>
         <translation>Kaydı durdur</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1742"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="315"/>
         <source>Kaydı başlat</source>
         <translation>Kaydı başlat</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1745"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="318"/>
         <source>Anlık tekrarı kapat</source>
         <translation>Anlık tekrarı kapat</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1745"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="318"/>
         <source>Anlık tekrarı aç</source>
         <translation>Anlık tekrarı aç</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1748"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="321"/>
         <source>Ekran görüntüsü al</source>
         <translation>Ekran görüntüsü al</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1749"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="322"/>
         <source>Alan seçip yakala</source>
         <translation>Alan seçip yakala</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1750"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="323"/>
         <source>Klip klasörünü aç</source>
         <translation>Klip klasörünü aç</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1751"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="324"/>
         <source>Ayarlar</source>
         <translation>Ayarlar</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1752"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="325"/>
         <source>Güncelle ve yeniden başlat</source>
         <translation>Güncelle ve yeniden başlat</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="2423"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="626"/>
         <source>%1 konumuna kaydedildi</source>
         <translation>%1 konumuna kaydedildi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="2533"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="736"/>
         <source>Video kaydedildi</source>
         <translation>Video kaydedildi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="2551"/>
-        <location filename="../src/core/AppCore.cpp" line="3666"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="754"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="289"/>
         <source>Kayıt başladı</source>
         <translation>Kayıt başladı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="3493"/>
+        <location filename="../src/core/AppCoreSettings.cpp" line="561"/>
         <source>Kayıt Klasörü Seç</source>
         <translation>Kayıt Klasörü Seç</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="3642"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="265"/>
         <source>Bildirim Sesi Seç (.wav)</source>
         <translation>Bildirim Sesi Seç (.wav)</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="3652"/>
-        <location filename="../src/core/AppCore.cpp" line="3664"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="275"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="287"/>
         <source>Son %1 sn</source>
         <translation>Son %1 sn</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1221"/>
-        <location filename="../src/core/AppCore.cpp" line="3669"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="302"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="292"/>
         <source>Disk alanı azalıyor</source>
         <translation>Disk alanı azalıyor</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1222"/>
-        <location filename="../src/core/AppCore.cpp" line="3669"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="303"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="292"/>
         <source>%1 GB boş alan kaldı</source>
         <translation>%1 GB boş alan kaldı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="3670"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="293"/>
         <source>Kodlayıcı başlatılamadı</source>
         <translation>Kodlayıcı başlatılamadı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="1438"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="86"/>
         <source>Klip panoya kopyalandı</source>
         <translation>Klip panoya kopyalandı</translation>
     </message>

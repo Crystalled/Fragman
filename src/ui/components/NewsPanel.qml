@@ -5,7 +5,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Fragman.UI
 
-// What the last version brought. Opens once after an update, see kNewsEdition in AppCore.cpp.
+// What the last version brought. Opens once after an update, see kNewsEdition in AppCoreWindow.cpp.
 StagePanel {
     id: panel
 
