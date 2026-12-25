@@ -8,7 +8,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $buildDir = Join-Path $root 'build\windows-release'
 $distDir = Join-Path $root 'dist'
 $stageDir = Join-Path $distDir 'stage'
-$toolchain = Join-Path $env:USERPROFILE '.local\clipstudio-toolchain'
+$toolchain = Join-Path $env:USERPROFILE '.local\fragman-toolchain'
 $iscc = @(
     (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
     (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
@@ -18,11 +18,11 @@ $iscc = @(
 function Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Green }
 
 function Stop-Fragman {
-    $procs = Get-Process Fragman, ClipStudio -ErrorAction SilentlyContinue
+    $procs = Get-Process Fragman -ErrorAction SilentlyContinue
     if (-not $procs) { return }
     $procs | ForEach-Object { $_.CloseMainWindow() | Out-Null }
     Start-Sleep -Seconds 3
-    Get-Process Fragman, ClipStudio -ErrorAction SilentlyContinue | Stop-Process -Force
+    Get-Process Fragman -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep -Milliseconds 500
 }
 

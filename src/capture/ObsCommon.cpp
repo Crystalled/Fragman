@@ -294,7 +294,7 @@ bool isNonGameProcess(std::string_view exeName)
         lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
     }
 
-    static constexpr std::array<std::string_view, 53> kNonGameExecutables{{
+    static constexpr std::array<std::string_view, 52> kNonGameExecutables{{
         "explorer.exe",
         "dwm.exe",
         "shellexperiencehost.exe",
@@ -302,7 +302,6 @@ bool isNonGameProcess(std::string_view exeName)
         "lockapp.exe",
         "applicationframehost.exe",
         "fragman.exe",
-        "clipstudio.exe",
         "chrome.exe",
         "msedge.exe",
         "firefox.exe",

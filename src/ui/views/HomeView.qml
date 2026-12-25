@@ -32,13 +32,8 @@ Item {
     signal trimRequested(real mediaId)
     signal pageRequested(int tab)
 
-    function trackIndex(role) {
-        return configManager.audioTracks.findIndex(track => track.role === role)
-    }
-
     onViewerOpenChanged: if (!view.viewerOpen) view.forceActiveFocus()
     Component.onCompleted: view.forceActiveFocus()
-    Component.onDestruction: appCore.stopAudioLevels()
 
     Connections {
         target: clipMedia
@@ -54,22 +49,6 @@ Item {
         onTriggered: view.copiedId = 0
     }
 
-    Timer {
-        interval: 80
-        repeat: true
-        running: meters.visible && !view.viewerOpen && !appCore.gameActive
-            && view.Window.visibility !== Window.Minimized && view.Window.visibility !== Window.Hidden
-        onRunningChanged: {
-            if (!running)
-                appCore.stopAudioLevels()
-        }
-        onTriggered: {
-            const levels = appCore.takeAudioLevels()
-            for (const meter of [gameMeter, chatMeter, systemMeter, micMeter])
-                meter.show(levels[meter.track] || 0)
-        }
-    }
-
     component Heading: Text {
         font: appCore.titleFont(28)
         color: Theme.ink
@@ -80,83 +59,6 @@ Item {
         font.pixelSize: 14
         color: Theme.faint
         elide: Text.ElideRight
-    }
-
-    component Meter: Item {
-        id: meter
-
-        property string label: ""
-        property string offLabel: ""
-        property string programs: ""
-        property bool optional: false
-        property bool touched: false
-        property int track: -1
-        property int lit: 0
-        readonly property bool on: meter.track >= 0 && configManager.audioTracks[meter.track].enabled
-        readonly property int bars: 18
-        // Only Windows sorts programs into tracks, and only while no fixed source is chosen.
-        readonly property bool sorted: Qt.platform.os === "windows" && meter.track >= 0
-            && !configManager.audioTracks[meter.track].sourceId
-
-        function show(level) {
-            const target = meter.on ? level * meter.bars : 0
-            meter.lit = Math.round(target > meter.lit ? target : meter.lit * 0.8 + target * 0.2)
-        }
-
-        visible: meter.track >= 0 && (!meter.optional || meter.on || meter.touched)
-        width: 118
-        height: 38
-
-        Row {
-            spacing: 7
-
-            GlyphIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                name: meter.on ? "volume" : "muted"
-                tint: meter.on ? Theme.mute : Theme.statusDanger
-            }
-            Text {
-                text: meter.on ? meter.label : meter.offLabel
-                font.family: Theme.fontSans
-                font.pixelSize: 14
-                font.weight: Font.Medium
-                color: !meter.on ? Theme.statusDanger : (meterMouse.containsMouse ? Theme.ink : Theme.mute)
-            }
-        }
-
-        Row {
-            anchors.bottom: parent.bottom
-            spacing: 2
-
-            Repeater {
-                model: meter.bars
-
-                Rectangle {
-                    required property int index
-                    width: (meter.width - (meter.bars - 1) * 2) / meter.bars
-                    height: 10
-                    radius: 1
-                    color: index < meter.lit ? Theme.body : Theme.surfaceHover
-                }
-            }
-        }
-
-        DarkToolTip {
-            targetHovered: meterMouse.containsMouse
-            text: (meter.sorted && meter.programs.length > 0 ? meter.programs + "\n" : "")
-                + (meter.on ? qsTr("Kaydetmeyi durdur") : qsTr("Yeniden kaydet"))
-        }
-
-        MouseArea {
-            id: meterMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: {
-                meter.touched = true
-                appCore.setAudioTrackEnabled(meter.track, !meter.on)
-            }
-        }
     }
 
     component Picture: Item {
@@ -245,19 +147,15 @@ Item {
             spacing: 22
 
             Item {
-                id: header
-                readonly property bool sideBySide: statusRow.implicitWidth + meters.width + buttons.width + 42 <= width
-
                 width: parent.width
-                height: header.sideBySide || !meters.visible ? 70 : 122
+                height: 70
 
                 Column {
                     anchors.verticalCenter: buttons.verticalCenter
-                    width: Math.max(0, (header.sideBySide && meters.visible ? meters.x : buttons.x) - 20)
+                    width: Math.max(0, buttons.x - 20)
                     spacing: 6
 
                     Row {
-                        id: statusRow
                         spacing: 12
 
                         Rectangle {
@@ -284,46 +182,9 @@ Item {
                         font.family: Theme.fontSans
                         font.pixelSize: 15
                         color: Theme.mute
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 2
                         elide: Text.ElideRight
-                    }
-                }
-
-                Row {
-                    id: meters
-                    visible: view.armed || appCore.recordingActive
-                    x: header.sideBySide ? buttons.x - width - 22 : 0
-                    y: header.sideBySide ? 16 : 84
-                    spacing: 16
-
-                    Meter {
-                        id: gameMeter
-                        label: qsTr("Oyun sesi")
-                        offLabel: qsTr("Oyun kapalı")
-                        programs: qsTr("Yalnızca oyunlar. Oyun açık değilken hareket etmez.")
-                        track: view.trackIndex("game")
-                    }
-                    Meter {
-                        id: chatMeter
-                        optional: true
-                        label: qsTr("Sohbet")
-                        offLabel: qsTr("Sohbet kapalı")
-                        programs: qsTr("Discord ve diğer sohbet uygulamaları")
-                        track: view.trackIndex("chat")
-                    }
-                    Meter {
-                        id: systemMeter
-                        optional: true
-                        label: qsTr("Diğer sesler")
-                        offLabel: qsTr("Diğerleri kapalı")
-                        programs: qsTr("Tarayıcı, müzik ve diğer uygulamalar")
-                        track: view.trackIndex("system")
-                    }
-                    Meter {
-                        id: micMeter
-                        objectName: "homeMicMeter"
-                        label: qsTr("Mikrofon")
-                        offLabel: qsTr("Mikrofon kapalı")
-                        track: view.trackIndex("mic")
                     }
                 }
 
@@ -334,6 +195,13 @@ Item {
                     y: 14
                     spacing: 8
 
+                    SoundButton {
+                        objectName: "homeSoundButton"
+                        compact: view.width < 960
+                        visible: view.armed || appCore.recordingActive
+                        measuring: !view.viewerOpen && !appCore.gameActive
+                            && view.Window.visibility !== Window.Minimized && view.Window.visibility !== Window.Hidden
+                    }
                     StageButton {
                         objectName: "homeRecordButton"
                         danger: appCore.recordingActive

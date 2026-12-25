@@ -175,6 +175,7 @@ qt_add_qml_module(fragman_ui
         src/ui/components/ToggleSwitch.qml
         src/ui/components/SegmentedControl.qml
         src/ui/components/StageButton.qml
+        src/ui/components/SoundButton.qml
         src/ui/components/DeleteButton.qml
         src/ui/components/MediaCard.qml
         src/ui/components/StageMenu.qml
@@ -561,7 +562,7 @@ if(WIN32)
     configure_file(assets/fragman.rc.in "${CMAKE_CURRENT_BINARY_DIR}/fragman.rc" @ONLY)
     target_sources(Fragman PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/fragman.rc" assets/fragman.manifest)
 
-    add_executable(former_launcher WIN32 src/former/ClipStudio.cpp
+    add_executable(former_launcher WIN32 src/former/Launcher.cpp
         "${CMAKE_CURRENT_BINARY_DIR}/fragman.rc" assets/fragman.manifest)
     set_target_properties(former_launcher PROPERTIES OUTPUT_NAME ClipStudio AUTOMOC OFF)
     target_compile_definitions(former_launcher PRIVATE UNICODE _UNICODE)
