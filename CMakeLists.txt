@@ -196,6 +196,7 @@ qt_add_qml_module(fragman_ui
         src/ui/components/StagePanel.qml
         src/ui/components/IntroPanel.qml
         src/ui/components/NewsPanel.qml
+        src/ui/components/ReportPanel.qml
         src/ui/components/PopoutPlayer.qml
         src/ui/components/OsdToast.qml
         src/ui/components/DarkScrollBar.qml

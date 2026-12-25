@@ -11,6 +11,7 @@
 #include "core/LinuxDesktopIntegration.h"
 #endif
 #include "core/NativeOsdOverlay.h"
+#include "core/ProblemReport.h"
 #include "core/Updater.h"
 #include "core/Watchdog.h"
 #include "core/WindowKeys.h"
@@ -31,6 +32,10 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QLocale>
+#include <QFile>
+#include <QRegularExpression>
+#include <QSysInfo>
 #include <QFontDatabase>
 #include <QLocalServer>
 #include <QLocalSocket>
@@ -676,6 +681,60 @@ void AppCore::openLogDirectory() const
 {
     const QFileInfo info(m_logFilePath);
     QDesktopServices::openUrl(QUrl::fromLocalFile(info.absolutePath()));
+}
+
+QString AppCore::systemSummary() const
+{
+    QStringList parts{QSysInfo::prettyProductName()};
+#ifdef __linux__
+    parts << qEnvironmentVariable("XDG_CURRENT_DESKTOP") << qEnvironmentVariable("XDG_SESSION_TYPE");
+#endif
+    parts << m_detectedGpuName << m_detectedCpuName;
+    if (m_config) {
+        parts << m_config->encoderPreference() + QLatin1Char('/') + m_config->videoCodec() << m_config->captureMethod()
+              << (m_config->hdrEnabled() ? QStringLiteral("HDR on") : QStringLiteral("HDR off"));
+    }
+    parts.removeAll(QString());
+    return parts.join(QStringLiteral(", "));
+}
+
+QString AppCore::recentLog() const
+{
+    if (m_logger) {
+        m_logger->flush();
+    }
+    constexpr qint64 kTailBytes = 24 * 1024;
+    QFile file(m_logFilePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    const bool cut = file.size() > kTailBytes && file.seek(file.size() - kTailBytes);
+    QByteArray tail = file.readAll();
+    if (cut) {
+        tail.remove(0, tail.indexOf('\n') + 1);
+    }
+    return problem_report::withoutPersonal(
+        QString::fromUtf8(tail).remove(QLatin1Char('\r')), QDir::homePath(), QFileInfo(QDir::homePath()).fileName());
+}
+
+QString AppCore::problemReport(const QString& what) const
+{
+    return QStringList{QStringLiteral("Fragman ") + QCoreApplication::applicationVersion(), systemSummary(), what, recentLog()}
+        .filter(QRegularExpression(QStringLiteral("."))).join(QStringLiteral("\n\n"));
+}
+
+void AppCore::openProblemReport(const QString& what) const
+{
+    QDesktopServices::openUrl(
+        problem_report::issueUrl(what, QCoreApplication::applicationVersion(), systemSummary(), recentLog()));
+}
+
+bool AppCore::reportMailAvailable() const { return problem_report::kMailAddress[0] != '\0'; }
+
+void AppCore::mailProblemReport(const QString& what) const
+{
+    QDesktopServices::openUrl(problem_report::mailUrl(
+        QString::fromLatin1(problem_report::kMailAddress), what, QCoreApplication::applicationVersion(), systemSummary(), recentLog()));
 }
 
 void AppCore::openOutputDirectory() const

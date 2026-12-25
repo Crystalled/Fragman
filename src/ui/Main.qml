@@ -445,6 +445,7 @@ ApplicationWindow {
                 Component.onCompleted: category = root.settingsCategory
                 onCategoryChanged: root.settingsCategory = category
                 onNewsRequested: newsPanel.open()
+                onReportRequested: reportPanel.show()
             }
         }
 
@@ -850,6 +851,11 @@ ApplicationWindow {
         objectName: "newsPanel"
         Component.onCompleted: if (appCore.newsPending) newsPanel.open()
         onClosed: if (appCore.newsPending) appCore.finishNews()
+    }
+
+    ReportPanel {
+        id: reportPanel
+        objectName: "reportPanel"
     }
 
     CommandPalette {

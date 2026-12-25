@@ -14,6 +14,7 @@ Item {
     property string category: "replay"
 
     signal newsRequested()
+    signal reportRequested()
 
     readonly property var categories: [
         { value: "replay", label: qsTr("Anlık tekrar") },
@@ -2137,6 +2138,19 @@ Item {
             }
 
             Panel {
+                SettingRow {
+                    titleText: qsTr("Sorun bildir")
+                    descriptionText: qsTr("Sürüm, donanım ve günlük bilgilerini içeren bir rapor hazırlar.")
+
+                    ActionBtn {
+                        objectName: "reportButton"
+                        text: qsTr("Bildir")
+                        onClicked: view.reportRequested()
+                    }
+                }
+
+                RowDivider {}
+
                 SettingRow {
                     titleText: qsTr("Ayar ve günlük klasörleri")
                     descriptionText: qsTr("Ayar dosyasının ve sorun giderme günlüklerinin bulunduğu klasörleri açın.")

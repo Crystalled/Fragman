@@ -82,6 +82,7 @@ class AppCore : public QObject {
     Q_PROPERTY(bool gameActive READ isGameActive NOTIFY gameActiveChanged)
     Q_PROPERTY(bool introPending READ introPending NOTIFY introChanged)
     Q_PROPERTY(bool newsPending READ newsPending NOTIFY introChanged)
+    Q_PROPERTY(bool reportMailAvailable READ reportMailAvailable CONSTANT)
     Q_PROPERTY(QVariantList availableAudioSources READ availableAudioSources NOTIFY audioSourcesChanged)
     Q_PROPERTY(QVariantList availableMonitors READ availableMonitors NOTIFY monitorsChanged)
 
@@ -186,6 +187,10 @@ public:
     Q_INVOKABLE QFont monoFont(int pixelSize = 13, bool uppercase = false, qreal letterSpacing = 0.0, bool bold = false) const;
     Q_INVOKABLE void openConfigDirectory() const;
     Q_INVOKABLE void openLogDirectory() const;
+    Q_INVOKABLE QString problemReport(const QString& what) const;
+    Q_INVOKABLE void openProblemReport(const QString& what) const;
+    Q_INVOKABLE void mailProblemReport(const QString& what) const;
+    bool reportMailAvailable() const;
     Q_INVOKABLE void openOutputDirectory() const;
     Q_INVOKABLE void quitApplication();
     Q_INVOKABLE void restartToUpdate();
