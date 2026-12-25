@@ -124,7 +124,7 @@ Window {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 20
-        spacing: 14
+        spacing: 30
         visible: opacity > 0
         opacity: win.controlsShown ? 1 : 0
 

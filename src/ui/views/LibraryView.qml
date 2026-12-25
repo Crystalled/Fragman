@@ -314,6 +314,7 @@ Item {
 
         Rectangle {
             Layout.fillWidth: true
+            Layout.preferredWidth: 320
             Layout.maximumWidth: 320
             Layout.fillHeight: true
             radius: Theme.pillRadius

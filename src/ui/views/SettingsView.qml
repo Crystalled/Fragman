@@ -72,6 +72,8 @@ Item {
         }
     }
 
+    readonly property bool narrow: view.width < 1000
+
     readonly property string clipSizeText: {
         if (configManager.targetClipSizeMb > 0)
             return configManager.targetClipSizeMb + " MB"
@@ -1247,8 +1249,8 @@ Item {
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.top: parent.top
-                                anchors.leftMargin: 18
-                                anchors.rightMargin: 18
+                                anchors.leftMargin: 24
+                                anchors.rightMargin: 24
                                 spacing: 12
 
                                 DarkComboBox {
@@ -1387,8 +1389,8 @@ Item {
 
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 18
-                                anchors.rightMargin: 18
+                                anchors.leftMargin: 24
+                                anchors.rightMargin: 24
                                 spacing: 12
 
                                 Text {
@@ -2191,7 +2193,7 @@ Item {
                 Text {
                     id: catText
                     text: catItem.modelData.label
-                    font: appCore.titleFont(catItem.active ? 48 : 32, !catItem.active)
+                    font: appCore.titleFont((catItem.active ? 48 : 32) - (view.narrow ? 7 : 0), !catItem.active)
                     color: catItem.active || catMouse.containsMouse ? Theme.ink : Theme.dim
                 }
 
@@ -2226,7 +2228,7 @@ Item {
             id: factRow
             y: 40
             width: parent.width
-            spacing: 44
+            spacing: view.narrow ? 28 : 44
 
             Repeater {
                 model: view.facts
@@ -2237,8 +2239,7 @@ Item {
 
                     Text {
                         text: fact.modelData.value
-                        font: appCore.titleFont(50)
-                        lineHeight: 0.92
+                        font: appCore.titleFont(view.narrow ? 40 : 50)
                         color: Theme.ink
                     }
                     Text {
@@ -2258,8 +2259,7 @@ Item {
                 Text {
                     anchors.right: parent.right
                     text: view.clipSizeText
-                    font: appCore.titleFont(50)
-                    lineHeight: 0.92
+                    font: appCore.titleFont(view.narrow ? 40 : 50)
                     color: Theme.primary
                 }
                 Text {
