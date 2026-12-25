@@ -5,6 +5,7 @@
 #include <QQuickItem>
 #include <QtQml/qqmlregistration.h>
 #include <QString>
+#include <QThreadPool>
 #include <QUrl>
 #include <QVariantList>
 
@@ -154,6 +155,7 @@ private:
     void sendScrub(double seconds);
     void scrubArrived();
     void finishScrub();
+    void showScrubFrame(const QByteArray& jpeg);
     void hideScrubImage();
     void refreshTrackListFromMpv();
     bool updateTrackGainDbInternal(int trackId, double gainDb, bool applyNow);
@@ -195,6 +197,10 @@ private:
     std::optional<double> m_nextScrub;
     QImage m_scrubImage;
     ScrubFrames* m_scrubFrames = nullptr;
+    QThreadPool m_scrubDecoder;
+    QByteArray m_nextScrubFrame;
+    bool m_scrubDecoding = false;
+    int m_scrubRound = 0;
     QTimer* m_scrubRest = nullptr;
     QTimer* m_scrubGuard = nullptr;
     bool m_loop = false;

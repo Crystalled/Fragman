@@ -77,9 +77,9 @@ void ScrubFrames::load(const QString& path, double durationSec)
         QStringLiteral("-i"), path,
         QStringLiteral("-map"), QStringLiteral("0:v:0"),
         QStringLiteral("-vf"),
-        QStringLiteral("fps=%1,scale=960:-2:flags=fast_bilinear:out_color_matrix=bt601:out_range=full,format=yuvj420p")
+        QStringLiteral("fps=%1,scale='min(1920,iw)':-2:flags=fast_bilinear:out_color_matrix=bt601:out_range=full,format=yuvj420p")
             .arg(m_rate, 0, 'f', 4),
-        QStringLiteral("-c:v"), QStringLiteral("mjpeg"), QStringLiteral("-q:v"), QStringLiteral("5"),
+        QStringLiteral("-c:v"), QStringLiteral("mjpeg"), QStringLiteral("-q:v"), QStringLiteral("4"),
         QStringLiteral("-f"), QStringLiteral("image2pipe"), QStringLiteral("pipe:1")}, QIODevice::ReadOnly);
 }
 
@@ -98,14 +98,14 @@ void ScrubFrames::takeFrames()
     m_pending.remove(0, start);
 }
 
-QImage ScrubFrames::at(double seconds) const
+QByteArray ScrubFrames::at(double seconds) const
 {
     const auto index = static_cast<qsizetype>(std::lround(std::max(0.0, seconds) * m_rate));
     // The last picture also stands for the moment after it; anything further has not arrived yet.
     if (m_frames.isEmpty() || index > m_frames.size()) {
         return {};
     }
-    return QImage::fromData(m_frames.at(std::min(index, m_frames.size() - 1)), "JPG");
+    return m_frames.at(std::min(index, m_frames.size() - 1));
 }
 
 }

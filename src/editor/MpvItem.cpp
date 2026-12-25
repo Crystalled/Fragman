@@ -169,6 +169,7 @@ MpvItem::MpvItem(QQuickItem* parent)
 
 MpvItem::~MpvItem()
 {
+    m_scrubDecoder.waitForDone();
     destroyMpv();
 }
 
@@ -1099,7 +1100,7 @@ void MpvItem::prepareScrub()
     if (!m_mpv || !m_loaded || !m_source.isLocalFile()) {
         return;
     }
-    // The small pictures would show HDR video in the wrong colours.
+    // The prepared pictures would show HDR video in the wrong colours.
     char* transfer = mpv_get_property_string(m_mpv, "video-params/gamma");
     const QByteArray gamma(transfer);
     mpv_free(transfer);
@@ -1122,11 +1123,10 @@ void MpvItem::scrub(double seconds, bool settled)
         pause();
     }
     m_scrubSettled = settled;
-    if (QImage quick = m_scrubFrames->at(seconds); !quick.isNull()) {
-        m_scrubImage = std::move(quick);
+    if (const QByteArray quick = m_scrubFrames->at(seconds); !quick.isEmpty()) {
+        showScrubFrame(quick);
         m_position = seconds;
         emit positionChanged();
-        update();
         if (!settled) {
             m_nextScrub = seconds;
             m_scrubRest->start();
@@ -1169,8 +1169,33 @@ void MpvItem::scrubArrived()
     }
 }
 
+// Unpacking a full HD picture takes longer than a screen refresh, so it stays off the interface thread.
+void MpvItem::showScrubFrame(const QByteArray& jpeg)
+{
+    if (m_scrubDecoding) {
+        m_nextScrubFrame = jpeg;
+        return;
+    }
+    m_scrubDecoding = true;
+    m_scrubDecoder.start([this, jpeg, round = m_scrubRound]() {
+        QImage image = QImage::fromData(jpeg, "JPG");
+        QMetaObject::invokeMethod(this, [this, round, image = std::move(image)]() {
+            m_scrubDecoding = false;
+            if (round == m_scrubRound && !image.isNull()) {
+                m_scrubImage = image;
+                update();
+            }
+            if (!m_nextScrubFrame.isEmpty()) {
+                showScrubFrame(std::exchange(m_nextScrubFrame, QByteArray()));
+            }
+        }, Qt::QueuedConnection);
+    });
+}
+
 void MpvItem::hideScrubImage()
 {
+    ++m_scrubRound;
+    m_nextScrubFrame.clear();
     if (!m_scrubImage.isNull()) {
         m_scrubImage = QImage();
         m_frameDirty.store(true);

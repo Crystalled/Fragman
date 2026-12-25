@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QByteArray>
-#include <QImage>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -12,7 +11,7 @@ class QProcess;
 
 namespace fragman {
 
-// Small pictures of a whole clip, kept in memory while it is open. Dragging along the timeline shows
+// Pictures of a whole clip in up to full HD, kept in memory while it is open. Dragging along the timeline shows
 // them right away; finding the exact picture in the video takes about a tenth of a second each time.
 class ScrubFrames : public QObject {
 public:
@@ -21,7 +20,8 @@ public:
 
     void load(const QString& path, double durationSec);
     void clear();
-    QImage at(double seconds) const;
+    // The picture at that moment as JPEG, empty while it is not ready.
+    QByteArray at(double seconds) const;
     int count() const { return static_cast<int>(m_frames.size()); }
 
 private:
