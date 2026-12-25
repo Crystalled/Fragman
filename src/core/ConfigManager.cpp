@@ -469,6 +469,11 @@ bool ConfigManager::osdGlassEffect() const
     return value(QStringLiteral("appearance"), QStringLiteral("osdGlassEffect"), false).toBool();
 }
 
+QString ConfigManager::outputDirectoryText() const
+{
+    return QDir::toNativeSeparators(outputDirectory());
+}
+
 QString ConfigManager::outputDirectory() const
 {
     return value(QStringLiteral("storage"), QStringLiteral("outputDirectory"), resolveDefaultOutputDirectory()).toString();

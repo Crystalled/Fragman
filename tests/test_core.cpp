@@ -7,6 +7,7 @@
 #include "core/LinuxDesktopIntegration.h"
 #endif
 
+#include <QUrlQuery>
 #include <QApplication>
 #include <QColor>
 #include <QDir>
@@ -30,9 +31,9 @@ class TestCore : public QObject {
     Q_OBJECT
 
 private slots:
-    void initTestCase();
     void testProblemReport();
     void testWindowKeys();
+    void initTestCase();
     void testConfigManagerDefaultsAndPersistence();
     void testConfigSaveCoalescing();
 #if defined(__linux__)
@@ -428,7 +429,6 @@ void TestCore::testLanguageSwitch()
     QCOMPARE(core.statusText(), QStringLiteral("Ready"));
 }
 
-QTEST_MAIN(TestCore)
 void TestCore::testProblemReport()
 {
     const QString home = QStringLiteral("C:/Users/Umut");
@@ -506,4 +506,5 @@ void TestCore::testWindowKeys()
     QVERIFY(!keys.customized());
 }
 
+QTEST_MAIN(TestCore)
 #include "test_core.moc"

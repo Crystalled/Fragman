@@ -443,9 +443,6 @@ Item {
         }
     }
 
-    component SettingRow: Item {
-        id: setRow
-
     component ConflictBadge: Rectangle {
         implicitHeight: 24
         implicitWidth: conflictText.implicitWidth + 14
@@ -464,6 +461,9 @@ Item {
             color: Theme.statusWarning
         }
     }
+
+    component SettingRow: Item {
+        id: setRow
 
         default property alias trailingControl: rightSlot.data
         property string titleText: ""
@@ -500,7 +500,7 @@ Item {
                     font.family: Theme.fontSans
                     font.pixelSize: 14
                     color: Theme.mute
-                    wrapMode: Text.WordWrap
+                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                 }
             }
 
@@ -1751,7 +1751,7 @@ Item {
             Panel {
                 SettingRow {
                     titleText: qsTr("Kayıt klasörü")
-                    descriptionText: configManager.outputDirectory
+                    descriptionText: configManager.outputDirectoryText
 
                     ActionBtn {
                         text: qsTr("Klasör Seç")
@@ -2306,7 +2306,12 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             contentWidth: width
             contentHeight: pageLoader.height + view.contentPadding
-            ScrollBar.vertical: DarkScrollBar {}
+            ScrollBar.vertical: DarkScrollBar {
+                parent: mainArea
+                x: mainArea.width + 6
+                y: pageFlick.y
+                height: pageFlick.height
+            }
 
             SmoothWheelHandler {
                 flickable: pageFlick

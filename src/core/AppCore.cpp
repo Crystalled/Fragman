@@ -13,8 +13,8 @@
 #include "core/NativeOsdOverlay.h"
 #include "core/ProblemReport.h"
 #include "core/Updater.h"
-#include "core/Watchdog.h"
 #include "core/WindowKeys.h"
+#include "core/Watchdog.h"
 #include "core/Win32WindowChrome.h"
 #include "editor/ExportQueue.h"
 #include "editor/MediaEditorController.h"
@@ -409,11 +409,6 @@ bool AppCore::initialize()
     }
 #endif
 
-    const QString rawLang = m_config->language().trimmed();
-    m_currentLanguage = (rawLang == QStringLiteral("tr_TR"))
-        ? QStringLiteral("tr_TR")
-        : QStringLiteral("en_US");
-    applyTranslator(m_currentLanguage);
     m_windowKeys = std::make_unique<WindowKeys>(m_config.get());
 
     if (m_config->isNew() && m_options.enableNativeSystemIntegration) {
@@ -427,6 +422,11 @@ bool AppCore::initialize()
 #endif
     }
 
+    const QString rawLang = m_config->language().trimmed();
+    m_currentLanguage = (rawLang == QStringLiteral("tr_TR"))
+        ? QStringLiteral("tr_TR")
+        : QStringLiteral("en_US");
+    applyTranslator(m_currentLanguage);
     media_text::setLanguage(m_currentLanguage);
     loadBundledFonts();
     setupApplicationTypography();

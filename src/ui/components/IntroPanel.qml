@@ -133,7 +133,7 @@ StagePanel {
 
                 Choice {
                     title: qsTr("Kayıt klasörü")
-                    note: configManager.outputDirectory
+                    note: configManager.outputDirectoryText
 
                     StageButton {
                         implicitHeight: 36

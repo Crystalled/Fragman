@@ -9,6 +9,7 @@ import Fragman.UI
 StagePanel {
     id: panel
 
+    readonly property bool onWindows: Qt.platform.os === "windows"
     readonly property var news: [
         {
             title: qsTr("Yeni özellikler"),
@@ -46,19 +47,29 @@ StagePanel {
         }
     ]
 
-    width: Math.min(560, parent ? parent.width - 48 : 560)
-    height: Math.min(implicitHeight, parent ? parent.height - 80 : 700)
+    width: Math.min(780, parent ? parent.width - 48 : 780)
+    height: Math.min(implicitHeight, parent ? parent.height - 60 : 700)
 
     contentItem: ColumnLayout {
         spacing: 16
 
-        Text {
-            text: qsTr("Yenilikler")
-            font: appCore.titleFont(30)
-            color: Theme.ink
+        RowLayout {
+            spacing: 12
+
+            Text {
+                text: qsTr("Yenilikler")
+                font: appCore.titleFont(34)
+                color: Theme.ink
+            }
+            Text {
+                text: updater.currentVersion
+                font: appCore.titleFont(34, true)
+                color: Theme.dim
+            }
         }
 
         Flickable {
+            id: area
             Layout.fillWidth: true
             Layout.fillHeight: true
             implicitHeight: list.implicitHeight
@@ -69,34 +80,77 @@ StagePanel {
 
             Column {
                 id: list
-                width: parent.width - 12
-                spacing: 14
+                width: parent.width - (area.contentHeight > area.height + 1 ? 18 : 0)
+                spacing: 18
 
                 Repeater {
                     model: panel.news
 
                     delegate: Column {
-                        id: entry
+                        id: group
 
                         required property var modelData
+                        required property int index
 
                         width: list.width
-                        spacing: 1
+                        spacing: 18
 
-                        Text {
-                            text: entry.modelData.title
-                            font.family: Theme.fontSans
-                            font.pixelSize: 16
-                            font.weight: Font.DemiBold
-                            color: Theme.ink
-                        }
-                        Text {
+                        Rectangle {
+                            visible: group.index > 0
                             width: parent.width
-                            text: entry.modelData.text
-                            wrapMode: Text.WordWrap
-                            font.family: Theme.fontSans
-                            font.pixelSize: 14
-                            color: Theme.mute
+                            height: 1
+                            color: Theme.hairline
+                        }
+
+                        Row {
+                            width: parent.width
+                            spacing: 20
+
+                            Text {
+                                width: 176
+                                text: group.modelData.title
+                                wrapMode: Text.WordWrap
+                                font: appCore.titleFont(22)
+                                color: Theme.primary
+                            }
+
+                            Column {
+                                topPadding: 4
+                                width: parent.width - 196
+                                spacing: 10
+
+                                Repeater {
+                                    model: group.modelData.entries.filter(entry => !entry.hidden)
+
+                                    delegate: Column {
+                                        id: entry
+
+                                        required property var modelData
+
+                                        width: parent.width
+                                        spacing: 1
+
+                                        Text {
+                                            width: parent.width
+                                            text: entry.modelData.title
+                                            wrapMode: Text.WordWrap
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 16
+                                            font.weight: Font.DemiBold
+                                            color: Theme.ink
+                                        }
+                                        Text {
+                                            visible: text.length > 0
+                                            width: parent.width
+                                            text: entry.modelData.text || ""
+                                            wrapMode: Text.WordWrap
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 14
+                                            color: Theme.mute
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

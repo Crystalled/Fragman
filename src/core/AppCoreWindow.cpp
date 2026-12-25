@@ -492,10 +492,10 @@ void AppCore::openWindow()
     if (m_exportQueue) {
         QJSEngine::setObjectOwnership(m_exportQueue.get(), QJSEngine::CppOwnership);
         engine->rootContext()->setContextProperty(QStringLiteral("exportQueue"), m_exportQueue.get());
+    }
     if (m_windowKeys) {
         QJSEngine::setObjectOwnership(m_windowKeys.get(), QJSEngine::CppOwnership);
         engine->rootContext()->setContextProperty(QStringLiteral("windowKeys"), m_windowKeys.get());
-    }
     }
     if (m_updater) {
         QJSEngine::setObjectOwnership(m_updater.get(), QJSEngine::CppOwnership);
@@ -825,10 +825,10 @@ void AppCore::setLanguage(const QString& locale)
     if (m_engine) {
         m_engine->retranslate();
     }
+
     if (m_windowKeys) {
         m_windowKeys->retranslate();
     }
-
     updateTrayMenuTexts();
     emit languageChanged();
     emit hotkeysChanged();

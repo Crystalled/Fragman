@@ -40,6 +40,7 @@ class ConfigManager : public QObject {
     Q_PROPERTY(bool osdGlassEffect READ osdGlassEffect NOTIFY appearanceChanged)
     Q_PROPERTY(QString osdBlur READ osdBlur NOTIFY appearanceChanged)
     Q_PROPERTY(QString outputDirectory READ outputDirectory NOTIFY storageChanged)
+    Q_PROPERTY(QString outputDirectoryText READ outputDirectoryText NOTIFY storageChanged)
     Q_PROPERTY(bool subfolderByGame READ subfolderByGame NOTIFY storageChanged)
     Q_PROPERTY(QString filenameTemplate READ filenameTemplate NOTIFY storageChanged)
     Q_PROPERTY(bool quotaEnabled READ quotaEnabled NOTIFY storageChanged)
@@ -76,9 +77,9 @@ public:
     ~ConfigManager() override;
 
     bool load();
-    bool save() const;
     // Whether the last load found no file, which means the app runs for the first time.
     bool isNew() const { return m_isNew; }
+    bool save() const;
 
     QString configFilePath() const;
     QString language() const;
@@ -108,6 +109,7 @@ public:
     static QString normalizeOsdProgressStyle(const QString& style);
     static QString normalizeOsdBlur(const QString& level);
     QString outputDirectory() const;
+    QString outputDirectoryText() const;
     bool subfolderByGame() const;
     QString filenameTemplate() const;
     bool quotaEnabled() const;
@@ -188,9 +190,9 @@ private:
     void emitSectionSignals(const QString& section, const QString& key);
 
     QString m_configFilePath;
+    bool m_isNew = false;
     QJsonObject m_root;
     mutable QTimer m_saveTimer;
-    bool m_isNew = false;
     mutable QElapsedTimer m_lastSave;
 };
 

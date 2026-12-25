@@ -273,11 +273,11 @@ qt_add_library(fragman_core STATIC
     src/core/FilePicker.cpp
     src/core/FormerName.cpp
     src/core/FormerName.h
-    src/core/HotkeyManager.cpp
     src/core/ProblemReport.cpp
     src/core/ProblemReport.h
     src/core/WindowKeys.cpp
     src/core/WindowKeys.h
+    src/core/HotkeyManager.cpp
     src/core/UpdatePackage.h
     src/core/UpdatePackage.cpp
     src/core/Updater.h

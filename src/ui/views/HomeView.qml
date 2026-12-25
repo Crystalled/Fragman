@@ -13,7 +13,10 @@ Item {
     property real copiedId: 0
     readonly property int sideMargin: 28
     readonly property real innerWidth: Math.max(100, view.width - view.sideMargin * 2)
-    readonly property bool wide: view.width >= 1220
+    // The pictures only grow with the height, a low window leaves room for the side column earlier.
+    readonly property real tallest: Math.max(320, (view.height - 344) * 16 / 9)
+    readonly property bool alone: !view.session || view.session.clips.length < 2
+    readonly property bool wide: view.width >= 1220 || (view.alone && view.innerWidth - view.tallest >= 248)
     readonly property bool roomy: view.width >= 1160
     readonly property bool armed: appCore.replayArmed
 
@@ -248,11 +251,10 @@ Item {
 
                 readonly property real sideWidth: view.wide ? 220 : 0
                 readonly property real mainWidth: middle.width - (view.wide ? middle.sideWidth + 28 : 0)
-                readonly property bool alone: !view.session || view.session.clips.length < 2
                 readonly property int rows: Math.max(1, Math.min(3, Math.floor((middle.heroHeight + 12) / 90)))
                 readonly property real heroWidth: Math.round(Math.min(
-                    middle.mainWidth * (middle.alone ? 1 : (view.roomy ? 0.58 : 0.54)),
-                    Math.max(320, (view.height - 344) * 16 / 9)))
+                    middle.mainWidth * (view.alone ? 1 : (view.roomy ? 0.58 : 0.54)),
+                    view.tallest))
                 readonly property real heroHeight: Math.round(middle.heroWidth * 9 / 16)
 
                 width: parent.width

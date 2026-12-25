@@ -12,7 +12,7 @@ Button {
     property bool solid: false
     property bool danger: false
     property string tip: ""
-    readonly property color contentColor: !control.enabled
+    readonly property color contentColor: !control.enabled && !control.primary
         ? Theme.faint
         : (control.primary ? Theme.textOnPrimary : (control.danger ? Theme.statusDanger : Theme.ink))
 

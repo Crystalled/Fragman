@@ -612,9 +612,10 @@ Item {
                 onCopyRequested: clipMedia.copyMedia(card.mediaId)
                 onDragStarted: clipMedia.dragOut(view.library.dragIds(card.mediaId))
                 onDeleteRequested: view.library.deleteItem(card.mediaId, true)
+                onRestoreRequested: view.library.restoreItem(card.mediaId)
                 onMenuRequested: {
-                    cardMenu.mediaId = card.mediaId
                     cardMenu.trashed = card.trashed
+                    cardMenu.mediaId = card.mediaId
                     cardMenu.filePath = card.item.filePath
                     cardMenu.mediaType = card.item.mediaType
                     cardMenu.favorite = card.favorite
@@ -638,9 +639,9 @@ Item {
             text: {
                 if (!emptyNote.nothingYet)
                     return qsTr("Eşleşen bir şey yok")
-                return view.screenshots ? qsTr("Henüz ekran görüntüsü yok") : qsTr("Henüz klip yok")
                 if (view.trash)
                     return qsTr("Çöp kutusu boş")
+                return view.screenshots ? qsTr("Henüz ekran görüntüsü yok") : qsTr("Henüz klip yok")
             }
             font: appCore.titleFont(44)
             color: Theme.ink
@@ -785,5 +786,6 @@ Item {
         onGameRequested: gamePanel.show([cardMenu.mediaId])
         onSelectRequested: view.library.toggleSelection(cardMenu.mediaId)
         onDeleteRequested: view.library.deleteItem(cardMenu.mediaId, true)
+        onRestoreRequested: view.library.restoreItem(cardMenu.mediaId)
     }
 }

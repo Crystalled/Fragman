@@ -234,14 +234,14 @@ public:
 
     Q_INVOKABLE int enforceStorageQuota();
     int enforceStorageQuotaBytes(qint64 maxBytes);
+    // Erases what has been in the trash for longer than LibraryModel::kTrashDays.
+    int eraseOldTrash();
     Q_INVOKABLE void showOsdNotification(
         const QString& title,
         const QString& detail,
         const QString& kind = QStringLiteral("info"));
     Q_INVOKABLE void dismissOsdNotification();
 
-    // Erases what has been in the trash for longer than LibraryModel::kTrashDays.
-    int eraseOldTrash();
     Q_INVOKABLE void setStartWithSystem(bool enabled);
     Q_INVOKABLE void setStartMinimizedToTray(bool enabled);
     Q_INVOKABLE bool setRunAsAdmin(bool enabled);
@@ -388,6 +388,7 @@ private:
     std::unique_ptr<MediaEditorController> m_editorController;
     std::unique_ptr<ExportQueue> m_exportQueue;
     std::unique_ptr<ClipMedia> m_clipMedia;
+    std::unique_ptr<WindowKeys> m_windowKeys;
     std::unique_ptr<Updater> m_updater;
 
     QStringList m_detectedEncoders;
@@ -396,7 +397,6 @@ private:
     QString m_primaryGpuEncoderLabel;
     QString m_detectedCpuName;
     QString m_detectedGpuName;
-    std::unique_ptr<WindowKeys> m_windowKeys;
     QString m_recommendedEncoder = QStringLiteral("auto_gpu");
     QString m_recommendedCodec = QStringLiteral("h264");
     QString m_captureDriveFreeText = QStringLiteral("—");
