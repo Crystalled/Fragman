@@ -299,8 +299,8 @@ Item {
     }
 
     readonly property var languageOptions: [
-        { value: "en_US", label: "English" },
-        { value: "tr_TR", label: "Türkçe" }
+        { value: "en_US", label: qsTr("İngilizce") },
+        { value: "tr_TR", label: qsTr("Türkçe") }
     ]
 
     readonly property var radiusOptions: [

@@ -388,6 +388,10 @@ void AppCore::setupCaptureSubsystem()
     const CaptureConfig cfg = m_config->toCaptureConfig();
     m_captureBackend->initialize(cfg);
     refreshEncoderMetadata();
+    if (m_config->isNew()) {
+        storeRecommendedEncoding();
+        m_captureBackend->initialize(m_config->toCaptureConfig());
+    }
 
     m_screenshotService = std::make_unique<ScreenshotService>(m_config.get(), m_captureBackend.get(), this);
 

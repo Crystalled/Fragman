@@ -88,7 +88,7 @@ StagePanel {
                     note: qsTr("Arayüz ve bildirimler bu dilde olur.")
 
                     SegmentedControl {
-                        options: [{ value: "en_US", label: "English" }, { value: "tr_TR", label: "Türkçe" }]
+                        options: [{ value: "en_US", label: qsTr("İngilizce") }, { value: "tr_TR", label: qsTr("Türkçe") }]
                         currentValue: appCore.currentLanguage
                         onSelected: function(value) { appCore.setLanguage(value) }
                     }

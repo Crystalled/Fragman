@@ -398,14 +398,19 @@ void AppCore::applyRecommendedEncoding()
     if (!m_config || isUsingRecommendedEncoding()) {
         return;
     }
+    storeRecommendedEncoding();
+    syncActiveCaptureConfig(true);
+    emit captureStateChanged();
+}
+
+void AppCore::storeRecommendedEncoding()
+{
     m_config->setValue(QStringLiteral("capture"), QStringLiteral("encoder"), m_recommendedEncoder);
     refreshEncoderMetadata();
     const QString targetCodec = m_supportedCodecs.contains(m_recommendedCodec)
         ? m_recommendedCodec
         : m_supportedCodecs.first();
     m_config->setValue(QStringLiteral("capture"), QStringLiteral("codec"), targetCodec);
-    syncActiveCaptureConfig(true);
-    emit captureStateChanged();
 }
 
 }

@@ -98,7 +98,7 @@ QJsonObject ConfigManager::defaultConfigObject()
         {QStringLiteral("fps"), 60},
         {QStringLiteral("outputResolution"), QStringLiteral("native")},
         {QStringLiteral("targetClipSizeMb"), 0},
-        {QStringLiteral("replayDurationSec"), 60},
+        {QStringLiteral("replayDurationSec"), 30},
         {QStringLiteral("replayMaxRamMb"), 1024},
         {QStringLiteral("encoder"), QStringLiteral("auto_gpu")},
         {QStringLiteral("codec"), QStringLiteral("h264")},
@@ -228,7 +228,8 @@ bool ConfigManager::load()
     const QJsonObject defaults = defaultConfigObject();
     QFile file(m_configFilePath);
 
-    if (!file.exists()) {
+    m_isNew = !file.exists();
+    if (m_isNew) {
         m_root = defaults;
         QJsonObject general = m_root.value(QStringLiteral("general")).toObject();
         general.insert(QStringLiteral("introSeen"), false);
@@ -407,7 +408,7 @@ QString ConfigManager::osdSound() const
         return sound;
     }
     // Never picked here: a file chosen in an earlier version stays in use.
-    return osdSoundPath().isEmpty() ? QStringLiteral("chime") : QStringLiteral("file");
+    return osdSoundPath().isEmpty() ? QStringLiteral("off") : QStringLiteral("file");
 }
 
 QString ConfigManager::osdSoundPath() const
@@ -592,7 +593,7 @@ int ConfigManager::targetClipSizeMb() const
 
 int ConfigManager::replayDurationSec() const
 {
-    return std::clamp(value(QStringLiteral("capture"), QStringLiteral("replayDurationSec"), 60).toInt(), 5, 600);
+    return std::clamp(value(QStringLiteral("capture"), QStringLiteral("replayDurationSec"), 30).toInt(), 5, 600);
 }
 
 int ConfigManager::replayMaxRamMb() const

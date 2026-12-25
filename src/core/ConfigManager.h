@@ -77,6 +77,8 @@ public:
 
     bool load();
     bool save() const;
+    // Whether the last load found no file, which means the app runs for the first time.
+    bool isNew() const { return m_isNew; }
 
     QString configFilePath() const;
     QString language() const;
@@ -188,6 +190,7 @@ private:
     QString m_configFilePath;
     QJsonObject m_root;
     mutable QTimer m_saveTimer;
+    bool m_isNew = false;
     mutable QElapsedTimer m_lastSave;
 };
 

@@ -485,6 +485,8 @@ void TestEditor::testHomeMetricsAndEditorUiPreview()
     opts.watchdogIntervalMs = 5000;
     opts.customBackend = backend;
 
+    opts.enableNativeSystemIntegration = false;
+
     AppCore core(opts);
     QVERIFY(core.initialize());
     const QString capRoot = tempDir.filePath(QStringLiteral("Captures"));

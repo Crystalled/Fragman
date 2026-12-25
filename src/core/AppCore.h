@@ -368,6 +368,9 @@ private:
 
     Options m_options;
     QString m_logFilePath;
+    QString systemSummary() const;
+    void storeRecommendedEncoding();
+    QString recentLog() const;
     QString m_sqliteVersion;
     QString m_currentLanguage = QStringLiteral("en_US");
 
