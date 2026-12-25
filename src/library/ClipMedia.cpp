@@ -28,6 +28,9 @@ constexpr int kWaveformBars = 360;
 constexpr int kSampleRate = 4000;
 constexpr int kSamplesPerPeak = kSampleRate / 50;
 constexpr int kMaxCachedWaveforms = 600;
+constexpr int kMaxCachedPosters = 30;
+constexpr int kPosterWidth = 1600;
+constexpr int kPosterHeight = 900;
 
 void boxBlurLine(const QRgb* in, QRgb* out, int length, int inStep, int outStep, int radius)
 {
@@ -100,6 +103,7 @@ ClipMedia::ClipMedia(Database* db, ExportQueue* exports, LibraryModel* library, 
     , m_cacheDir(std::move(cacheDir))
 {
     m_pool.setMaxThreadCount(1);
+    m_posterPool.setMaxThreadCount(1);
     if (!m_exports) {
         return;
     }
@@ -127,10 +131,14 @@ ClipMedia::~ClipMedia()
 {
     m_stopping = true;
     m_pool.clear();
+    m_posterPool.clear();
     m_pool.waitForDone();
+    m_posterPool.waitForDone();
 }
 
 QList<qreal> ClipMedia::waveform() const { return m_waveform; }
+qint64 ClipMedia::posterId() const { return m_posterId; }
+QUrl ClipMedia::posterUrl() const { return m_posterUrl; }
 bool ClipMedia::isCopying() const { return m_copyJobId != 0; }
 bool ClipMedia::ownsJob(int jobId) const { return jobId != 0 && jobId == m_copyJobId; }
 
@@ -267,12 +275,49 @@ void ClipMedia::loadWaveform(qint64 mediaId)
     });
 }
 
+void ClipMedia::loadPoster(qint64 mediaId)
+{
+    if (mediaId == m_posterId) {
+        return;
+    }
+    m_posterId = mediaId;
+    m_posterUrl.clear();
+    m_posterPool.clear();
+    const std::optional<MediaItem> item = m_db && mediaId > 0 ? m_db->getById(mediaId) : std::nullopt;
+    if (item && item->mediaType != QStringLiteral("screenshot")) {
+        const QString path = QDir(m_cacheDir).filePath(
+            QStringLiteral("%1-%2.webp").arg(mediaId).arg(QFileInfo(item->filePath).size()));
+        if (QFileInfo(path).size() > 0) {
+            m_posterUrl = QUrl::fromLocalFile(path);
+        } else {
+            m_posterPool.start([this, mediaId, path, source = item->filePath]() {
+                if (m_stopping
+                    || !Thumbnailer::generateVideoThumbnail(source, path, QString(), kPosterWidth, kPosterHeight)) {
+                    return;
+                }
+                trimCache();
+                QMetaObject::invokeMethod(this, [this, mediaId, path]() {
+                    if (mediaId == m_posterId) {
+                        m_posterUrl = QUrl::fromLocalFile(path);
+                        emit posterChanged();
+                    }
+                }, Qt::QueuedConnection);
+            });
+        }
+    }
+    emit posterChanged();
+}
+
 void ClipMedia::trimCache() const
 {
-    const QFileInfoList files = QDir(m_cacheDir).entryInfoList({QStringLiteral("*.wave")}, QDir::Files, QDir::Time);
-    for (qsizetype i = kMaxCachedWaveforms; i < files.size(); ++i) {
-        QFile::remove(files.at(i).absoluteFilePath());
-    }
+    const auto keepNewest = [this](const QString& pattern, int count) {
+        const QFileInfoList files = QDir(m_cacheDir).entryInfoList({pattern}, QDir::Files, QDir::Time);
+        for (qsizetype i = count; i < files.size(); ++i) {
+            QFile::remove(files.at(i).absoluteFilePath());
+        }
+    };
+    keepNewest(QStringLiteral("*.wave"), kMaxCachedWaveforms);
+    keepNewest(QStringLiteral("*.webp"), kMaxCachedPosters);
 }
 
 void ClipMedia::copyMedia(qint64 mediaId)

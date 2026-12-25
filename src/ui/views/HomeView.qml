@@ -61,11 +61,16 @@ Item {
         elide: Text.ElideRight
     }
 
+    function clipCount(count) {
+        return count === 1 ? qsTr("1 klip") : qsTr("%1 klip").arg(count)
+    }
+
     component Picture: Item {
         id: picture
 
         property var item: null
         property int badgeSize: 16
+        property url sharper: ""
         readonly property bool hovered: pictureMouse.containsMouse
 
         signal clicked()
@@ -80,6 +85,13 @@ Item {
             source: picture.item ? picture.item.thumbnailUrl || "" : ""
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
+        }
+        Image {
+            anchors.fill: parent
+            source: picture.sharper
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            mipmap: true
         }
         Rectangle {
             visible: durationText.text.length > 0
@@ -256,7 +268,7 @@ Item {
                             if (!view.session)
                                 return ""
                             const time = view.sessionIndex === 0 ? view.session.day + ", " + view.session.time : view.session.time
-                            return [view.session.game, time, qsTr("%1 klip").arg(view.session.clips.length), view.session.size]
+                            return [view.session.game, time, view.clipCount(view.session.clips.length), view.session.size]
                                 .filter(part => part.length > 0).join(" · ")
                         }
                     }
@@ -279,6 +291,12 @@ Item {
                     height: middle.heroHeight
                     item: view.latest
                     badgeSize: 21
+                    sharper: view.latest && clipMedia.posterId === view.latest.mediaId ? clipMedia.posterUrl : ""
+
+                    readonly property real posterFor: view.latest ? view.latest.mediaId : 0
+                    onPosterForChanged: clipMedia.loadPoster(hero.posterFor)
+                    Component.onCompleted: clipMedia.loadPoster(hero.posterFor)
+
                     onClicked: view.openRequested(view.latest.mediaId)
 
                     Rectangle {
@@ -418,7 +436,8 @@ Item {
                     StageButton {
                         visible: view.session !== null && view.session.clips.length > 1 + middle.rows
                         implicitHeight: 32
-                        text: view.session ? qsTr("%1 klip daha").arg(view.session.clips.length - 1 - middle.rows) : ""
+                        readonly property int rest: view.session ? view.session.clips.length - 1 - middle.rows : 0
+                        text: rest === 1 ? qsTr("1 klip daha") : qsTr("%1 klip daha").arg(rest)
                         onClicked: view.pageRequested(0)
                     }
                 }
@@ -471,7 +490,7 @@ Item {
                                     }
                                     Note {
                                         width: parent.width
-                                        text: sessionEntry.modelData.time + " · " + qsTr("%1 klip").arg(sessionEntry.modelData.clips.length)
+                                        text: sessionEntry.modelData.time + " · " + view.clipCount(sessionEntry.modelData.clips.length)
                                         font.pixelSize: 13
                                         color: sessionEntry.active ? Theme.primary : Theme.faint
                                     }

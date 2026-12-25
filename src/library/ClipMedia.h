@@ -27,6 +27,8 @@ class ClipMedia : public QObject {
     Q_OBJECT
 
     Q_PROPERTY(QList<qreal> waveform READ waveform NOTIFY waveformChanged)
+    Q_PROPERTY(qint64 posterId READ posterId NOTIFY posterChanged)
+    Q_PROPERTY(QUrl posterUrl READ posterUrl NOTIFY posterChanged)
     Q_PROPERTY(bool copying READ isCopying NOTIFY copyStateChanged)
 
 public:
@@ -34,10 +36,14 @@ public:
     ~ClipMedia() override;
 
     QList<qreal> waveform() const;
+    qint64 posterId() const;
+    QUrl posterUrl() const;
     bool isCopying() const;
     bool ownsJob(int jobId) const;
 
     Q_INVOKABLE void loadWaveform(qint64 mediaId);
+    // A picture large enough for the home page; the library thumbnails are made for small cards.
+    Q_INVOKABLE void loadPoster(qint64 mediaId);
     Q_INVOKABLE void copyRange(qint64 mediaId, qint64 startMs, qint64 endMs, int targetSizeMb = 0);
     Q_INVOKABLE void copyMedia(qint64 mediaId);
     Q_INVOKABLE void copyText(const QString& text) const;
@@ -47,6 +53,7 @@ public:
 
 signals:
     void waveformChanged();
+    void posterChanged();
     void copyStateChanged();
     void copied(qint64 mediaId);
     void copyFailed(qint64 mediaId);
@@ -60,9 +67,12 @@ private:
     LibraryModel* m_library = nullptr;
     QString m_cacheDir;
     QThreadPool m_pool;
+    QThreadPool m_posterPool;
     std::atomic<bool> m_stopping{false};
     qint64 m_waveformId = 0;
     QList<qreal> m_waveform;
+    qint64 m_posterId = 0;
+    QUrl m_posterUrl;
     int m_copyJobId = 0;
     qint64 m_copyMediaId = 0;
     QString m_copyKey;
