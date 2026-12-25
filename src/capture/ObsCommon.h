@@ -63,10 +63,14 @@ ObsReplayOutputSpec buildReplaySpec(const CaptureConfig& cfg, int seconds, int m
 ObsRecordingOutputSpec buildRecordingSpec(const CaptureConfig& cfg);
 std::string sanitizeFilenameComponent(std::string_view raw);
 // Without a game the file goes to the output folder itself and is named after the app.
+// 'taken' are paths that were given out before and may not exist as files yet.
 std::string buildOutputFilePath(
     const CaptureConfig& cfg,
     std::string_view game,
-    std::string_view timestampOverride = {});
+    std::string_view timestampOverride = {},
+    const std::vector<std::string>& taken = {});
+// Keeps the paths given out last.
+void rememberOutputPath(std::vector<std::string>& taken, const std::string& path);
 bool isNonGameProcess(std::string_view exeName);
 bool evaluateGameCaptureFallback(std::int64_t elapsedMs, bool hasFrame);
 float gainDbToMultiplier(double gainDb);

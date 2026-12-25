@@ -114,7 +114,7 @@ private:
     mutable std::timed_mutex m_mutex;
     CaptureConfig m_config;
     std::string m_gameName;
-    std::string m_lastOutputPath;
+    std::vector<std::string> m_outputPaths;
     EncoderCapabilities m_cachedCaps;
     std::atomic<bool> m_initialized{false};
     std::atomic<bool> m_libobsLoaded{false};

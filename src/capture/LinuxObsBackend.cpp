@@ -618,9 +618,11 @@ void addTrailingSlash(std::string& path)
 }
 
 // The replay buffer reads these again for every clip it writes.
-std::string nameNextReplay(obs_output_t* output, const CaptureConfig& cfg, const std::string& game)
+void nameNextReplay(
+    obs_output_t* output, const CaptureConfig& cfg, const std::string& game, std::vector<std::string>& taken)
 {
-    const std::string path = obs_common::buildOutputFilePath(cfg, game);
+    const std::string path = obs_common::buildOutputFilePath(cfg, game, {}, taken);
+    obs_common::rememberOutputPath(taken, path);
     const std::filesystem::path target = path;
     std::error_code ec;
     std::filesystem::create_directories(target.parent_path(), ec);
@@ -629,7 +631,6 @@ std::string nameNextReplay(obs_output_t* output, const CaptureConfig& cfg, const
     obs_data_set_string(settings, "format", target.stem().string().c_str());
     obs_output_update(output, settings);
     obs_data_release(settings);
-    return path;
 }
 
 std::string outputError(const char* prefix, obs_output_t* output)
@@ -1980,7 +1981,7 @@ void LinuxObsBackend::setGameName(const std::string& game)
 std::string LinuxObsBackend::lastOutputPath() const
 {
     const std::unique_lock<std::timed_mutex> lock(m_mutex, std::chrono::milliseconds(1000));
-    return lock.owns_lock() ? m_lastOutputPath : std::string();
+    return lock.owns_lock() && !m_outputPaths.empty() ? m_outputPaths.back() : std::string();
 }
 
 bool LinuxObsBackend::saveReplay()
@@ -2026,7 +2027,7 @@ bool LinuxObsBackend::saveReplayFrom(obs_output* const& output)
     if (!ph) {
         return false;
     }
-    m_lastOutputPath = nameNextReplay(output, m_config, m_gameName);
+    nameNextReplay(output, m_config, m_gameName, m_outputPaths);
     calldata_t cd{};
     const bool ok = proc_handler_call(ph, "save", &cd);
     calldata_free(&cd);
@@ -2062,7 +2063,7 @@ bool LinuxObsBackend::startRecordingLocked()
     }
 
 #if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
-    const std::string outPath = obs_common::buildOutputFilePath(m_config, m_gameName);
+    const std::string outPath = obs_common::buildOutputFilePath(m_config, m_gameName, {}, m_outputPaths);
     const std::string outDir = std::filesystem::path(outPath).parent_path().string();
     if (!prepareOutputDirectoryLocked(outDir) || !hasFreeSpaceLocked(outDir)) {
         releasePipelineIfIdle();
@@ -2117,7 +2118,7 @@ bool LinuxObsBackend::startRecordingLocked()
         return false;
     }
 
-    m_lastOutputPath = outPath;
+    obs_common::rememberOutputPath(m_outputPaths, outPath);
     m_recordingActive = true;
     m_lastError.clear();
     m_health = m_waitingForPortalFrames ? CaptureHealth::PortalPending : CaptureHealth::Healthy;

@@ -105,7 +105,7 @@ private:
     mutable std::mutex m_tokenMutex;
     CaptureConfig m_config;
     std::string m_gameName;
-    std::string m_lastOutputPath;
+    std::vector<std::string> m_outputPaths;
     EncoderCapabilities m_cachedCaps;
     mutable std::string m_restoreToken;
     std::atomic<bool> m_initialized{false};

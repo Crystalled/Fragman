@@ -331,9 +331,11 @@ bool canStandardWasapiLoopbackInitialize(const std::string& deviceIdUtf8, HRESUL
 }
 
 // The replay buffer reads these again for every clip it writes.
-std::string nameNextReplay(obs_output_t* output, const CaptureConfig& cfg, const std::string& game)
+void nameNextReplay(
+    obs_output_t* output, const CaptureConfig& cfg, const std::string& game, std::vector<std::string>& taken)
 {
-    const std::string path = obs_common::buildOutputFilePath(cfg, game);
+    const std::string path = obs_common::buildOutputFilePath(cfg, game, {}, taken);
+    obs_common::rememberOutputPath(taken, path);
     const std::filesystem::path target = pathFromUtf8(path);
     std::error_code ec;
     std::filesystem::create_directories(target.parent_path(), ec);
@@ -342,7 +344,6 @@ std::string nameNextReplay(obs_output_t* output, const CaptureConfig& cfg, const
     obs_data_set_string(settings, "format", pathToUtf8(target.stem()).c_str());
     obs_output_update(output, settings);
     obs_data_release(settings);
-    return path;
 }
 
 void stopAndReleaseObsOutput(obs_output_t*& output, bool allowFastForceStop = false)
@@ -1861,7 +1862,7 @@ void WindowsObsBackend::setGameName(const std::string& game)
 std::string WindowsObsBackend::lastOutputPath() const
 {
     const std::unique_lock<std::timed_mutex> lock(m_mutex, std::chrono::milliseconds(1000));
-    return lock.owns_lock() ? m_lastOutputPath : std::string();
+    return lock.owns_lock() && !m_outputPaths.empty() ? m_outputPaths.back() : std::string();
 }
 
 bool WindowsObsBackend::saveReplay()
@@ -1879,7 +1880,7 @@ bool WindowsObsBackend::saveReplay()
     if (!ph) {
         return false;
     }
-    m_lastOutputPath = nameNextReplay(m_replayOutput, m_config, m_gameName);
+    nameNextReplay(m_replayOutput, m_config, m_gameName, m_outputPaths);
     calldata_t cd{};
     const bool ok = proc_handler_call(ph, "save", &cd);
     calldata_free(&cd);
@@ -1900,7 +1901,7 @@ bool WindowsObsBackend::saveLongReplay()
     if (!ph) {
         return false;
     }
-    m_lastOutputPath = nameNextReplay(m_longReplayOutput, m_config, m_gameName);
+    nameNextReplay(m_longReplayOutput, m_config, m_gameName, m_outputPaths);
     calldata_t cd{};
     const bool ok = proc_handler_call(ph, "save", &cd);
     calldata_free(&cd);
@@ -1933,7 +1934,7 @@ bool WindowsObsBackend::startRecordingLocked()
     }
 
 #if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
-    const std::string outPath = buildOutputFilePath(m_config, m_gameName);
+    const std::string outPath = obs_common::buildOutputFilePath(m_config, m_gameName, {}, m_outputPaths);
     std::error_code ec;
     std::filesystem::create_directories(pathFromUtf8(outPath).parent_path(), ec);
 
@@ -1982,7 +1983,7 @@ bool WindowsObsBackend::startRecordingLocked()
         return false;
     }
 
-    m_lastOutputPath = outPath;
+    obs_common::rememberOutputPath(m_outputPaths, outPath);
     m_recordingActive = true;
     m_health = CaptureHealth::Healthy;
     return true;

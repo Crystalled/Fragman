@@ -231,7 +231,8 @@ std::string sanitizeFilenameComponent(std::string_view raw)
 std::string buildOutputFilePath(
     const CaptureConfig& cfg,
     std::string_view game,
-    std::string_view timestampOverride)
+    std::string_view timestampOverride,
+    const std::vector<std::string>& taken)
 {
     const std::string gameName = game.empty() ? std::string("Fragman") : sanitizeFilenameComponent(game);
 
@@ -257,10 +258,23 @@ std::string buildOutputFilePath(
     const std::string ext = cfg.useHybridMp4 ? ".mp4" : ".mkv";
     std::filesystem::path target = dir / pathFromUtf8(pattern + ext);
     std::error_code ec;
-    for (int n = 2; n < 1000 && std::filesystem::exists(target, ec); ++n) {
+    const auto isTaken = [&]() {
+        return std::filesystem::exists(target, ec) ||
+            std::find(taken.begin(), taken.end(), pathToUtf8(target.lexically_normal())) != taken.end();
+    };
+    for (int n = 2; n < 1000 && isTaken(); ++n) {
         target = dir / pathFromUtf8(pattern + "_" + std::to_string(n) + ext);
     }
     return pathToUtf8(target.lexically_normal());
+}
+
+void rememberOutputPath(std::vector<std::string>& taken, const std::string& path)
+{
+    constexpr std::size_t kKept = 16;
+    taken.push_back(path);
+    if (taken.size() > kKept) {
+        taken.erase(taken.begin());
+    }
 }
 
 bool isNonGameProcess(std::string_view exeName)
