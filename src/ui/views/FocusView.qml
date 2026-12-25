@@ -284,6 +284,7 @@ Item {
 
     Shortcut {
         sequences: ["Space"]
+        autoRepeat: false
         enabled: view.keysEnabled && !view.screenshots
         onActivated: spaceHold.press()
     }
@@ -465,7 +466,6 @@ Item {
                 onTwice: view.fullscreenRequested()
             }
 
-            PlayPulse {
             Rectangle {
                 objectName: "focusFastBadge"
                 visible: spaceHold.fast
@@ -485,6 +485,7 @@ Item {
                 }
             }
 
+            PlayPulse {
                 id: playPulse
                 objectName: "focusPlayPulse"
             }
@@ -913,6 +914,10 @@ Item {
                             if (!cell.current)
                                 editorController.openMedia(cell.mediaId)
                         }
+                    }
+
+                    FileDrag {
+                        onStarted: clipMedia.dragOut([cell.mediaId])
                     }
                 }
             }

@@ -552,6 +552,7 @@ Item {
                 onSelectionToggled: view.library.toggleSelection(card.mediaId)
                 onFavoriteToggled: libraryModel.toggleFavorite(card.mediaId)
                 onCopyRequested: clipMedia.copyMedia(card.mediaId)
+                onDragStarted: clipMedia.dragOut(view.library.dragIds(card.mediaId))
                 onDeleteRequested: view.library.deleteItem(card.mediaId, true)
                 onMenuRequested: {
                     cardMenu.mediaId = card.mediaId

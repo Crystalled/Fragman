@@ -93,6 +93,10 @@ Item {
             asynchronous: true
             mipmap: true
         }
+        FileDrag {
+            enabled: picture.item !== null
+            onStarted: clipMedia.dragOut([picture.item.mediaId])
+        }
         Rectangle {
             visible: durationText.text.length > 0
             anchors.right: parent.right

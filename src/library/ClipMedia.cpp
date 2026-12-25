@@ -5,6 +5,15 @@
 #include "library/LibraryModel.h"
 #include "library/Thumbnailer.h"
 
+#include <QCursor>
+#include <QDrag>
+#include <QMimeData>
+#include <QMouseEvent>
+#include <QPixmap>
+#include <QPointer>
+#include <QTimer>
+#include <QWindow>
+#include <memory>
 #include <QClipboard>
 #include <QDir>
 #include <QElapsedTimer>
@@ -353,6 +362,49 @@ void ClipMedia::copyRange(qint64 mediaId, qint64 startMs, qint64 endMs, int targ
         return;
     }
     emit copyStateChanged();
+}
+
+void ClipMedia::dragOut(const QVariantList& mediaIds)
+{
+    auto mime = std::make_unique<QMimeData>();
+    QList<QUrl> urls;
+    QImage picture;
+    for (const QVariant& id : mediaIds) {
+        const auto item = m_db ? m_db->getById(id.toLongLong()) : std::nullopt;
+        if (item && QFileInfo::exists(item->filePath)) {
+            urls.append(QUrl::fromLocalFile(item->filePath));
+            if (picture.isNull()) {
+                picture = QImage(item->thumbnailPath);
+            }
+        }
+    }
+    QWindow* window = QGuiApplication::focusWindow();
+    if (urls.isEmpty() || !window) {
+        return;
+    }
+    mime->setUrls(urls);
+    // The drag runs its own event loop, so the handler that asked for it has to return first.
+    QTimer::singleShot(0, window, [window, picture, data = mime.release()]() {
+        auto* drag = new QDrag(window);
+        drag->setMimeData(data);
+        if (!picture.isNull()) {
+            constexpr int kWidth = 160;
+            QPixmap preview = QPixmap::fromImage(picture.scaledToWidth(
+                qRound(kWidth * window->devicePixelRatio()), Qt::SmoothTransformation));
+            preview.setDevicePixelRatio(window->devicePixelRatio());
+            drag->setPixmap(preview);
+            drag->setHotSpot(QPoint(kWidth / 2, 20));
+        }
+        const QPointer<QWindow> guard(window);
+        drag->exec(Qt::CopyAction, Qt::CopyAction);
+        if (guard) {
+            // The release went to the program that took the files.
+            const QPointF global = QCursor::pos();
+            QMouseEvent release(QEvent::MouseButtonRelease, guard->mapFromGlobal(global), global,
+                                Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(guard, &release);
+        }
+    });
 }
 
 void ClipMedia::copyText(const QString& text) const

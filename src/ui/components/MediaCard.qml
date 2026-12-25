@@ -22,6 +22,7 @@ Item {
     signal favoriteToggled()
     signal copyRequested()
     signal deleteRequested()
+    signal dragStarted()
 
     HoverHandler {
         id: hover
@@ -102,6 +103,10 @@ Item {
                 else
                     card.opened()
             }
+        }
+
+        FileDrag {
+            onStarted: card.dragStarted()
         }
 
         Rectangle {

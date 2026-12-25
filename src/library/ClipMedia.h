@@ -46,6 +46,8 @@ public:
     Q_INVOKABLE void loadPoster(qint64 mediaId);
     Q_INVOKABLE void copyRange(qint64 mediaId, qint64 startMs, qint64 endMs, int targetSizeMb = 0);
     Q_INVOKABLE void copyMedia(qint64 mediaId);
+    // Starts dragging the files out of the window, onto the desktop or into another program.
+    Q_INVOKABLE void dragOut(const QVariantList& mediaIds);
     Q_INVOKABLE void copyText(const QString& text) const;
     Q_INVOKABLE static QString backdropUrl(const QString& thumbnailUrl);
 

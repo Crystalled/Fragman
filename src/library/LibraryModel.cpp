@@ -386,6 +386,39 @@ QString LibraryModel::formattedScopeSize() const
     return formatBytes(m_scopeSizeBytes);
 }
 
+QVariantList LibraryModel::selectedItems() const
+{
+    QList<MediaItem> chosen;
+    for (const qint64 id : m_selectedIds) {
+        if (const auto item = m_db ? m_db->getById(id) : std::nullopt) {
+            chosen.append(*item);
+        }
+    }
+    std::sort(chosen.begin(), chosen.end(), [](const MediaItem& a, const MediaItem& b) { return a.createdAtMs < b.createdAtMs; });
+    QVariantList list;
+    for (const MediaItem& item : std::as_const(chosen)) {
+        list.append(QVariantMap{
+            {QStringLiteral("mediaId"), item.id},
+            {QStringLiteral("title"), media_text::title(item)},
+            {QStringLiteral("thumbnailUrl"), item.thumbnailPath.isEmpty() ? QString() : QUrl::fromLocalFile(item.thumbnailPath).toString()},
+            {QStringLiteral("durationMs"), item.durationMs},
+            {QStringLiteral("duration"), formatDuration(item.durationMs)},
+        });
+    }
+    return list;
+}
+
+QVariantList LibraryModel::dragIds(qint64 mediaId) const
+{
+    QVariantList ids;
+    if (m_selectedIds.contains(mediaId)) {
+        for (const QVariant& item : selectedItems()) {
+            ids.append(item.toMap().value(QStringLiteral("mediaId")));
+        }
+    }
+    return ids.isEmpty() ? QVariantList{mediaId} : ids;
+}
+
 int LibraryModel::selectedCount() const
 {
     return m_selectedIds.size();
