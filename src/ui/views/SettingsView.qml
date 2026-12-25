@@ -93,7 +93,7 @@ Item {
 
     readonly property var captureMethodOptions: [
         { value: "monitor_auto", label: Qt.platform.os === "windows" ? qsTr("Ekran (DXGI)") : qsTr("Ekran (PipeWire)") },
-        { value: "window_wgc", label: Qt.platform.os === "windows" ? qsTr("Pencere (WGC)") : qsTr("Pencere (PipeWire)") },
+        { value: "window_wgc", label: Qt.platform.os === "windows" ? qsTr("Ekran (WGC)") : qsTr("Pencere (PipeWire)") },
         { value: "game_capture", label: qsTr("Oyun") }
     ]
 
@@ -188,6 +188,9 @@ Item {
         return items
     }
 
+    readonly property bool capturesScreen: configManager.captureMethod === "monitor_auto"
+        || (Qt.platform.os === "windows" && configManager.captureMethod === "window_wgc")
+
     function captureMethodDescription(method) {
         if (Qt.platform.os !== "windows") {
             if (method === "window_wgc")
@@ -197,7 +200,7 @@ Item {
             return qsTr("Ekran (PipeWire): Seçili ekranın tamamını PipeWire portalı üzerinden yakalar. Anti-Cheat sistemleriyle tam uyumludur ve en kararlı seçenektir.")
         }
         if (method === "window_wgc")
-            return qsTr("Pencere (WGC): Yalnızca seçtiğiniz pencereyi oyuna müdahale etmeden yakalar; masaüstü ve diğer pencereler görünmez.")
+            return qsTr("Ekran (WGC): Seçili ekranı Windows’un kendi yakalama yoluyla kaydeder. Ekran (DXGI) siyah görüntü verirse bunu seç.")
         if (method === "game_capture")
             return qsTr("Oyun: Tam ekran DirectX/Vulkan oyunlarını doğrudan en düşük gecikmeyle yakalar; bazı hile koruma (Anti-Cheat) sistemleri engelleyebilir.")
         return qsTr("Ekran (DXGI): Seçili ekranın tamamını oyuna müdahale etmeden yakalar. Anti-Cheat sistemleriyle tam uyumludur ve en kararlı seçenektir.")
@@ -811,11 +814,11 @@ Item {
                 }
 
                 RowDivider {
-                    visible: configManager.captureMethod === "monitor_auto" && appCore.availableMonitors.length > 0
+                    visible: view.capturesScreen && appCore.availableMonitors.length > 0
                 }
 
                 SettingRow {
-                    visible: configManager.captureMethod === "monitor_auto" && appCore.availableMonitors.length > 0
+                    visible: view.capturesScreen && appCore.availableMonitors.length > 0
                     titleText: qsTr("Hedef monitör")
                     descriptionText: qsTr("Ekran yakalama modunda kaydedilecek monitörü seçin.")
 

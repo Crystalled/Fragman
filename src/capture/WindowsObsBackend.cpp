@@ -845,18 +845,18 @@ bool WindowsObsBackend::ensureActivePipeline()
 
     const char* videoSourceId = (m_activeMethod == CaptureMethod::GameCaptureSignedHook)
         ? "game_capture"
-        : (m_activeMethod == CaptureMethod::WindowWgc ? "window_capture" : "monitor_capture");
+        : "monitor_capture";
 
     obs_data_t* vSettings = obs_data_create();
-    if (m_activeMethod == CaptureMethod::DxgiOrWgcMonitor) {
+    if (m_activeMethod != CaptureMethod::GameCaptureSignedHook) {
         if (!selectedMonitorId.empty()) {
             obs_data_set_string(vSettings, "monitor_id", selectedMonitorId.c_str());
         }
-        obs_data_set_int(vSettings, "method", m_forceMonitorWgc ? 2 : 0);
+        obs_data_set_int(vSettings, "method", m_forceMonitorWgc || m_activeMethod == CaptureMethod::WindowWgc ? 2 : 0);
         obs_data_set_bool(vSettings, "capture_cursor", true);
         // Keeps the colours of an HDR desktop as they look on the screen when the clip itself is SDR.
         obs_data_set_bool(vSettings, "force_sdr", !m_config.hdrEnabled);
-    } else if (m_activeMethod == CaptureMethod::GameCaptureSignedHook) {
+    } else {
         obs_data_set_string(vSettings, "capture_mode", "any_fullscreen");
         obs_data_set_bool(vSettings, "capture_cursor", true);
         obs_data_set_bool(vSettings, "sli_compatibility", false);
@@ -865,9 +865,6 @@ bool WindowsObsBackend::ensureActivePipeline()
         obs_data_set_bool(vSettings, "limit_framerate", false);
         obs_data_set_bool(vSettings, "anti_cheat_hook", true);
         obs_data_set_string(vSettings, "rgb10a2_space", m_config.hdrEnabled ? "2100pq" : "srgb");
-    } else if (m_activeMethod == CaptureMethod::WindowWgc) {
-        obs_data_set_int(vSettings, "method", 2);
-        obs_data_set_bool(vSettings, "cursor", true);
     }
     m_videoSource = obs_source_create(videoSourceId, "fragman_video", vSettings, nullptr);
     obs_data_release(vSettings);
