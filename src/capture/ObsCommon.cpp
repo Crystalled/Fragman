@@ -1,5 +1,7 @@
 #include "capture/ObsCommon.h"
 
+#include "capture/AudioRouting.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -285,6 +287,11 @@ bool isNonGameProcess(std::string_view exeName)
         ? exeName
         : exeName.substr(lastSlash + 1);
     if (file.empty()) {
+        return true;
+    }
+
+    // Browsers, players, launchers and chat apps that also get their own audio track.
+    if (audio_routing::roleForProgram(file) != AudioTrackRole::Game) {
         return true;
     }
 
