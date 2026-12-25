@@ -293,7 +293,12 @@ Item {
             color: Theme.ink
         }
         Text {
-            text: (view.screenshots ? qsTr("%1 görüntü diskte") : qsTr("%1 klip diskte")).arg(view.library.sectionCounts.all || 0)
+            text: {
+                const count = view.library.sectionCounts.all || 0
+                if (count === 1)
+                    return view.screenshots ? qsTr("1 görüntü diskte") : qsTr("1 klip diskte")
+                return (view.screenshots ? qsTr("%1 görüntü diskte") : qsTr("%1 klip diskte")).arg(count)
+            }
             font.family: Theme.fontSans
             font.pixelSize: 13
             color: Theme.faint
