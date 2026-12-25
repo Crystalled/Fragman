@@ -25,7 +25,7 @@ Item {
     readonly property var player: playerLoader.item
     readonly property bool playing: view.player !== null && view.player.playing
     readonly property bool compact: view.width < 1280
-    readonly property bool narrow: view.width < 1000
+    readonly property bool narrow: view.width < 1120
     readonly property bool deckInUse: trimBar.dragging || volumeSlider.pressed || itemMenu.visible || view.editingTitle
         || clipMedia.copying || copiedTimer.running
     readonly property int sideMargin: 28
@@ -42,6 +42,7 @@ Item {
         { value: 20, label: qsTr("En fazla %1 MB").arg(20) },
         { value: 50, label: qsTr("En fazla %1 MB").arg(50) }
     ]
+    readonly property int copyLimitIndex: Math.max(0, view.copyLimits.findIndex(limit => limit.value === view.copyLimitMb))
 
     signal closeRequested()
     signal editRequested(real mediaId)
@@ -99,6 +100,16 @@ Item {
 
     function step(delta) {
         view.openRow(view.row < 0 ? 0 : view.row + delta)
+    }
+
+    // In full screen a clip is being watched, so the arrow keys move inside it.
+    function arrowKey(direction) {
+        if (view.fullscreen && !view.screenshots) {
+            if (view.player)
+                view.player.seekRelative(direction * 5)
+        } else {
+            view.step(direction)
+        }
     }
 
     function copyCurrent() {
@@ -218,12 +229,12 @@ Item {
     Shortcut {
         sequences: ["Left"]
         enabled: view.keysEnabled
-        onActivated: view.step(-1)
+        onActivated: view.arrowKey(-1)
     }
     Shortcut {
         sequences: ["Right"]
         enabled: view.keysEnabled
-        onActivated: view.step(1)
+        onActivated: view.arrowKey(1)
     }
     Shortcut {
         sequences: ["Shift+Left"]
@@ -395,7 +406,7 @@ Item {
     }
 
     component SideArrow: StageButton {
-        visible: !view.fullscreen && !view.marking
+        visible: !view.marking && !(view.fullscreen && (view.cursorHidden || !enabled))
         solid: true
         implicitWidth: 44
         implicitHeight: 72
@@ -408,7 +419,7 @@ Item {
         anchors.leftMargin: Math.max(20, stage.x + picture.x - width - 18)
         enabled: view.row > 0
         glyph: "back"
-        tip: qsTr("Önceki (←)")
+        tip: view.fullscreen && !view.screenshots ? qsTr("Önceki klip") : qsTr("Önceki (←)")
         onClicked: view.step(-1)
     }
 
@@ -418,7 +429,7 @@ Item {
         anchors.rightMargin: Math.max(20, view.width - stage.x - picture.x - picture.width - width - 18)
         enabled: view.row >= 0 && view.row < view.strip.count - 1
         glyph: "forward"
-        tip: qsTr("Sonraki (→)")
+        tip: view.fullscreen && !view.screenshots ? qsTr("Sonraki klip") : qsTr("Sonraki (→)")
         onClicked: view.step(1)
     }
 
@@ -478,7 +489,8 @@ Item {
                     visible: !view.screenshots
                     Layout.leftMargin: 6
                     Layout.rightMargin: 10
-                    text: trimBar.timeText(editorController.currentPlaybackMs) + " / " + trimBar.timeText(editorController.durationMs)
+                    text: trimBar.timeText(editorController.currentPlaybackMs)
+                        + (view.narrow ? "" : " / " + trimBar.timeText(editorController.durationMs))
                     font.family: Theme.fontSans
                     font.pixelSize: 15
                     font.weight: Font.DemiBold
@@ -496,7 +508,7 @@ Item {
                         visible: !view.editingTitle
                         width: Math.min(implicitWidth, parent.width)
                         text: editorController.title
-                        font: appCore.titleFont(view.narrow ? 24 : 30)
+                        font: appCore.titleFont(view.narrow ? 22 : 30)
                         color: Theme.ink
                         elide: Text.ElideRight
 
@@ -508,7 +520,7 @@ Item {
                     }
 
                     Text {
-                        visible: !view.editingTitle && width > 60
+                        visible: !view.editingTitle && width > 110
                         anchors.left: titleText.right
                         anchors.leftMargin: 12
                         anchors.right: parent.right
@@ -652,13 +664,16 @@ Item {
                 DarkComboBox {
                     objectName: "focusCopyLimit"
                     visible: !view.screenshots
-                    Layout.preferredWidth: view.narrow ? 146 : 164
+                    Layout.preferredWidth: view.narrow ? 112 : 164
                     Layout.preferredHeight: 42
                     boldDisplay: true
                     model: view.copyLimits
                     textRole: "label"
                     valueRole: "value"
-                    currentIndex: Math.max(0, view.copyLimits.findIndex(limit => limit.value === view.copyLimitMb))
+                    currentIndex: view.copyLimitIndex
+                    popup.width: 164
+                    displayText: !view.narrow ? view.copyLimits[view.copyLimitIndex].label
+                        : (view.copyLimitMb > 0 ? "≤ " + view.copyLimitMb + " MB" : qsTr("Sınırsız"))
                     onActivated: function(idx) { view.copyLimitPicked(view.copyLimits[idx].value) }
                 }
                 StageButton {
