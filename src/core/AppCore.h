@@ -21,6 +21,7 @@
 class QAction;
 class QLocalServer;
 class QLockFile;
+class QLabel;
 class QMenu;
 class QQmlApplicationEngine;
 class QQuickWindow;
@@ -436,13 +437,15 @@ private:
     std::unique_ptr<QSystemTrayIcon> m_trayIcon;
     std::unique_ptr<QMenu> m_trayMenu;
     QAction* m_openAction = nullptr;
-    QAction* m_teardownAction = nullptr;
+    QLabel* m_trayStatus = nullptr;
     QAction* m_toggleReplayAction = nullptr;
     QAction* m_saveReplayAction = nullptr;
     QAction* m_toggleRecordAction = nullptr;
     QAction* m_captureFullscreenAction = nullptr;
     QAction* m_captureRegionAction = nullptr;
-    QAction* m_statusAction = nullptr;
+    QAction* m_openFolderAction = nullptr;
+    QAction* m_openSettingsAction = nullptr;
+    QAction* m_updateAction = nullptr;
     QAction* m_quitAction = nullptr;
 
     std::mutex m_reconfigMutex;

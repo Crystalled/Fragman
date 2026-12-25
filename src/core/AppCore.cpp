@@ -44,6 +44,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QLockFile>
+#include <QLabel>
 #include <QMenu>
 #include <QPainter>
 #include <QPixmap>
@@ -55,6 +56,7 @@
 #include <QStandardPaths>
 #include <QStorageInfo>
 #include <QSystemTrayIcon>
+#include <QWidgetAction>
 #include <QThread>
 #include <QTimer>
 #include <QTranslator>
@@ -1443,29 +1445,56 @@ void AppCore::setupTrayIcon()
     }
 
     m_trayMenu = std::make_unique<QMenu>();
+#ifdef _WIN32
+    // Linux desktops draw the menu themselves.
+    m_trayMenu->setObjectName(QStringLiteral("trayMenu"));
+    m_trayMenu->setWindowFlags(m_trayMenu->windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
+    m_trayMenu->setAttribute(Qt::WA_TranslucentBackground);
+    m_trayMenu->setStyleSheet(QStringLiteral(
+        "QMenu { background: #121214; border: 1px solid #3D3D42; border-radius: 6px; padding: 6px;"
+        " font-family: 'Barlow', 'Segoe UI'; font-size: 14px; font-weight: 500; }"
+        "QMenu::item { color: #FFFFFF; min-width: 210px; padding: 8px 12px; border-radius: 3px; }"
+        "QMenu::item:selected { background: #2C2C30; }"
+        "QMenu::item:disabled { color: #6C6C72; background: transparent; }"
+        "QMenu::separator { height: 1px; background: #232326; margin: 5px 6px; }"));
+    m_trayStatus = new QLabel;
+    m_trayStatus->setObjectName(QStringLiteral("trayStatus"));
+    m_trayStatus->setContentsMargins(12, 6, 12, 8);
+    auto* header = new QWidgetAction(m_trayMenu.get());
+    header->setDefaultWidget(m_trayStatus);
+    m_trayMenu->addAction(header);
+#endif
     m_openAction = m_trayMenu->addAction(QString());
-    m_teardownAction = m_trayMenu->addAction(QString());
+    m_trayMenu->addSeparator();
+    m_saveReplayAction = m_trayMenu->addAction(QString());
+    m_toggleRecordAction = m_trayMenu->addAction(QString());
+    m_toggleReplayAction = m_trayMenu->addAction(QString());
     m_trayMenu->addSeparator();
     m_captureFullscreenAction = m_trayMenu->addAction(QString());
     m_captureRegionAction = m_trayMenu->addAction(QString());
     m_trayMenu->addSeparator();
-    m_toggleReplayAction = m_trayMenu->addAction(QString());
-    m_saveReplayAction = m_trayMenu->addAction(QString());
-    m_toggleRecordAction = m_trayMenu->addAction(QString());
+    m_openFolderAction = m_trayMenu->addAction(QString());
+    m_openSettingsAction = m_trayMenu->addAction(QString());
     m_trayMenu->addSeparator();
-    m_statusAction = m_trayMenu->addAction(QString());
-    m_statusAction->setEnabled(false);
-    m_trayMenu->addSeparator();
+    m_updateAction = m_trayMenu->addAction(QString());
     m_quitAction = m_trayMenu->addAction(QString());
 
     connect(m_openAction, &QAction::triggered, this, &AppCore::openWindow);
-    connect(m_teardownAction, &QAction::triggered, this, &AppCore::requestUiTeardown);
     connect(m_captureFullscreenAction, &QAction::triggered, this, &AppCore::captureFullscreenScreenshot);
     connect(m_captureRegionAction, &QAction::triggered, this, &AppCore::captureRegionScreenshot);
     connect(m_toggleReplayAction, &QAction::triggered, this, &AppCore::toggleReplayArm);
     connect(m_saveReplayAction, &QAction::triggered, this, &AppCore::saveReplayClip);
     connect(m_toggleRecordAction, &QAction::triggered, this, &AppCore::toggleRecording);
+    connect(m_openFolderAction, &QAction::triggered, this, &AppCore::openOutputDirectory);
+    connect(m_openSettingsAction, &QAction::triggered, this, [this]() {
+        openWindow();
+        if (m_mainWindow) {
+            QMetaObject::invokeMethod(m_mainWindow.data(), "switchToTab", Q_ARG(QVariant, 2));
+        }
+    });
+    connect(m_updateAction, &QAction::triggered, this, &AppCore::restartToUpdate);
     connect(m_quitAction, &QAction::triggered, this, &AppCore::quitApplication);
+    connect(m_trayMenu.get(), &QMenu::aboutToShow, this, &AppCore::updateTrayMenuTexts);
 
     m_trayIcon = std::make_unique<QSystemTrayIcon>(m_appIcon);
     m_trayIcon->setContextMenu(m_trayMenu.get());
@@ -1489,43 +1518,46 @@ void AppCore::updateTrayMenuTexts()
         return;
     }
 
-    const bool open = isWindowOpen();
     const bool avail = backendAvailable();
     const bool armed = replayArmed();
     const bool rec = recordingActive();
     const int durationSec = m_config ? m_config->replayDurationSec() : 60;
+    const auto withShortcut = [this](const QString& text, HotkeyManager::HotkeyAction action) {
+#ifdef _WIN32
+        const QString sequence = m_hotkeyManager ? m_hotkeyManager->bindingSequence(action) : QString();
+        return sequence.isEmpty() ? text : text + QLatin1Char('\t') + sequence;
+#else
+        Q_UNUSED(action);
+        return text;
+#endif
+    };
 
-    if (m_openAction) {
-        m_openAction->setText(open ? tr("Stüdyoyu Öne Getir") : tr("Stüdyoyu Aç"));
+    if (m_trayStatus) {
+        const bool healthy = !m_watchdog || m_watchdog->isHealthy();
+        const QString color = !healthy || rec ? QStringLiteral("#FF4B4B")
+            : (armed ? QStringLiteral("#FFD84A") : QStringLiteral("#8C8C92"));
+        const QString text = !healthy ? statusText()
+            : (rec ? tr("Kayıt sürüyor") : (armed ? tr("Son %1 saniye hazır").arg(durationSec) : tr("Anlık tekrar kapalı")));
+        m_trayStatus->setText(QStringLiteral("<div style='font-family:\"Barlow Condensed\";font-size:22px;font-weight:600;"
+                                             "color:#FFFFFF'>Fragman</div><div style='margin-top:4px;font-size:13px;color:%1'>%2</div>")
+                                  .arg(color, text.toHtmlEscaped()));
     }
-    if (m_teardownAction) {
-        m_teardownAction->setText(tr("Tepsiye Küçült"));
-        m_teardownAction->setEnabled(open);
-    }
-    if (m_captureFullscreenAction) {
-        m_captureFullscreenAction->setText(tr("Tam Ekran Görüntüsü"));
-    }
-    if (m_captureRegionAction) {
-        m_captureRegionAction->setText(tr("Alan Seçimli Ekran Görüntüsü"));
-    }
-    if (m_toggleReplayAction) {
-        m_toggleReplayAction->setText(armed ? tr("Anlık Tekrarı Kapat") : tr("Anlık Tekrarı Aç"));
-        m_toggleReplayAction->setEnabled(avail);
-    }
-    if (m_saveReplayAction) {
-        m_saveReplayAction->setText(tr("Son %1 sn Kaydet").arg(durationSec));
-        m_saveReplayAction->setEnabled(avail && armed);
-    }
-    if (m_toggleRecordAction) {
-        m_toggleRecordAction->setText(rec ? tr("Kaydı Durdur") : tr("Kaydı Başlat"));
-        m_toggleRecordAction->setEnabled(avail);
-    }
-    if (m_statusAction) {
-        m_statusAction->setText(statusText());
-    }
-    if (m_quitAction) {
-        m_quitAction->setText(tr("Çıkış"));
-    }
+    m_openAction->setText(tr("Fragman’ı aç"));
+    m_saveReplayAction->setText(withShortcut(tr("Son %1 saniyeyi kaydet").arg(durationSec), HotkeyManager::HotkeyAction::SaveReplay));
+    m_saveReplayAction->setEnabled(avail && armed);
+    m_toggleRecordAction->setText(withShortcut(rec ? tr("Kaydı durdur") : tr("Kaydı başlat"),
+                                               HotkeyManager::HotkeyAction::ToggleRecording));
+    m_toggleRecordAction->setEnabled(avail);
+    m_toggleReplayAction->setText(withShortcut(armed ? tr("Anlık tekrarı kapat") : tr("Anlık tekrarı aç"),
+                                               HotkeyManager::HotkeyAction::ToggleReplay));
+    m_toggleReplayAction->setEnabled(avail);
+    m_captureFullscreenAction->setText(withShortcut(tr("Ekran görüntüsü al"), HotkeyManager::HotkeyAction::CaptureFullscreen));
+    m_captureRegionAction->setText(withShortcut(tr("Alan seçip yakala"), HotkeyManager::HotkeyAction::CaptureRegion));
+    m_openFolderAction->setText(tr("Klip klasörünü aç"));
+    m_openSettingsAction->setText(tr("Ayarlar"));
+    m_updateAction->setText(tr("Güncelle ve yeniden başlat"));
+    m_updateAction->setVisible(m_updater && m_updater->state() == QStringLiteral("ready"));
+    m_quitAction->setText(tr("Çıkış"));
     m_trayIcon->setToolTip(QStringLiteral("Fragman — %1").arg(statusText()));
 }
 
