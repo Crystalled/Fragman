@@ -566,6 +566,7 @@ void TestCapture::testAppCoreCaptureLifecycleAndUiTeardown()
     auto mock = std::make_shared<MockCaptureBackend>();
     AppCore::Options opts;
     qint64 freeBytes = 100LL * 1024 * 1024 * 1024;
+    opts.gameWatchIntervalMs = 20;
     opts.freeBytes = [&freeBytes](const QString&) { return freeBytes; };
     opts.instanceKey = QStringLiteral("Fragman_Test_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
     opts.configFilePath = tempDir.filePath(QStringLiteral("config.json"));
@@ -593,7 +594,13 @@ void TestCapture::testAppCoreCaptureLifecycleAndUiTeardown()
     core.hotkeyManager()->triggerAction(HotkeyManager::HotkeyAction::SaveReplay);
     QCOMPARE(mock->saveReplayCalls, 1);
     QCOMPARE(mock->gameName, std::string("Mock Game"));
+    // On the desktop the clip still belongs to the game it shows.
+    QTest::qWait(100);
     mock->activeWindowIsGame = false;
+    QVERIFY(core.saveReplayClip());
+    QCOMPARE(mock->gameName, std::string("Mock Game"));
+    core.setReplayDurationSec(5);
+    QTest::qWait(5300);
     QVERIFY(core.saveReplayClip());
     QCOMPARE(mock->gameName, std::string());
     mock->activeWindowIsGame = true;

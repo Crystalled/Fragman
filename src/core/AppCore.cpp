@@ -484,6 +484,9 @@ void AppCore::shutdownSubsystems()
     if (m_replayModeTimer) {
         m_replayModeTimer->stop();
     }
+    if (m_gameWatchTimer) {
+        m_gameWatchTimer->stop();
+    }
     if (m_telemetryTimer) {
         m_telemetryTimer->stop();
     }
@@ -732,10 +735,12 @@ bool AppCore::initialize()
     connect(m_telemetryTimer, &QTimer::timeout, this, [this]() {
         logCaptureTelemetry("10s");
         checkDiskSpace();
-        if (m_captureBackend && m_captureBackend->isRecording() && m_recordingGame.isEmpty()) {
-            m_recordingGame = gameInFront();
-        }
     });
+
+    m_gameWatchTimer = new QTimer(this);
+    m_gameWatchTimer->setTimerType(Qt::CoarseTimer);
+    m_gameWatchTimer->setInterval(m_options.gameWatchIntervalMs);
+    connect(m_gameWatchTimer, &QTimer::timeout, this, &AppCore::watchGame);
 
     m_hiddenDesktopTimer = new QTimer(this);
     m_hiddenDesktopTimer->setInterval(100);
@@ -1038,10 +1043,12 @@ void AppCore::updateTelemetryTimerState()
     if (active) {
         if (!m_telemetryTimer->isActive()) {
             m_telemetryTimer->start();
+            m_gameWatchTimer->start();
             checkDiskSpace();
         }
     } else if (m_telemetryTimer->isActive()) {
         m_telemetryTimer->stop();
+        m_gameWatchTimer->stop();
     }
     updateHiddenDesktop();
 }
@@ -1208,6 +1215,36 @@ QString AppCore::gameInFront() const
     const ActiveWindowInfo active = m_captureBackend->getActiveWindow();
     return game_names::fromWindow(
         QString::fromStdString(active.processName), QString::fromStdString(active.title), active.isLikelyGame);
+}
+
+void AppCore::watchGame()
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (const QString game = gameInFront(); !game.isEmpty()) {
+        m_seenGames.append({now, game});
+    }
+    qint64 keepFrom = now - m_config->currentReplaySec() * 2000LL;
+    if (m_captureBackend->isRecording()) {
+        keepFrom = std::min(keepFrom, m_recordingSinceMs);
+    }
+    while (!m_seenGames.isEmpty() && m_seenGames.first().first < keepFrom) {
+        m_seenGames.removeFirst();
+    }
+}
+
+QString AppCore::gameSince(qint64 fromMs) const
+{
+    QHash<QString, int> times;
+    QString longest = gameInFront();
+    if (!longest.isEmpty()) {
+        times[longest] = 1;
+    }
+    for (const auto& [seenAtMs, game] : m_seenGames) {
+        if (seenAtMs >= fromMs && ++times[game] > times.value(longest)) {
+            longest = game;
+        }
+    }
+    return longest;
 }
 
 void AppCore::checkDiskSpace()
@@ -2361,10 +2398,10 @@ QString AppCore::audioProgramsSince(qint64 fromMs, const QString& game) const
 
 void AppCore::rememberReplayGame(int seconds)
 {
-    const QString game = gameInFront();
-    m_captureBackend->setGameName(game.toStdString());
     constexpr qint64 kFileTimeToleranceMs = 1000;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const QString game = gameSince(now - seconds * 1000LL);
+    m_captureBackend->setGameName(game.toStdString());
     m_savedReplays.append({now - kFileTimeToleranceMs, QString(), game, audioProgramsSince(now - seconds * 1000LL, game)});
 }
 
@@ -2606,12 +2643,13 @@ bool AppCore::toggleRecording()
     if (m_captureBackend->isRecording()) {
         logCaptureTelemetry("stop");
         const bool broken = m_captureBackend->healthSnapshot().state == CaptureHealth::EncoderError;
-        const QString audioPrograms = audioProgramsSince(m_recordingSinceMs, m_recordingGame);
+        const QString game = gameSince(m_recordingSinceMs);
+        const QString audioPrograms = audioProgramsSince(m_recordingSinceMs, game);
         const qint64 stoppedAtMs = QDateTime::currentMSecsSinceEpoch();
         m_captureBackend->stopRecording();
         constexpr qint64 kFileTimeToleranceMs = 1000;
         m_savedReplays.append({stoppedAtMs - kFileTimeToleranceMs, libraryPath(m_captureBackend->lastOutputPath()),
-                               m_recordingGame, audioPrograms});
+                               game, audioPrograms});
         persistPipewireRestoreToken();
         updateTelemetryTimerState();
         QTimer::singleShot(1200, this, [this]() {
@@ -2638,8 +2676,7 @@ bool AppCore::toggleRecording()
             return false;
         }
         m_recordingSinceMs = QDateTime::currentMSecsSinceEpoch();
-        m_recordingGame = gameInFront();
-        m_captureBackend->setGameName(m_recordingGame.toStdString());
+        m_captureBackend->setGameName(gameInFront().toStdString());
         ok = m_captureBackend->startRecording();
         persistPipewireRestoreToken();
         updateTelemetryTimerState();

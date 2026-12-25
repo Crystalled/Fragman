@@ -124,6 +124,7 @@ public:
         int watchdogIntervalMs = 3000;
         int replayModePollIntervalMs = 2000;
         int autoGameDisarmTicks = 5;
+        int gameWatchIntervalMs = 1000;
         std::shared_ptr<ICaptureBackend> customBackend;
         std::function<qint64(const QString&)> freeBytes;
     };
@@ -334,6 +335,9 @@ private:
     void checkDiskSpace();
     qint64 freeDiskBytes() const;
     QString gameInFront() const;
+    void watchGame();
+    // The game that was in front the longest since then, also when the desktop is in front now.
+    QString gameSince(qint64 fromMs) const;
     void updateHiddenDesktop();
     void warnAboutWindowedGame(const ActiveWindowInfo& active);
     // Switches to the settings of the game in front and back once that game is closed.
@@ -438,7 +442,8 @@ private:
     bool m_gameActive = false;
     int m_pendingReplaySaves = 0;
     qint64 m_recordingSinceMs = 0;
-    QString m_recordingGame;
+    QList<std::pair<qint64, QString>> m_seenGames;
+    QTimer* m_gameWatchTimer = nullptr;
     bool m_longReplayShortcut = false;
     quint64 m_replayRearmGeneration = 0;
     bool m_replayBeforeRecovery = false;
