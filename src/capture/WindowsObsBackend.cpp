@@ -226,7 +226,9 @@ void obsDiagnosticLogHandler(int lvl, const char* msg, va_list args, void*)
                text.find("MFX_ERR_DEVICE_FAILED") != std::string_view::npos) {
         g_obsEncoderFaultDetected.store(true, std::memory_order_release);
     }
-    if (lvl <= LOG_ERROR || text.find("WASAPI:") != std::string_view::npos) {
+    if (lvl <= LOG_ERROR || text.find("WASAPI:") != std::string_view::npos ||
+        text.find("[duplicator-monitor-capture") != std::string_view::npos || text.find("winrt-capture") != std::string_view::npos ||
+        text.find("Adapter ") != std::string_view::npos || text.find("output ") != std::string_view::npos) {
         spdlog::info("[libobs] {}", text);
     }
 }
