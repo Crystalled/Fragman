@@ -184,6 +184,7 @@ qt_add_qml_module(fragman_ui
         src/ui/components/GlyphIcon.qml
         src/ui/components/MarkupLayer.qml
         src/ui/components/CommandPalette.qml
+        src/ui/components/ConfirmPanel.qml
         src/ui/components/CropOverlay.qml
         src/ui/components/ZoomArea.qml
         src/ui/components/ClickCounter.qml

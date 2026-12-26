@@ -14,6 +14,7 @@ Menu {
     property bool selectable: false
     property bool confirming: false
     property bool trashed: false
+    property bool marked: false
     readonly property bool isVideo: menu.mediaType !== "screenshot"
 
     signal editRequested()
@@ -22,6 +23,8 @@ Menu {
     signal selectRequested()
     signal deleteRequested()
     signal restoreRequested()
+    signal eraseRequested()
+    signal clearBookmarksRequested()
 
     component Entry: MenuItem {
         id: entry
@@ -109,6 +112,11 @@ Menu {
         height: visible ? implicitHeight : 0
     }
     Entry {
+        visible: menu.marked
+        text: qsTr("Yer imlerini temizle")
+        onTriggered: menu.clearBookmarksRequested()
+    }
+    Entry {
         visible: !menu.trashed
         text: qsTr("Dosya adını kopyala")
         onTriggered: clipMedia.copyText(menu.filePath.slice(menu.filePath.lastIndexOf("/") + 1))
@@ -132,5 +140,11 @@ Menu {
             }
             menu.deleteRequested()
         }
+    }
+    Entry {
+        visible: !menu.trashed
+        danger: true
+        text: qsTr("Kalıcı olarak sil")
+        onTriggered: menu.eraseRequested()
     }
 }

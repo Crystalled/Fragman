@@ -31,6 +31,7 @@ Canvas {
         stepBack: { d: "M12 3 L6.5 8 L12 13 M4 3 v10", w: 1.7 },
         stepForward: { d: "M4 3 L9.5 8 L4 13 M12 3 v10", w: 1.7 },
         bookmark: { d: "M4.5 2.5 h7 v11 L8 10.6 L4.5 13.5 Z" },
+        bookmarkOff: { d: "M4.5 6 v7.5 L8 10.6 L11.5 13.5 V9.5 M6 2.5 h5.5 v3.5 M2.5 2 L13.5 13" },
         close: { d: "M4 4 L12 12 M12 4 L4 12", w: 1.7 },
         popout: { d: "M9 2.5 h4.5 V7 M13.5 2.5 L8 8 M6.5 4 H2.5 v9.5 H12 V9.5" },
         full: { d: "M2.5 6 V2.5 H6 M10 2.5 h3.5 V6 M13.5 10 v3.5 H10 M6 13.5 H2.5 V10", w: 1.7 },

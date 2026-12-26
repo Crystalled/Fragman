@@ -10,13 +10,11 @@ Item {
 
     property bool screenshots: false
     property bool viewerOpen: false
-    property bool confirmBulkDelete: false
     property real currentId: 0
     readonly property var library: view.screenshots ? shotModel : clipModel
     readonly property bool compact: view.width < 1000
     readonly property int sideMargin: 28
     readonly property bool trash: view.library.section === "trash"
-    property bool confirmEmpty: false
 
     signal openRequested(real mediaId)
     signal editRequested(real mediaId)
@@ -36,7 +34,8 @@ Item {
         { value: "date_desc", label: qsTr("En yeni") },
         { value: "date_asc", label: qsTr("En eski") },
         { value: "size_desc", label: qsTr("En büyük") },
-        { value: "name_asc", label: qsTr("Ada göre") }
+        { value: "size_asc", label: qsTr("En küçük") },
+        { value: "name_asc", label: qsTr("İsme göre") }
     ]
 
     function clearSearch() {
@@ -49,6 +48,34 @@ Item {
         view.clearSearch()
         view.library.section = "all"
         view.library.source = "*"
+    }
+
+    // Deletes what is selected, or the card the keyboard is on.
+    function remove(permanent) {
+        const forGood = permanent || view.trash
+        const selected = view.library.selectedCount
+        const row = view.library.rowOf(view.currentId)
+        if (selected === 0 && row < 0)
+            return
+        const run = function() {
+            if (selected > 0) {
+                forGood ? view.library.eraseSelected() : view.library.deleteSelected(true)
+                return
+            }
+            const next = view.library.idAt(row + 1) || view.library.idAt(row - 1)
+            if (forGood ? view.library.eraseItem(view.currentId) : view.library.deleteItem(view.currentId, true))
+                view.currentId = next
+        }
+        if (forGood || configManager.confirmBeforeDelete)
+            confirmPanel.ask(Math.max(1, selected), forGood, run)
+        else
+            run()
+    }
+
+    function emptyTrash() {
+        const count = view.library.sectionCounts.trash || 0
+        if (count > 0)
+            confirmPanel.ask(count, true, function() { view.library.emptyTrash() })
     }
 
     function openRow(row) {
@@ -136,6 +163,16 @@ Item {
         onActivated: view.library.selectAll()
     }
     Shortcut {
+        sequences: windowKeys.keys.remove
+        enabled: !view.viewerOpen && !searchInput.activeFocus
+        onActivated: view.remove(false)
+    }
+    Shortcut {
+        sequences: windowKeys.keys.erase
+        enabled: !view.viewerOpen && !searchInput.activeFocus
+        onActivated: view.remove(true)
+    }
+    Shortcut {
         sequences: ["Escape"]
         enabled: !view.viewerOpen && view.library.hasSelection
         onActivated: view.library.clearSelection()
@@ -147,27 +184,10 @@ Item {
         onTriggered: view.library.searchQuery = searchInput.text
     }
 
-    Timer {
-        id: bulkDeleteReset
-        interval: 3000
-        onTriggered: view.confirmBulkDelete = false
-    }
-
-    Timer {
-        id: emptyReset
-        interval: 3000
-        onTriggered: view.confirmEmpty = false
-    }
-
     Connections {
         target: view.library
-        function onSelectionChanged() {
-            view.confirmBulkDelete = false
-            bulkDeleteReset.stop()
-        }
         function onFilterChanged() {
             grid.contentY = 0
-            view.confirmEmpty = false
         }
     }
 
@@ -189,6 +209,7 @@ Item {
         readonly property bool visualFocus: entry.activeFocus
 
         signal chosen()
+        signal menuRequested()
 
         width: parent ? parent.width : 0
         height: entry.large ? 40 : 30
@@ -231,7 +252,13 @@ Item {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: entry.chosen()
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: function(mouse) {
+                if (mouse.button === Qt.RightButton)
+                    entry.menuRequested()
+                else
+                    entry.chosen()
+            }
         }
     }
 
@@ -256,6 +283,7 @@ Item {
             model: view.sections
 
             SideEntry {
+                id: sectionEntry
                 required property var modelData
                 objectName: "librarySection_" + modelData.value
                 Layout.fillWidth: true
@@ -265,17 +293,77 @@ Item {
                 count: view.library.sectionCounts[modelData.value] || 0
                 active: view.library.section === modelData.value
                 onChosen: view.library.section = modelData.value
+                onMenuRequested: {
+                    if (modelData.value === "trash" && count > 0)
+                        trashMenu.open()
+                }
+
+                Popup {
+                    id: trashMenu
+                    objectName: "trashMenu"
+                    y: sectionEntry.height + 2
+                    width: sectionEntry.width
+                    padding: 4
+                    background: Rectangle {
+                        radius: 5
+                        color: Theme.surfaceCard
+                        border.width: 1
+                        border.color: Theme.hairlineStrong
+                    }
+
+                    contentItem: StageButton {
+                        objectName: "trashMenuEmpty"
+                        implicitHeight: 38
+                        glyph: "trash"
+                        text: qsTr("Çöp kutusunu boşalt")
+                        onClicked: {
+                            trashMenu.close()
+                            view.emptyTrash()
+                        }
+                    }
+                }
             }
         }
 
-        Text {
+        Item {
+            id: sourceHeader
+
+            readonly property bool shown: configManager.librarySourcesShown
+            readonly property bool visualFocus: sourceHeader.activeFocus
+
+            function toggle() { configManager.librarySourcesShown = !sourceHeader.shown }
+
+            objectName: "librarySourcesToggle"
             visible: sourceList.visible
-            Layout.topMargin: 22
-            Layout.bottomMargin: 4
-            text: view.screenshots ? qsTr("Uygulamalar") : qsTr("Oyunlar")
-            font.family: Theme.fontSans
-            font.pixelSize: 13
-            color: Theme.faint
+            Layout.topMargin: 16
+            Layout.fillWidth: true
+            implicitHeight: 28
+            activeFocusOnTab: true
+            Keys.onReturnPressed: sourceHeader.toggle()
+            Keys.onSpacePressed: sourceHeader.toggle()
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: view.screenshots ? qsTr("Uygulamalar") : qsTr("Oyunlar")
+                font.family: Theme.fontSans
+                font.pixelSize: 13
+                color: sourceMouse.containsMouse ? Theme.ink : Theme.mute
+            }
+            GlyphIcon {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: 12
+                height: 12
+                name: sourceHeader.shown ? "up" : "down"
+                tint: sourceMouse.containsMouse ? Theme.ink : Theme.mute
+            }
+            MouseArea {
+                id: sourceMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: sourceHeader.toggle()
+            }
         }
 
         ListView {
@@ -285,7 +373,8 @@ Item {
             Layout.fillHeight: true
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            model: view.library.sources
+            // The one that filters the page stays in sight.
+            model: sourceHeader.shown ? view.library.sources : view.library.sources.filter(source => source.name === view.library.source)
 
             delegate: SideEntry {
                 required property var modelData
@@ -436,19 +525,8 @@ Item {
         StageButton {
             objectName: "emptyTrash"
             implicitHeight: 38
-            danger: view.confirmEmpty
-            text: view.confirmEmpty
-                ? qsTr("Onayla (%1)").arg(view.library.sectionCounts.trash || 0)
-                : qsTr("Çöp kutusunu boşalt")
-            onClicked: {
-                if (!view.confirmEmpty) {
-                    view.confirmEmpty = true
-                    emptyReset.restart()
-                    return
-                }
-                view.confirmEmpty = false
-                view.library.emptyTrash()
-            }
+            text: qsTr("Çöp kutusunu boşalt")
+            onClicked: view.emptyTrash()
         }
     }
 
@@ -742,22 +820,14 @@ Item {
 
             StageButton {
                 implicitHeight: 38
-                danger: view.confirmBulkDelete
-                text: view.confirmBulkDelete
-                    ? qsTr("Onayla (%1)").arg(view.library.selectedCount)
-                    : view.trash ? qsTr("Kalıcı olarak sil") : qsTr("Seçilenleri sil")
-                onClicked: {
-                    if ((view.trash || configManager.confirmBeforeDelete) && !view.confirmBulkDelete) {
-                        view.confirmBulkDelete = true
-                        bulkDeleteReset.restart()
-                        return
-                    }
-                    view.confirmBulkDelete = false
-                    bulkDeleteReset.stop()
-                    view.library.deleteSelected(true)
-                }
+                text: view.trash ? qsTr("Kalıcı olarak sil") : qsTr("Seçilenleri sil")
+                onClicked: view.remove(false)
             }
         }
+    }
+
+    ConfirmPanel {
+        id: confirmPanel
     }
 
     MergePanel {
@@ -787,5 +857,9 @@ Item {
         onSelectRequested: view.library.toggleSelection(cardMenu.mediaId)
         onDeleteRequested: view.library.deleteItem(cardMenu.mediaId, true)
         onRestoreRequested: view.library.restoreItem(cardMenu.mediaId)
+        onEraseRequested: {
+            const id = cardMenu.mediaId
+            confirmPanel.ask(1, true, function() { view.library.eraseItem(id) })
+        }
     }
 }

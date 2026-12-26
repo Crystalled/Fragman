@@ -415,6 +415,13 @@ bool MediaEditorController::removeBookmark(qint64 bookmarkId)
     return false;
 }
 
+void MediaEditorController::clearBookmarks()
+{
+    if (m_db && m_db->clearBookmarks(mediaId()) > 0) {
+        reloadBookmarks();
+    }
+}
+
 qint64 MediaEditorController::nextBookmarkMs(qint64 currentMs) const
 {
     for (const BookmarkItem& bm : m_bookmarks) {

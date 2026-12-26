@@ -465,6 +465,10 @@ void TestEditor::testEditorControllerCropResizeAndBookmarks()
     QCOMPARE(editor.prevBookmarkMs(18500), qint64(5000));
     QVERIFY(editor.removeBookmark(bm1));
     QCOMPARE(editor.bookmarks().size(), 1);
+    editor.addBookmark(7000);
+    editor.clearBookmarks();
+    QVERIFY(editor.bookmarks().isEmpty());
+    QCOMPARE(editor.nextBookmarkMs(0), qint64(-1));
 }
 
 void TestEditor::testHomeMetricsAndEditorUiPreview()

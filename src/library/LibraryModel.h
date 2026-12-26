@@ -114,6 +114,9 @@ public:
     // Moves to the trash, or erases what is there already.
     Q_INVOKABLE bool deleteItem(qint64 mediaId, bool removeFileFromDisk = true);
     Q_INVOKABLE int deleteSelected(bool removeFilesFromDisk = true);
+    // Past the trash.
+    Q_INVOKABLE bool eraseItem(qint64 mediaId);
+    Q_INVOKABLE int eraseSelected();
     Q_INVOKABLE bool restoreItem(qint64 mediaId);
     Q_INVOKABLE int restoreSelected();
     Q_INVOKABLE int emptyTrash();
@@ -140,7 +143,9 @@ private:
     void updateScope(const QList<MediaItem>& live, const QList<MediaItem>& trashed);
     bool passesFilters(const MediaItem& item) const;
     void applyItems(QList<MediaItem> next, bool forceReset);
-    bool removeItem(const MediaItem& item, bool removeMediaFile) const;
+    bool removeItem(const MediaItem& item, bool removeMediaFile, bool forGood = false) const;
+    bool removeOne(qint64 mediaId, bool removeMediaFile, bool forGood);
+    int removeSelected(bool removeMediaFiles, bool forGood);
     bool putBack(qint64 mediaId) const;
     bool showsTrash() const;
     static void openWithDesktop(const QString& localPath);

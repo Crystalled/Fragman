@@ -135,7 +135,14 @@ Item {
             clipMedia.copyMedia(editorController.mediaId)
     }
 
-    function removeCurrent() {
+    function askRemoval(permanent) {
+        if (permanent || configManager.confirmBeforeDelete)
+            confirmPanel.ask(1, permanent, function() { view.removeCurrent(permanent) })
+        else
+            view.removeCurrent(false)
+    }
+
+    function removeCurrent(permanent) {
         const id = editorController.mediaId
         const next = view.strip.idAt(view.row + 1) || view.strip.idAt(view.row - 1)
         view.closing = !(next > 0)
@@ -144,6 +151,7 @@ Item {
         else
             editorController.openMedia(next)
         deleteTimer.mediaId = id
+        deleteTimer.permanent = permanent
         deleteTimer.attempts = 0
         deleteTimer.restart()
     }
@@ -197,10 +205,14 @@ Item {
         id: deleteTimer
         property real mediaId: 0
         property int attempts: 0
+        property bool permanent: false
         interval: 200
         onTriggered: {
             deleteTimer.attempts += 1
-            if (!view.strip.deleteItem(deleteTimer.mediaId, true) && deleteTimer.attempts < 10)
+            const gone = deleteTimer.permanent
+                ? view.strip.eraseItem(deleteTimer.mediaId)
+                : view.strip.deleteItem(deleteTimer.mediaId, true)
+            if (!gone && deleteTimer.attempts < 10)
                 deleteTimer.restart()
             else if (view.closing)
                 view.closeRequested()
@@ -335,6 +347,16 @@ Item {
                 editorController.setTrimEndMs(Math.round(view.player.position * 1000))
             view.reveal()
         }
+    }
+    Shortcut {
+        sequences: windowKeys.keys.remove
+        enabled: view.keysEnabled
+        onActivated: view.askRemoval(false)
+    }
+    Shortcut {
+        sequences: windowKeys.keys.erase
+        enabled: view.keysEnabled
+        onActivated: view.askRemoval(true)
     }
     Shortcut {
         sequences: windowKeys.keys.bookmark
@@ -736,11 +758,12 @@ Item {
                     tip: qsTr("Anı işaretle") + windowKeys.tips.bookmark
                     onClicked: editorController.addBookmark(editorController.currentPlaybackMs)
                 }
-                StageButton {
-                    visible: !view.compact || view.fullscreen
-                    glyph: view.fullscreen ? "window" : "full"
-                    tip: (view.fullscreen ? qsTr("Tam ekrandan çık") : qsTr("Tam ekran")) + windowKeys.tips.fullscreen
-                    onClicked: view.fullscreenRequested()
+                DeleteButton {
+                    objectName: "focusClearBookmarks"
+                    visible: !view.screenshots && !view.compact && editorController.bookmarks.length > 0
+                    glyph: "bookmarkOff"
+                    idleTip: qsTr("Yer imlerini temizle")
+                    onConfirmed: editorController.clearBookmarks()
                 }
                 StageButton {
                     visible: !view.narrow
@@ -757,7 +780,7 @@ Item {
                 DeleteButton {
                     objectName: "focusDeleteButton"
                     visible: !view.compact
-                    onConfirmed: view.removeCurrent()
+                    onConfirmed: view.removeCurrent(false)
                 }
                 StageButton {
                     id: moreButton
@@ -765,6 +788,12 @@ Item {
                     glyph: "more"
                     tip: qsTr("Diğer işlemler")
                     onClicked: itemMenu.popup(moreButton, 0, -itemMenu.implicitHeight - 6)
+                }
+                StageButton {
+                    visible: !view.compact || view.fullscreen
+                    glyph: view.fullscreen ? "window" : "full"
+                    tip: (view.fullscreen ? qsTr("Tam ekrandan çık") : qsTr("Tam ekran")) + windowKeys.tips.fullscreen
+                    onClicked: view.fullscreenRequested()
                 }
                 StageButton {
                     objectName: "focusEditButton"
@@ -927,6 +956,10 @@ Item {
         }
     }
 
+    ConfirmPanel {
+        id: confirmPanel
+    }
+
     StageMenu {
         id: itemMenu
         mediaId: editorController.mediaId
@@ -935,6 +968,9 @@ Item {
         favorite: editorController.favorite
         onEditRequested: view.editRequested(editorController.mediaId)
         onRenameRequested: Qt.callLater(titleField.begin)
-        onDeleteRequested: view.removeCurrent()
+        onDeleteRequested: view.removeCurrent(false)
+        onEraseRequested: view.askRemoval(true)
+        marked: !view.screenshots && editorController.bookmarks.length > 0
+        onClearBookmarksRequested: editorController.clearBookmarks()
     }
 }

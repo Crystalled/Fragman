@@ -116,6 +116,7 @@ public:
 
     Q_INVOKABLE qint64 addBookmark(qint64 timestampMs, const QString& label = {});
     Q_INVOKABLE bool removeBookmark(qint64 bookmarkId);
+    Q_INVOKABLE void clearBookmarks();
     Q_INVOKABLE qint64 nextBookmarkMs(qint64 currentMs) const;
     Q_INVOKABLE qint64 prevBookmarkMs(qint64 currentMs) const;
 

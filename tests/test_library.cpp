@@ -106,6 +106,8 @@ private slots:
     void testSessions();
     void testBackdropIsSmallAndOpaque();
     void testTrash();
+    void testEraseForGood();
+    void testFolderOfOneGame();
 };
 
 void TestLibrary::initTestCase()
@@ -175,6 +177,48 @@ void TestLibrary::testTrash()
     QCOMPARE(clips.emptyTrash(), 1);
     QVERIFY(!QFileInfo::exists(kept) && !db.getById(id));
     QVERIFY(QFileInfo::exists(file));
+}
+
+void TestLibrary::testEraseForGood()
+{
+    QTemporaryDir dir;
+    Database db;
+    QVERIFY(db.open(dir.filePath(QStringLiteral("library.db"))));
+    QList<qint64> ids;
+    for (int i = 0; i < 4; ++i) {
+        QFile out(dir.filePath(QStringLiteral("VALORANT_2026-01-02_10-00-0%1.mp4").arg(i)));
+        QVERIFY(out.open(QIODevice::WriteOnly) && out.write("clip") > 0);
+    }
+    QCOMPARE(db.scanDirectory(dir.path(), false), 4);
+    for (const MediaItem& item : db.queryMedia()) {
+        ids.append(item.id);
+    }
+    LibraryModel library(&db);
+    library.reload();
+
+    QVERIFY(library.eraseItem(ids[0]));
+    library.toggleSelection(ids[1]);
+    library.toggleSelection(ids[2]);
+    QCOMPARE(library.eraseSelected(), 2);
+    QCOMPARE(db.trashedMedia().size(), 0);
+    QCOMPARE(db.totalCount(), 1);
+    QCOMPARE(QDir(dir.path()).entryList({QStringLiteral("*.mp4")}, QDir::Files).size(), 1);
+}
+
+void TestLibrary::testFolderOfOneGame()
+{
+    // Files of the user in the same folder stay out of the library and so out of reach of the storage limit.
+    QTemporaryDir dir;
+    QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("below")));
+    for (const char* name : {"VALORANT_2026-01-02_10-00-00.mp4", "holiday.mp4", "2024-01-01 12-00-00.mkv",
+                             "photo.jpg", "below/VALORANT_2026-01-02_11-00-00.mp4"}) {
+        QFile out(dir.filePath(QString::fromLatin1(name)));
+        QVERIFY(out.open(QIODevice::WriteOnly) && out.write("clip") > 0);
+    }
+    Database db;
+    QVERIFY(db.open(dir.filePath(QStringLiteral("library.db"))));
+    QCOMPARE(db.scanDirectory(dir.path(), false, true), 1);
+    QCOMPARE(db.queryMedia().first().gameName, QStringLiteral("VALORANT"));
 }
 
 void TestLibrary::testDatabaseCrudFilterSortAndBookmarks()

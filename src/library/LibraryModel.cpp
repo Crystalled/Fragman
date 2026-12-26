@@ -791,9 +791,9 @@ bool LibraryModel::isSelected(qint64 mediaId) const
     return m_selectedIds.contains(mediaId);
 }
 
-bool LibraryModel::removeItem(const MediaItem& item, bool removeMediaFile) const
+bool LibraryModel::removeItem(const MediaItem& item, bool removeMediaFile, bool forGood) const
 {
-    if (removeMediaFile && item.deletedAtMs == 0 && QFileInfo::exists(item.filePath)) {
+    if (removeMediaFile && !forGood && item.deletedAtMs == 0 && QFileInfo::exists(item.filePath)) {
         const QString path = file_trash::moveIn(item.filePath);
         if (path.isEmpty()) {
             qWarning("LibraryModel: could not delete %s", qUtf8Printable(item.filePath));
@@ -869,6 +869,26 @@ int LibraryModel::emptyTrash()
 
 bool LibraryModel::deleteItem(qint64 mediaId, bool removeFileFromDisk)
 {
+    return removeOne(mediaId, removeFileFromDisk, false);
+}
+
+bool LibraryModel::eraseItem(qint64 mediaId)
+{
+    return removeOne(mediaId, true, true);
+}
+
+int LibraryModel::deleteSelected(bool removeFilesFromDisk)
+{
+    return removeSelected(removeFilesFromDisk, false);
+}
+
+int LibraryModel::eraseSelected()
+{
+    return removeSelected(true, true);
+}
+
+bool LibraryModel::removeOne(qint64 mediaId, bool removeMediaFile, bool forGood)
+{
     if (!m_db || !m_db->isOpen()) {
         return false;
     }
@@ -883,7 +903,7 @@ bool LibraryModel::deleteItem(qint64 mediaId, bool removeFileFromDisk)
         m_thumbnailer->waitForDone();
     }
 #endif
-    const bool removed = removeItem(*existing, removeFileFromDisk);
+    const bool removed = removeItem(*existing, removeMediaFile, forGood);
     if (removed) {
         m_selectedIds.remove(mediaId);
         emit selectionChanged();
@@ -892,7 +912,7 @@ bool LibraryModel::deleteItem(qint64 mediaId, bool removeFileFromDisk)
     return removed;
 }
 
-int LibraryModel::deleteSelected(bool removeFilesFromDisk)
+int LibraryModel::removeSelected(bool removeMediaFiles, bool forGood)
 {
     if (!m_db || !m_db->isOpen() || m_selectedIds.isEmpty()) {
         return 0;
@@ -906,7 +926,7 @@ int LibraryModel::deleteSelected(bool removeFilesFromDisk)
     int deleted = 0;
     for (const qint64 id : std::as_const(m_selectedIds)) {
         const std::optional<MediaItem> item = m_db->getById(id);
-        deleted += item && removeItem(*item, removeFilesFromDisk) ? 1 : 0;
+        deleted += item && removeItem(*item, removeMediaFiles, forGood) ? 1 : 0;
     }
 
     clearSelection();

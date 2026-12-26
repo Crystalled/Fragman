@@ -854,6 +854,14 @@ Item {
                     tip: qsTr("Sonraki yer imi")
                     onClicked: view.jumpToBookmark(editorController.nextBookmarkMs(view.positionMs()))
                 }
+                DeleteButton {
+                    objectName: "clearBookmarks"
+                    visible: editorController.bookmarks.length > 0
+                    implicitHeight: 36
+                    glyph: "bookmarkOff"
+                    idleTip: qsTr("Yer imlerini temizle")
+                    onConfirmed: editorController.clearBookmarks()
+                }
 
                 Repeater {
                     model: editorController.bookmarks
@@ -1090,7 +1098,7 @@ Item {
                 spacing: 8
 
                 Chip {
-                    text: qsTr("Özgün kalite")
+                    text: qsTr("Varsayılan kalite")
                     active: view.exportMode === "lossless"
                     onClicked: view.exportMode = "lossless"
                 }

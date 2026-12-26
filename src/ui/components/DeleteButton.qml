@@ -9,13 +9,14 @@ StageButton {
     property bool confirming: false
     // For good, not into the trash. Asks whatever the setting says.
     property bool permanent: false
+    property string idleTip: button.permanent ? qsTr("Kalıcı olarak sil") : qsTr("Sil")
 
     signal confirmed()
 
     glyph: "trash"
     danger: button.confirming
     text: button.confirming ? qsTr("Silmeyi onayla") : ""
-    tip: button.confirming ? "" : button.permanent ? qsTr("Kalıcı olarak sil") : qsTr("Sil")
+    tip: button.confirming ? "" : button.idleTip
     onClicked: {
         if ((button.permanent || configManager.confirmBeforeDelete) && !button.confirming) {
             button.confirming = true

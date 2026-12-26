@@ -21,7 +21,7 @@ struct Action {
     const char* label;
 };
 
-constexpr std::array<Action, 27> kActions{{
+constexpr std::array<Action, 29> kActions{{
     {"play", Scope::Video, "Space", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Oynat / duraklat, basılı tutunca 2x")},
     {"markStart", Scope::Video, "I", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Başlangıç noktasını belirle")},
     {"markEnd", Scope::Video, "O", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Bitiş noktasını belirle")},
@@ -48,6 +48,8 @@ constexpr std::array<Action, 27> kActions{{
     {"settings", Scope::App, "Ctrl+4", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Ayarlar")},
     {"commands", Scope::App, "Ctrl+K", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Komut paleti")},
     {"search", Scope::App, "Ctrl+F", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Kütüphanede ara")},
+    {"remove", Scope::App, "Del", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Sil")},
+    {"erase", Scope::App, "Shift+Del", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Kalıcı olarak sil")},
     {"selectAll", Scope::App, "Ctrl+A", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Tümünü seç")},
 }};
 
