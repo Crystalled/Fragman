@@ -231,6 +231,7 @@ void TestCapture::testObsPluginAllowlistAndForbiddenList()
     QVERIFY(WindowsObsBackend::isPluginAllowed("enc-amf"));
     QVERIFY(WindowsObsBackend::isPluginAllowed("obs-qsv11"));
     QVERIFY(WindowsObsBackend::isPluginAllowed("obs-ffmpeg"));
+    QVERIFY(WindowsObsBackend::isPluginAllowed("obs-x264"));
     QVERIFY(WindowsObsBackend::isPluginAllowed("win-capture.dll"));
 
     QVERIFY(!WindowsObsBackend::isPluginAllowed("obs-browser"));
@@ -1187,6 +1188,12 @@ void TestCapture::testLinuxNonGameProcesses()
     QVERIFY(obs_common::isNonGameProcess("fragman"));
     QVERIFY(obs_common::isNonGameProcess("/opt/Fragman/Fragman"));
 
+    QVERIFY(obs_common::isNonGameProcess("flameshot"));
+    QVERIFY(obs_common::isNonGameProcess("/usr/lib/electron39/electron"));
+    QVERIFY(obs_common::isNonGameProcess("electron39"));
+    QVERIFY(!obs_common::isNonGameProcess("electronauts"));
+    QCOMPARE(obs_common::windowsProgramName("Z:\\games\\Elden Ring\\eldenring.exe"), std::string("eldenring.exe"));
+    QCOMPARE(obs_common::windowsProgramName("/usr/bin/wineserver"), std::string());
     QVERIFY(!obs_common::isNonGameProcess("hl2_linux"));
     QVERIFY(!obs_common::isNonGameProcess("/games/cs2"));
     QVERIFY(!obs_common::isNonGameProcess("eldenring.exe"));

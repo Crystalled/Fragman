@@ -269,7 +269,7 @@ void obsDiagnosticLogHandler(int lvl, const char* msg, va_list args, void*)
     }
     if (lvl <= LOG_ERROR || text.find("WASAPI:") != std::string_view::npos ||
         text.find("[duplicator-monitor-capture") != std::string_view::npos || text.find("winrt-capture") != std::string_view::npos ||
-        text.find("Adapter ") != std::string_view::npos || text.find("output ") != std::string_view::npos) {
+        text.find("Adapter ") != std::string_view::npos || text.find("[NVENC]") != std::string_view::npos || text.find("output ") != std::string_view::npos) {
         spdlog::info("[libobs] {}", text);
     }
 }
@@ -501,7 +501,7 @@ WindowsObsBackend::SelectedEncoderSpec WindowsObsBackend::selectEncoder(
     spec.familyLabel = "x264";
     spec.codec = VideoCodec::H264;
     spec.isHardware = false;
-    spec.preset = lowVram ? "veryfast" : "faster";
+    spec.preset = obs_common::x264Preset(lowVram);
     spec.bFrames = lowVram ? 0 : 2;
     spec.lookahead = false;
     spec.x264Lookahead = lowVram ? 0 : 20;
@@ -1457,6 +1457,7 @@ bool WindowsObsBackend::createVideoEncoderForIdLocked(
         }
         obs_data_set_string(eSettings, "preset", encSpec.preset.empty() ? "veryfast" : encSpec.preset.c_str());
         obs_data_set_int(eSettings, "bf", encSpec.bFrames);
+        obs_data_set_string(eSettings, "x264opts", obs_common::x264Options(m_activeVideoSpec));
     } else if (encoderId == "ffmpeg_svt_av1") {
         if (targetVideoKbps > 0) {
             obs_data_set_string(eSettings, "rate_control", "VBR");
