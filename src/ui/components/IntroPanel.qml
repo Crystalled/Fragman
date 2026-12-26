@@ -143,7 +143,7 @@ StagePanel {
                 }
 
                 Choice {
-                    title: qsTr("Bilgisayarla başlat")
+                    title: qsTr("Açılışta başlat")
                     note: qsTr("Bilgisayar açılınca arka planda hazır olur.")
 
                     ToggleSwitch {
@@ -153,7 +153,7 @@ StagePanel {
                 }
 
                 Choice {
-                    title: qsTr("Tepside başlat")
+                    title: qsTr("Arka planda başlat")
                     note: qsTr("Kendin açtığında da pencere yerine simge olarak başlar.")
 
                     ToggleSwitch {

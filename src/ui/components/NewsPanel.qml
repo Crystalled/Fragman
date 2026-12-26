@@ -17,7 +17,7 @@ StagePanel {
                 { title: qsTr("Klip birleştirme"), text: qsTr("Seçilen klipler istenen sırayla tek bir videoda birleştirilebilir.") },
                 { title: qsTr("Çöp kutusu"), text: qsTr("Silinen klipler ve görüntüler 30 gün saklanır, bu süre içinde geri yüklenebilir.") },
                 { title: qsTr("Uzun klip kaydı"), text: qsTr("Ayrı bir kısayol, ayarlanan sürenin iki katı uzunluğunda klip kaydeder.") },
-                { title: qsTr("Oyuna özel ayarlar"), text: qsTr("Klip süresi, çözünürlük, kare hızı ve ses kanalları her oyun için ayrı belirlenebilir.") },
+                { title: qsTr("Oyuna özel ayarlar"), text: qsTr("Klip süresi, görüntü, ses düzeyleri ve kayıt konumu her oyun için ayrı belirlenebilir.") },
                 { title: qsTr("Sürükle ve bırak"), text: qsTr("Klipler doğrudan klasörlere ve diğer uygulamalara bırakılabilir.") },
                 { title: qsTr("Oynatma hızı"), text: qsTr("Klipler yavaşlatılarak, hızlandırılarak veya hızlı ileri sarılarak izlenebilir.") },
                 { title: qsTr("Özelleştirilebilir kısayollar"), text: qsTr("Oynatıcı, düzenleyici ve uygulama içi kısayollar ayarlardan değiştirilebilir.") },
@@ -28,7 +28,7 @@ StagePanel {
             title: qsTr("Değişiklikler"),
             entries: [
                 { title: qsTr("Ses kanalı adları"), text: qsTr("Düzenleyicideki ses kanalları, kaydedilen uygulamanın adıyla gösterilir."), hidden: !panel.onWindows },
-                { title: qsTr("Zaman çizgisi"), text: qsTr("İleri geri sarma sırasında görüntü daha net ve akıcıdır.") },
+                { title: qsTr("Zaman çizgisi"), text: qsTr("Sarma sırasında görüntü daha nettir. Shift ile sürüklemek yakındaki kırpma ucunu, Ctrl ile sürüklemek seçimin tamamını taşır.") },
                 { title: qsTr("İlk kurulum"), text: qsTr("Sistem dili ve donanıma uygun kayıt ayarları otomatik seçilir.") }
             ]
         },
