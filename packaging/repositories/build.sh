@@ -47,7 +47,7 @@ EOF
 
 mkdir "${WORK}/rpm"
 ln -s "${FILES}/fragman-x86_64.rpm" "${WORK}/rpm/"
-createrepo_c --quiet --baseurl "${RELEASES_URL}/download/v${VERSION}/" --outputdir "${OUT}/rpm" "${WORK}/rpm"
+createrepo_c --quiet --baseurl "${RELEASES_URL}/" --location-prefix "download/v${VERSION}" --outputdir "${OUT}/rpm" "${WORK}/rpm"
 sign --armor --detach-sign --output "${OUT}/rpm/repodata/repomd.xml.asc" "${OUT}/rpm/repodata/repomd.xml"
 cp "${OUT}/fragman.asc" "${OUT}/rpm/repodata/repomd.xml.key"
 cat > "${OUT}/rpm/fragman.repo" <<EOF
@@ -58,5 +58,17 @@ enabled=1
 autorefresh=1
 gpgcheck=0
 repo_gpgcheck=1
+gpgkey=${PAGES_URL}/fragman.asc
+EOF
+# zypper ignores the address of a package and looks for it below every baseurl instead.
+# With signed lists it accepts packages without a signature of their own.
+cat > "${OUT}/rpm/fragman-zypper.repo" <<EOF
+[fragman]
+name=Fragman
+baseurl=${PAGES_URL}/rpm/
+        ${RELEASES_URL}/
+enabled=1
+autorefresh=1
+gpgcheck=1
 gpgkey=${PAGES_URL}/fragman.asc
 EOF

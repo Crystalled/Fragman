@@ -52,5 +52,5 @@ jobs:
             sudo -u build makepkg --printsrcinfo
             namcap PKGBUILD
             . ./PKGBUILD
-            fragman --version | grep -F "$pkgver"
+            QT_QPA_PLATFORM=offscreen fragman --version | grep -F "$pkgver"
             ls -A / /opt/fragman'
