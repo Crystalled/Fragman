@@ -1087,6 +1087,11 @@
         <source>Yok</source>
         <translation>None</translation>
     </message>
+    <message>
+        <location filename="../src/ui/components/KeyBox.qml" line="244"/>
+        <source>Bu tuş kısayol olamıyor</source>
+        <translation>This key can’t be a shortcut</translation>
+    </message>
 </context>
 <context>
     <name>LibraryView</name>
@@ -1368,6 +1373,11 @@
         <location filename="../src/ui/Main.qml" line="638"/>
         <source>Anlık tekrar kapalı</source>
         <translation>Instant replay off</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/Main.qml" line="799"/>
+        <source>Kapat</source>
+        <translation>Close</translation>
     </message>
 </context>
 <context>
@@ -2612,6 +2622,10 @@
         <translation>Encoder</translation>
     </message>
     <message>
+        <source>Ekran kartınız kullanılamıyor, bu yüzden kaydı işlemci yapıyor. NVIDIA sürücüsünü güncelleyip Fragman&apos;ı yeniden açın.</source>
+        <translation>Your graphics card can&apos;t be used, so the CPU does the recording. Update the NVIDIA driver and reopen Fragman.</translation>
+    </message>
+    <message>
         <location filename="../src/ui/views/SettingsView.qml" line="1032"/>
         <source>Video kaydının ekran kartıyla mı yoksa işlemciyle mi yapılacağını seçin.</source>
         <translation>Choose whether video encoding runs on your GPU or CPU.</translation>
@@ -3001,6 +3015,31 @@
         <location filename="../src/ui/views/SettingsView.qml" line="2234"/>
         <source>Ayar ve günlük klasörleri</source>
         <translation>Config &amp; log folders</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/views/SettingsView.qml" line="1441"/>
+        <source>Bu masaüstü uygulama kısayollarını desteklemiyor</source>
+        <translation>This desktop doesn’t support app shortcuts</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/views/SettingsView.qml" line="1442"/>
+        <source>Masaüstünüzün kendi kısayol ayarına şu komutu ekleyin: %1</source>
+        <translation>Add this command to your desktop’s own shortcut settings: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/views/SettingsView.qml" line="2136"/>
+        <source>Uygulamadan çık</source>
+        <translation>Quit the app</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/views/SettingsView.qml" line="2137"/>
+        <source>Bu masaüstünde sistem tepsisi yok. Pencere kapanınca uygulama arka planda çalışmaya devam eder.</source>
+        <translation>This desktop has no system tray. The app keeps running in the background after the window is closed.</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/views/SettingsView.qml" line="2140"/>
+        <source>Çıkış</source>
+        <translation>Quit</translation>
     </message>
 </context>
 <context>
@@ -3476,6 +3515,21 @@
         <source>Klip panoya kopyalandı</source>
         <translation>Clip copied to clipboard</translation>
     </message>
+    <message>
+        <location filename="../src/core/AppCoreCapture.cpp" line="757"/>
+        <source>Kayıt hazırlanıyor</source>
+        <translation>Recording is getting ready</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCoreSettings.cpp" line="657"/>
+        <source>Kısayolları sistem ayarlarından değiştirin</source>
+        <translation>Change shortcuts in system settings</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="294"/>
+        <source>Ekran görüntüsü alınamadı</source>
+        <translation>Screenshot could not be taken</translation>
+    </message>
 </context>
 <context>
     <name>fragman::ExportQueue</name>
@@ -3571,6 +3625,26 @@
         <location filename="../src/core/HotkeyManager.cpp" line="810"/>
         <source>Ekran Görüntüsünü Düzenleyerek Al</source>
         <translation>Take Screenshot and Edit</translation>
+    </message>
+    <message>
+        <location filename="../src/core/HotkeyManager.cpp" line="1090"/>
+        <source>Linux’ta fare tuşları kısayol olamıyor</source>
+        <translation>Mouse buttons can’t be shortcuts on Linux</translation>
+    </message>
+    <message>
+        <location filename="../src/core/HotkeyManager.cpp" line="1093"/>
+        <source>Bu tuş kısayol olamıyor</source>
+        <translation>This key can’t be a shortcut</translation>
+    </message>
+    <message>
+        <location filename="../src/core/HotkeyManager.cpp" line="1097"/>
+        <source>%1 başka bir uygulamada kullanılıyor</source>
+        <translation>%1 is used by another app</translation>
+    </message>
+    <message>
+        <location filename="../src/core/HotkeyManager.cpp" line="1100"/>
+        <source>%1 tuşunu %2 kullanıyor</source>
+        <translation>%1 is used by %2</translation>
     </message>
 </context>
 <context>
@@ -3757,6 +3831,14 @@
         <location filename="../src/core/WindowKeys.cpp" line="133"/>
         <source>Uygulama içinde</source>
         <translation>In the app</translation>
+    </message>
+</context>
+<context>
+    <name>fragman::ScreenshotService</name>
+    <message>
+        <location filename="../src/capture/ScreenshotService.cpp" line="135"/>
+        <source>Alan seçmek için sürükle, tüm ekran için tıkla</source>
+        <translation>Drag to select an area, click for the whole screen</translation>
     </message>
 </context>
 </TS>

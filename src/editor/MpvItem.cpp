@@ -197,6 +197,7 @@ void MpvItem::initMpv()
     mpv_set_option_string(m_mpv, "start", "0");
     mpv_set_option_string(m_mpv, "cache", "no");
     mpv_set_option_string(m_mpv, "config", "no");
+    mpv_set_option_string(m_mpv, "audio-client-name", "Fragman");
     mpv_set_option_string(m_mpv, "load-scripts", "no");
     mpv_set_option_string(m_mpv, "sws-scaler", "fast-bilinear");
     mpv_set_option_string(m_mpv, "sws-fast", "yes");

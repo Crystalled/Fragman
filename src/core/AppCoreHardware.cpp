@@ -63,7 +63,10 @@ QString lookupPciIdsDeviceName(const QString& vendorHex, const QString& deviceHe
 
     QFile pciIds(QStringLiteral("/usr/share/hwdata/pci.ids"));
     if (!pciIds.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        return {};
+        pciIds.setFileName(QStringLiteral("/usr/share/misc/pci.ids"));
+        if (!pciIds.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            return {};
+        }
     }
 
     const QString vendorPrefix = vendorHex + QStringLiteral("  ");
@@ -327,6 +330,10 @@ void AppCore::refreshEncoderMetadata()
 
 QStringList AppCore::detectedEncoders() const { return m_detectedEncoders; }
 QStringList AppCore::supportedCodecs() const { return m_supportedCodecs; }
+bool AppCore::nvidiaEncoderMissing() const
+{
+    return !m_hasHardwareEncoder && m_detectedGpuName.contains(QLatin1String("NVIDIA"), Qt::CaseInsensitive);
+}
 bool AppCore::hasHardwareEncoder() const { return m_hasHardwareEncoder; }
 QString AppCore::primaryGpuEncoderLabel() const { return m_primaryGpuEncoderLabel; }
 

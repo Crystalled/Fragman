@@ -3,16 +3,21 @@
 
 #include <QCoreApplication>
 #include <QGuiApplication>
+#include <QKeyCombination>
 #include <QTimer>
 #include <QUuid>
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <optional>
+#include <utility>
 
 #if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
 #include <QDBusArgument>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDBusError>
 #include <QDBusMessage>
 #include <QDBusMetaType>
@@ -46,9 +51,110 @@ const QDBusArgument& operator>>(const QDBusArgument& arg, PortalShortcut& shortc
     arg.endStructure();
     return arg;
 }
+
+struct KdeKeys {
+    QList<int> keys;
+};
+
+struct KdeMatch {
+    int type = 0;
+};
+
+QDBusArgument& operator<<(QDBusArgument& arg, const KdeMatch& match)
+{
+    arg.beginStructure();
+    arg << match.type;
+    arg.endStructure();
+    return arg;
+}
+
+const QDBusArgument& operator>>(const QDBusArgument& arg, KdeMatch& match)
+{
+    arg.beginStructure();
+    arg >> match.type;
+    arg.endStructure();
+    return arg;
+}
+
+QDBusArgument& operator<<(QDBusArgument& arg, const KdeKeys& value)
+{
+    arg.beginStructure();
+    arg << value.keys;
+    arg.endStructure();
+    return arg;
+}
+
+const QDBusArgument& operator>>(const QDBusArgument& arg, KdeKeys& value)
+{
+    arg.beginStructure();
+    arg >> value.keys;
+    arg.endStructure();
+    return arg;
+}
 #endif
 
+}
+
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
+Q_DECLARE_METATYPE(fragman::KdeKeys)
+Q_DECLARE_METATYPE(fragman::KdeMatch)
+#endif
+
+namespace fragman {
+
 namespace {
+
+struct KeyName {
+    const char* name;
+    int key;
+};
+
+constexpr int kKeypad = static_cast<int>(Qt::KeypadModifier);
+constexpr KeyName kKeyNames[] = {
+    {"NumAdd", kKeypad | Qt::Key_Plus},
+    {"NumSub", kKeypad | Qt::Key_Minus},
+    {"NumMul", kKeypad | Qt::Key_Asterisk},
+    {"NumDiv", kKeypad | Qt::Key_Slash},
+    {"NumDec", kKeypad | Qt::Key_Period},
+    {"NumDec", kKeypad | Qt::Key_Comma},
+    {"Print", Qt::Key_Print},
+    {"Print", Qt::Key_SysReq},
+    {"Space", Qt::Key_Space},
+    {"Tab", Qt::Key_Tab},
+    {"Tab", Qt::Key_Backtab},
+    {"Enter", Qt::Key_Return},
+    {"Enter", Qt::Key_Enter},
+    {"Backspace", Qt::Key_Backspace},
+    {"Esc", Qt::Key_Escape},
+    {"Insert", Qt::Key_Insert},
+    {"Delete", Qt::Key_Delete},
+    {"Home", Qt::Key_Home},
+    {"End", Qt::Key_End},
+    {"PageUp", Qt::Key_PageUp},
+    {"PageDown", Qt::Key_PageDown},
+    {"Left", Qt::Key_Left},
+    {"Up", Qt::Key_Up},
+    {"Right", Qt::Key_Right},
+    {"Down", Qt::Key_Down},
+    {"Pause", Qt::Key_Pause},
+    {"CapsLock", Qt::Key_CapsLock},
+    {"ScrollLock", Qt::Key_ScrollLock},
+    {"NumLock", Qt::Key_NumLock},
+    {"Menu", Qt::Key_Menu},
+    {"Semicolon", Qt::Key_Semicolon},
+    {"Equals", Qt::Key_Equal},
+    {"Equals", Qt::Key_Plus},
+    {"Comma", Qt::Key_Comma},
+    {"Minus", Qt::Key_Minus},
+    {"Period", Qt::Key_Period},
+    {"Slash", Qt::Key_Slash},
+    {"Grave", Qt::Key_QuoteLeft},
+    {"BracketLeft", Qt::Key_BracketLeft},
+    {"Backslash", Qt::Key_Backslash},
+    {"BracketRight", Qt::Key_BracketRight},
+    {"Quote", Qt::Key_Apostrophe},
+    {"Oem102", Qt::Key_Less},
+};
 
 #if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
 constexpr const char* kPortalService = "org.freedesktop.portal.Desktop";
@@ -59,6 +165,11 @@ constexpr const char* kSessionIface = "org.freedesktop.portal.Session";
 constexpr int kConfigureTimeoutMs = 2000;
 constexpr int kMaxRegisterAttempts = 5;
 constexpr int kRegisterRetryMs = 1000;
+constexpr int kSessionRetryMs = 5000;
+constexpr const char* kKdeService = "org.kde.kglobalaccel";
+constexpr const char* kKdePath = "/kglobalaccel";
+constexpr const char* kKdeIface = "org.kde.KGlobalAccel";
+constexpr int kKdeTimeoutMs = 1000;
 
 constexpr std::array<HotkeyManager::HotkeyAction, HotkeyManager::kActionCount> kAllActions{{
     HotkeyManager::HotkeyAction::SaveReplay,
@@ -77,6 +188,9 @@ void ensurePortalMetaTypesRegistered()
     if (!registered) {
         qDBusRegisterMetaType<PortalShortcut>();
         qDBusRegisterMetaType<QList<PortalShortcut>>();
+        qDBusRegisterMetaType<KdeKeys>();
+        qDBusRegisterMetaType<KdeMatch>();
+        qDBusRegisterMetaType<QList<KdeKeys>>();
         registered = true;
     }
 }
@@ -113,6 +227,35 @@ QString extractSessionHandle(const QVariant& value)
         }
     }
     return value.toString();
+}
+
+QDBusMessage callKde(const QString& method, const QVariantList& arguments)
+{
+    QDBusMessage message = QDBusMessage::createMethodCall(
+        QLatin1String(kKdeService), QLatin1String(kKdePath), QLatin1String(kKdeIface), method);
+    message.setArguments(arguments);
+    return QDBusConnection::sessionBus().call(message, QDBus::Block, kKdeTimeoutMs);
+}
+
+QStringList kdeActionId(HotkeyManager::HotkeyAction action)
+{
+    return {desktopAppId(), HotkeyManager::configKeyForAction(action),
+            QStringLiteral("Fragman"), HotkeyManager::actionDisplayName(action)};
+}
+
+std::optional<int> kdeKey(HotkeyManager::HotkeyAction action)
+{
+    const QDBusMessage reply = callKde(QStringLiteral("shortcutKeys"), {kdeActionId(action)});
+    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
+        return std::nullopt;
+    }
+    const auto sequences = qdbus_cast<QList<KdeKeys>>(reply.arguments().constFirst());
+    for (const KdeKeys& sequence : sequences) {
+        if (!sequence.keys.isEmpty() && sequence.keys.constFirst() != 0) {
+            return sequence.keys.constFirst();
+        }
+    }
+    return 0;
 }
 
 QMap<HotkeyManager::HotkeyAction, QString> parsePortalShortcutsVariant(const QVariant& raw)
@@ -315,9 +458,10 @@ void LinuxHotkeyBackend::shutdown()
     m_pendingBindings.clear();
 }
 
-void LinuxHotkeyBackend::updateBindings(const QList<HotkeyManager::HotkeyBinding>& bindings)
+void LinuxHotkeyBackend::updateBindings(
+    const QList<HotkeyManager::HotkeyBinding>& bindings, [[maybe_unused]] HotkeyManager::HotkeyAction chosen)
 {
-    m_pendingBindings = bindings;
+    [[maybe_unused]] const QList<HotkeyManager::HotkeyBinding> previous = std::exchange(m_pendingBindings, bindings);
 
 #if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
     if (m_x11Active) {
@@ -330,8 +474,129 @@ void LinuxHotkeyBackend::updateBindings(const QList<HotkeyManager::HotkeyBinding
 #if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
     if (m_portalActive && !m_bindRequested) {
         bindPortalShortcuts(bindings);
+    } else if (canChangeKeys()) {
+        setKdeKeys(previous, chosen);
     }
 #endif
+}
+
+bool LinuxHotkeyBackend::canChangeKeys() const
+{
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
+    if (m_portalActive) {
+        return m_kdeShortcuts;
+    }
+#endif
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
+    return m_x11Active;
+#else
+    return false;
+#endif
+}
+
+int LinuxHotkeyBackend::qtKeyFor(const HotkeyManager::HotkeyBinding& binding)
+{
+    if (!binding.valid || binding.isMouseButton) {
+        return 0;
+    }
+    const QString name = binding.sequence.mid(binding.sequence.lastIndexOf(QLatin1Char('+')) + 1);
+    int key = 0;
+    if (name.size() == 1) {
+        key = name.at(0).unicode();
+    } else if (name.size() == 4 && name.startsWith(QStringLiteral("Num")) && name.at(3).isDigit()) {
+        key = kKeypad | name.at(3).unicode();
+    } else if (name.startsWith(QLatin1Char('F')) && name.at(1).isDigit()) {
+        key = Qt::Key_F1 + name.mid(1).toInt() - 1;
+    } else {
+        for (const KeyName& entry : kKeyNames) {
+            if (name == QLatin1String(entry.name)) {
+                key = entry.key;
+                break;
+            }
+        }
+    }
+    if (key == 0) {
+        return 0;
+    }
+    if (binding.modifiers & HotkeyManager::ModCtrl) key |= static_cast<int>(Qt::ControlModifier);
+    if (binding.modifiers & HotkeyManager::ModAlt) key |= static_cast<int>(Qt::AltModifier);
+    if (binding.modifiers & HotkeyManager::ModShift) key |= static_cast<int>(Qt::ShiftModifier);
+    if (binding.modifiers & HotkeyManager::ModWin) key |= static_cast<int>(Qt::MetaModifier);
+    return key;
+}
+
+QString LinuxHotkeyBackend::sequenceFromQtKey(int combination)
+{
+    const QKeyCombination combo = QKeyCombination::fromCombined(combination);
+    const int key = combo.key();
+    const Qt::KeyboardModifiers modifiers = combo.keyboardModifiers();
+    const bool keypad = modifiers.testFlag(Qt::KeypadModifier);
+
+    QString name;
+    if (key >= Qt::Key_0 && key <= Qt::Key_9) {
+        name = (keypad ? QStringLiteral("Num") : QString()) + QChar(key);
+    } else if (key >= Qt::Key_A && key <= Qt::Key_Z) {
+        name = QChar(key);
+    } else if (key >= Qt::Key_F1 && key <= Qt::Key_F24) {
+        name = QStringLiteral("F%1").arg(key - Qt::Key_F1 + 1);
+    } else {
+        for (const int wanted : {keypad ? (key | kKeypad) : key, key}) {
+            for (const KeyName& entry : kKeyNames) {
+                if (name.isEmpty() && entry.key == wanted) {
+                    name = QLatin1String(entry.name);
+                }
+            }
+        }
+    }
+    if (name.isEmpty()) {
+        return {};
+    }
+
+    QStringList parts;
+    if (modifiers.testFlag(Qt::ControlModifier)) parts << QStringLiteral("Ctrl");
+    if (modifiers.testFlag(Qt::AltModifier)) parts << QStringLiteral("Alt");
+    if (modifiers.testFlag(Qt::ShiftModifier)) parts << QStringLiteral("Shift");
+    if (modifiers.testFlag(Qt::MetaModifier)) parts << QStringLiteral("Win");
+    parts << name;
+    return parts.join(QLatin1Char('+'));
+}
+
+QString LinuxHotkeyBackend::keyOwner(const HotkeyManager::HotkeyBinding& binding)
+{
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
+    if (m_portalActive && m_kdeShortcuts) {
+        const int key = qtKeyFor(binding);
+        if (key == 0) {
+            return {};
+        }
+        const QDBusMessage reply = callKde(QStringLiteral("globalShortcutsByKey"),
+                                           {QVariant::fromValue(KdeKeys{{key, 0, 0, 0}}), QVariant::fromValue(KdeMatch{})});
+        if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
+            return {};
+        }
+        const QDBusArgument list = reply.arguments().constFirst().value<QDBusArgument>();
+        list.beginArray();
+        while (!list.atEnd()) {
+            QString action;
+            QString actionName;
+            QString component;
+            QString componentName;
+            list.beginStructure();
+            list >> action >> actionName >> component >> componentName;
+            list.endStructure();
+            if (component != desktopAppId()) {
+                return componentName.isEmpty() ? component : componentName;
+            }
+        }
+        return {};
+    }
+#endif
+#if defined(__linux__) && defined(FRAGMAN_HAS_XCB)
+    if (m_x11Active && !xcbKeyFree(binding)) {
+        return QStringLiteral("?");
+    }
+#endif
+    return {};
 }
 
 bool LinuxHotkeyBackend::openConfigureDialog()
@@ -403,6 +668,65 @@ bool LinuxHotkeyBackend::nativeEventFilter(const QByteArray& eventType, void* me
 }
 
 #if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
+void LinuxHotkeyBackend::syncPortalBindings(QMap<HotkeyManager::HotkeyAction, QString> bindings)
+{
+    if (m_kdeShortcuts) {
+        for (auto it = bindings.begin(); it != bindings.end(); ++it) {
+            const std::optional<int> key = kdeKey(it.key());
+            if (!key) {
+                continue;
+            }
+            const QString sequence = *key == 0 ? QString() : sequenceFromQtKey(*key);
+            if (*key == 0 || !sequence.isEmpty()) {
+                *it = sequence;
+            }
+        }
+    }
+    emit portalBindingsSynced(bindings);
+}
+
+void LinuxHotkeyBackend::setKdeKeys(
+    const QList<HotkeyManager::HotkeyBinding>& previous, HotkeyManager::HotkeyAction chosen)
+{
+    QMap<HotkeyManager::HotkeyAction, int> wanted;
+    for (const HotkeyManager::HotkeyBinding& next : std::as_const(m_pendingBindings)) {
+        for (const HotkeyManager::HotkeyBinding& old : previous) {
+            // KDE may have dropped the key that is chosen again here.
+            if (old.action == next.action &&
+                (next.action == chosen || old.sequence != next.sequence || old.conflicted != next.conflicted)) {
+                const int key = qtKeyFor(next);
+                if (kdeKey(next.action).value_or(-1) != key) {
+                    wanted.insert(next.action, key);
+                }
+            }
+        }
+    }
+
+    const auto store = [](HotkeyManager::HotkeyAction action, int key) {
+        const QList<KdeKeys> keys = key == 0 ? QList<KdeKeys>{} : QList<KdeKeys>{KdeKeys{{key, 0, 0, 0}}};
+        const QDBusMessage reply = callKde(QStringLiteral("setForeignShortcutKeys"),
+                                           {kdeActionId(action), QVariant::fromValue(keys)});
+        if (reply.type() == QDBusMessage::ErrorMessage) {
+            spdlog::warn("Could not store a shortcut in KDE: {}", reply.errorMessage().toStdString());
+        }
+    };
+    // Old keys go first, so that two actions can trade theirs.
+    for (auto it = wanted.cbegin(); it != wanted.cend(); ++it) {
+        store(it.key(), 0);
+    }
+    for (auto it = wanted.cbegin(); it != wanted.cend(); ++it) {
+        if (it.value() != 0) {
+            store(it.key(), it.value());
+        }
+    }
+
+    QMap<HotkeyManager::HotkeyAction, QString> current;
+    for (const HotkeyManager::HotkeyAction action : kAllActions) {
+        current.insert(action, QString());
+    }
+    syncPortalBindings(current);
+}
+
 void LinuxHotkeyBackend::setPortalActive(bool active)
 {
     if (m_portalActive == active) {
@@ -453,6 +777,7 @@ void LinuxHotkeyBackend::initializePortal(const QList<HotkeyManager::HotkeyBindi
     ensurePortalMetaTypesRegistered();
     m_pendingBindings = bindings;
     m_bindRequested = false;
+    m_kdeShortcuts = bus.interface()->isServiceRegistered(QLatin1String(kKdeService)).value();
 
     if (!m_portalSignalsConnected) {
         const bool activatedOk = bus.connect(
@@ -744,7 +1069,7 @@ void LinuxHotkeyBackend::onBindShortcutsResponse(uint response, const QVariantMa
     if (response == 0) {
         const auto synced = parsePortalShortcutsVariant(results.value(QStringLiteral("shortcuts")));
         if (!synced.isEmpty()) {
-            emit portalBindingsSynced(synced);
+            syncPortalBindings(synced);
             return;
         }
     } else {
@@ -824,13 +1149,20 @@ void LinuxHotkeyBackend::onListShortcutsResponse(uint response, const QVariantMa
 
     const auto synced = parsePortalShortcutsVariant(results.value(QStringLiteral("shortcuts")));
     if (!synced.isEmpty()) {
-        emit portalBindingsSynced(synced);
+        syncPortalBindings(synced);
     }
 }
 
 void LinuxHotkeyBackend::onPortalSessionClosed(const QVariantMap& details)
 {
     (void)details;
+    forgetPortalSession();
+    m_registerAttempts = 0;
+    schedulePortalSession(kSessionRetryMs);
+}
+
+void LinuxHotkeyBackend::forgetPortalSession()
+{
     m_sessionClosedConnected = false;
     m_sessionHandle.clear();
     m_bindRequested = false;
@@ -854,7 +1186,7 @@ void LinuxHotkeyBackend::onPortalOwnerChanged(const QString& service, const QStr
                 this,
                 SLOT(onPortalSessionClosed(QVariantMap)));
         }
-        onPortalSessionClosed({});
+        forgetPortalSession();
         m_portalLost = true;
     }
     if (m_portalLost && !newOwner.isEmpty()) {
@@ -897,7 +1229,7 @@ void LinuxHotkeyBackend::onPortalShortcutsChanged(const QDBusObjectPath& session
         }
     }
     if (!synced.isEmpty()) {
-        emit portalBindingsSynced(synced);
+        syncPortalBindings(synced);
     }
 }
 #endif
@@ -1026,11 +1358,7 @@ void LinuxHotkeyBackend::grabXcbKeys(const QList<HotkeyManager::HotkeyBinding>& 
             continue;
         }
 
-        std::uint16_t baseMods = 0;
-        if (b.modifiers & HotkeyManager::ModShift) baseMods |= XCB_MOD_MASK_SHIFT;
-        if (b.modifiers & HotkeyManager::ModCtrl) baseMods |= XCB_MOD_MASK_CONTROL;
-        if (b.modifiers & HotkeyManager::ModAlt) baseMods |= m_xcbAltMask;
-        if (b.modifiers & HotkeyManager::ModWin) baseMods |= m_xcbSuperMask;
+        const std::uint16_t baseMods = xcbModifiers(b);
 
         for (int i = 0; keycodes[i] != XCB_NO_SYMBOL; ++i) {
             const xcb_keycode_t kc = keycodes[i];
@@ -1051,6 +1379,49 @@ void LinuxHotkeyBackend::grabXcbKeys(const QList<HotkeyManager::HotkeyBinding>& 
     }
 
     xcb_flush(m_xcbConnection);
+}
+
+bool LinuxHotkeyBackend::xcbKeyFree(const HotkeyManager::HotkeyBinding& binding)
+{
+    const xcb_keysym_t keysym = keysymForBinding(binding);
+    if (keysym == XCB_NO_SYMBOL) {
+        return true;
+    }
+    xcb_keycode_t* keycodes = xcb_key_symbols_get_keycode(m_xcbKeySymbols, keysym);
+    if (!keycodes) {
+        return true;
+    }
+    const std::uint16_t modifiers = xcbModifiers(binding);
+    bool free = true;
+    for (int i = 0; keycodes[i] != XCB_NO_SYMBOL && free; ++i) {
+        const xcb_keycode_t keycode = keycodes[i];
+        const bool ours = std::any_of(m_grabbedKeys.cbegin(), m_grabbedKeys.cend(), [&](const GrabbedXcbKey& grabbed) {
+            return grabbed.keycode == keycode && grabbed.baseModifiers == modifiers;
+        });
+        if (ours) {
+            continue;
+        }
+        const xcb_void_cookie_t cookie = xcb_grab_key_checked(
+            m_xcbConnection, 1, m_xcbRootWindow, modifiers, keycode, XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC);
+        if (xcb_generic_error_t* error = xcb_request_check(m_xcbConnection, cookie)) {
+            std::free(error);
+            free = false;
+        } else {
+            xcb_ungrab_key(m_xcbConnection, keycode, m_xcbRootWindow, modifiers);
+        }
+    }
+    std::free(keycodes);
+    return free;
+}
+
+std::uint16_t LinuxHotkeyBackend::xcbModifiers(const HotkeyManager::HotkeyBinding& binding) const
+{
+    std::uint16_t mask = 0;
+    if (binding.modifiers & HotkeyManager::ModShift) mask |= XCB_MOD_MASK_SHIFT;
+    if (binding.modifiers & HotkeyManager::ModCtrl) mask |= XCB_MOD_MASK_CONTROL;
+    if (binding.modifiers & HotkeyManager::ModAlt) mask |= m_xcbAltMask;
+    if (binding.modifiers & HotkeyManager::ModWin) mask |= m_xcbSuperMask;
+    return mask;
 }
 
 void LinuxHotkeyBackend::ungrabXcbKeys()

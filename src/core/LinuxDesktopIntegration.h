@@ -14,4 +14,6 @@ bool ensureDesktopEntry();
 
 bool registerPortalAppId();
 
+void keepAppImageMounted();
+
 }

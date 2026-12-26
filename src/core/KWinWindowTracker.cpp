@@ -25,6 +25,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <string>
 
 #ifdef __linux__
@@ -87,6 +88,15 @@ ActiveWindowInfo buildActiveWindowInfo(
     info.executablePath = resolveExecutablePathFromPid(pid);
     if (!info.executablePath.empty()) {
         info.processName = extractBasename(info.executablePath);
+        if (info.processName.starts_with("wine")) {
+            std::ifstream file("/proc/" + std::to_string(pid) + "/cmdline", std::ios::binary);
+            std::string command;
+            std::getline(file, command, '\0');
+            const std::string program = obs_common::windowsProgramName(command);
+            if (!program.empty()) {
+                info.processName = program;
+            }
+        }
     } else if (!resourceClass.isEmpty()) {
         info.processName = resourceClass.toStdString();
     }
@@ -229,7 +239,8 @@ bool KWinWindowTracker::initialize()
 
     const QString platform = guiApp->platformName().toLower();
     if (platform.startsWith(QStringLiteral("wayland"))) {
-        return initWaylandKWin();
+        // Other desktops keep the active window to themselves, but show the ones that run on XWayland.
+        return initWaylandKWin() || initX11Fallback();
     }
     if (platform == QStringLiteral("xcb")) {
         return initX11Fallback();
@@ -566,7 +577,8 @@ ActiveWindowInfo KWinWindowTracker::queryX11ActiveWindow() const
     if (geomReply) {
         width = static_cast<int>(geomReply->width);
         height = static_cast<int>(geomReply->height);
-        if (!fullScreen) {
+        // XWayland sizes are not always in the units of the screen.
+        if (!fullScreen && QGuiApplication::platformName() == QStringLiteral("xcb")) {
             const xcb_translate_coordinates_cookie_t transCookie =
                 xcb_translate_coordinates(m_xcbConn, activeWin, root, 0, 0);
             xcb_translate_coordinates_reply_t* transReply =

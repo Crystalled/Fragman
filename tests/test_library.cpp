@@ -229,7 +229,7 @@ void TestLibrary::testDrawingOnAScreenshot()
         frame.fill(Qt::black);
         return frame;
     });
-    QImage image = service.grabForEditing();
+    QImage image = service.grabForEditing().image;
     QCOMPARE(image.size(), QSize(400, 200));
     QVERIFY(!QDir(dir.filePath(QStringLiteral("Screenshots"))).exists());
 
@@ -556,6 +556,7 @@ void TestLibrary::testAppCoreEndToEndAndUiPreview()
     opts.thumbnailCacheDir = tempDir.filePath(QStringLiteral("thumbnails"));
     opts.enableTray = false;
     opts.enableNativeHotkeys = false;
+    opts.enableNativeSystemIntegration = false;
     opts.scanLibraryOnStartup = false;
     opts.watchdogIntervalMs = 5000;
     opts.customBackend = backend;

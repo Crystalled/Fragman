@@ -18,10 +18,10 @@ if(UNIX AND NOT APPLE)
     add_link_options("$<$<NOT:$<CONFIG:Debug>>:-Wl,--gc-sections;-Wl,--as-needed>")
 endif()
 
-if(NOT DEFINED CMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO)
+if(WIN32 AND NOT DEFINED CMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO)
     set(CMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release RelWithDebInfo MinSizeRel)
 endif()
-if(NOT DEFINED CMAKE_MAP_IMPORTED_CONFIG_MINSIZEREL)
+if(WIN32 AND NOT DEFINED CMAKE_MAP_IMPORTED_CONFIG_MINSIZEREL)
     set(CMAKE_MAP_IMPORTED_CONFIG_MINSIZEREL Release MinSizeRel RelWithDebInfo)
 endif()
 
@@ -291,6 +291,8 @@ qt_add_library(fragman_core STATIC
     src/core/AppCore.h
     src/core/AppCore.cpp
     src/core/AppCoreCapture.cpp
+    src/core/ShortcutInhibitor.cpp
+    src/core/ShortcutInhibitor.h
     src/core/AppCoreHardware.cpp
     src/core/AppCoreLibrary.cpp
     src/core/AppCoreOsd.cpp
@@ -450,12 +452,25 @@ else()
         endif()
 
         find_package(LayerShellQt CONFIG QUIET)
-        if(TARGET LayerShellQt::Interface)
-            target_link_libraries(fragman_core PRIVATE LayerShellQt::Interface)
+        if(PkgConfig_FOUND)
+            pkg_check_modules(WAYLAND_CLIENT QUIET IMPORTED_TARGET wayland-client)
+        endif()
+        if(TARGET PkgConfig::WAYLAND_CLIENT)
+            target_link_libraries(fragman_core PRIVATE PkgConfig::WAYLAND_CLIENT)
+            target_compile_definitions(fragman_core PRIVATE FRAGMAN_HAS_WAYLAND_CLIENT=1)
+        endif()
+        if(TARGET LayerShellQt::Interface AND TARGET PkgConfig::WAYLAND_CLIENT)
+            target_link_libraries(fragman_core PRIVATE LayerShellQt::Interface PkgConfig::WAYLAND_CLIENT)
             target_compile_definitions(fragman_core PRIVATE FRAGMAN_HAS_LAYERSHELLQT=1)
             set(_fragman_has_layershellqt "ON")
         else()
             set(_fragman_has_layershellqt "OFF")
+        endif()
+
+        find_package(Qt6 COMPONENTS GuiPrivate QUIET)
+        if(TARGET Qt6::GuiPrivate AND TARGET PkgConfig::WAYLAND_CLIENT)
+            target_link_libraries(fragman_core PRIVATE Qt6::GuiPrivate PkgConfig::WAYLAND_CLIENT)
+            target_compile_definitions(fragman_core PRIVATE FRAGMAN_HAS_SHORTCUT_INHIBITOR=1)
         endif()
 
         find_package(KF6WindowSystem CONFIG QUIET)
@@ -488,8 +503,12 @@ else()
         target_sources(fragman_core PRIVATE
             src/capture/LinuxObsBackend.h
             src/capture/LinuxObsBackend.cpp
+            src/capture/WaylandOutputs.h
+            src/capture/WaylandOutputs.cpp
             src/core/KWinWindowTracker.h
             src/core/KWinWindowTracker.cpp
+            src/core/LayerShell.h
+            src/core/LayerShell.cpp
             src/core/LinuxDesktopIntegration.h
             src/core/LinuxDesktopIntegration.cpp
             src/core/LinuxHotkeyBackend.h

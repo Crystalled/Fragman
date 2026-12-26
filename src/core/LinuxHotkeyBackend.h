@@ -47,9 +47,15 @@ public:
 
     bool initialize(const QList<HotkeyManager::HotkeyBinding>& bindings);
     void shutdown();
-    void updateBindings(const QList<HotkeyManager::HotkeyBinding>& bindings);
+    void updateBindings(const QList<HotkeyManager::HotkeyBinding>& bindings, HotkeyManager::HotkeyAction chosen);
     bool openConfigureDialog();
     bool isPortalActive() const;
+    bool canChangeKeys() const;
+    // The name of the other program that already listens to these keys.
+    QString keyOwner(const HotkeyManager::HotkeyBinding& binding);
+
+    static int qtKeyFor(const HotkeyManager::HotkeyBinding& binding);
+    static QString sequenceFromQtKey(int combination);
 
 signals:
     void actionTriggered(fragman::HotkeyManager::HotkeyAction action);
@@ -65,12 +71,15 @@ private:
     void createPortalSession();
     void schedulePortalSession(int delayMs);
     void shutdownPortal();
+    void forgetPortalSession();
     void bindPortalShortcuts(const QList<HotkeyManager::HotkeyBinding>& bindings);
     void listPortalShortcuts();
     QString nextRequestToken();
     QString expectedRequestPath(const QString& token) const;
     void disconnectRequestSignal(QString& pathSlot, const char* slotSignature);
     void setPortalActive(bool active);
+    void syncPortalBindings(QMap<HotkeyManager::HotkeyAction, QString> bindings);
+    void setKdeKeys(const QList<HotkeyManager::HotkeyBinding>& previous, HotkeyManager::HotkeyAction chosen);
 
 private slots:
     void onCreateSessionResponse(uint response, const QVariantMap& results);
@@ -99,6 +108,8 @@ private:
     void detectXcbModifierMasks();
     void grabXcbKeys(const QList<HotkeyManager::HotkeyBinding>& bindings);
     void ungrabXcbKeys();
+    bool xcbKeyFree(const HotkeyManager::HotkeyBinding& binding);
+    std::uint16_t xcbModifiers(const HotkeyManager::HotkeyBinding& binding) const;
     QList<std::uint16_t> lockMaskCombinations() const;
 #endif
 
@@ -109,6 +120,7 @@ private:
     bool m_portalSignalsConnected = false;
     bool m_sessionClosedConnected = false;
     bool m_bindRequested = false;
+    bool m_kdeShortcuts = false;
     bool m_portalLost = false;
     int m_registerAttempts = 0;
     QDBusServiceWatcher* m_portalWatcher = nullptr;

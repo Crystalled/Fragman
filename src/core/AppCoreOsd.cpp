@@ -19,6 +19,11 @@
 #include <mmsystem.h>
 #elif defined(__linux__)
 #include <QProcess>
+#ifdef FRAGMAN_HAS_QT_DBUS
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QGuiApplication>
+#endif
 #ifdef FRAGMAN_HAS_QT_MULTIMEDIA
 #include <QSoundEffect>
 #endif
@@ -78,6 +83,20 @@ void AppCore::showOsdNotification(const QString& title, const QString& detail, c
         spec.fontFamily = m_config ? m_config->fontFamily() : QStringLiteral("Segoe UI");
         m_nativeOsd->showToast(spec);
     }
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
+    else if (m_options.enableNativeSystemIntegration && !(m_mainWindow && m_mainWindow->isActive())) {
+        // GNOME has no place for our own card.
+        QDBusMessage message = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("/org/freedesktop/Notifications"),
+            QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("Notify"));
+        const QVariantMap hints{{QStringLiteral("transient"), true},
+                                {QStringLiteral("suppress-sound"), true},
+                                {QStringLiteral("desktop-entry"), QGuiApplication::desktopFileName()}};
+        message << QStringLiteral("Fragman") << 0U << QStringLiteral("fragman") << m_osdTitle
+                << m_osdDetail.toHtmlEscaped() << QStringList() << hints << durationMs;
+        QDBusConnection::sessionBus().send(message);
+    }
+#endif
 
     if (withSound) {
         playOsdSound();

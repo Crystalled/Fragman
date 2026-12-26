@@ -5,6 +5,7 @@
 #include "core/FormerName.h"
 #if defined(__linux__)
 #include "core/LinuxDesktopIntegration.h"
+#include "core/LinuxHotkeyBackend.h"
 #endif
 
 #include <QUrlQuery>
@@ -38,6 +39,7 @@ private slots:
     void testConfigSaveCoalescing();
 #if defined(__linux__)
     void testDesktopEntry();
+    void testShortcutKeyCodes();
 #endif
     void testRotatingLoggerAndSqlite();
     void testSingleInstanceLockAndWakeup();
@@ -354,6 +356,29 @@ void TestCore::testQmlEngineFullTeardownAndRecreation()
     QCOMPARE(core.isWindowOpen(), false);
     QCOMPARE(core.teardownCount(), 2);
 }
+
+#if defined(__linux__)
+void TestCore::testShortcutKeyCodes()
+{
+    const auto parse = [](const QString& sequence) {
+        return HotkeyManager::parseSequence(HotkeyManager::HotkeyAction::SaveReplay, QStringLiteral("saveReplay"), sequence);
+    };
+    const QList<QPair<QString, int>> keys{
+        {QStringLiteral("Insert"), Qt::Key_Insert},
+        {QStringLiteral("Alt+F10"), int(Qt::AltModifier) | Qt::Key_F10},
+        {QStringLiteral("Ctrl+Shift+S"), int(Qt::ControlModifier) | int(Qt::ShiftModifier) | Qt::Key_S},
+        {QStringLiteral("Win+Num5"), int(Qt::MetaModifier) | int(Qt::KeypadModifier) | Qt::Key_5},
+    };
+    for (const auto& [sequence, key] : keys) {
+        const HotkeyManager::HotkeyBinding binding = parse(sequence);
+        QVERIFY2(binding.valid, qPrintable(sequence));
+        QCOMPARE(LinuxHotkeyBackend::qtKeyFor(binding), key);
+        QCOMPARE(LinuxHotkeyBackend::sequenceFromQtKey(key), binding.sequence);
+    }
+    QCOMPARE(LinuxHotkeyBackend::qtKeyFor(parse(QStringLiteral("Mouse4"))), 0);
+    QCOMPARE(HotkeyManager::fromXdgTriggerDescription(QStringLiteral("Ins")), QStringLiteral("Insert"));
+}
+#endif
 
 void TestCore::testFormerShortcutsAreRenamed()
 {

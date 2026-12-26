@@ -61,6 +61,8 @@ int computeTargetVideoBitrateKbps(
 std::uint32_t computeAudioTrackMask(const CaptureConfig& cfg);
 ObsReplayOutputSpec buildReplaySpec(const CaptureConfig& cfg, int seconds, int maxRamMb);
 ObsRecordingOutputSpec buildRecordingSpec(const CaptureConfig& cfg);
+const char* x264Preset(bool lowLoad);
+const char* x264Options(const ObsVideoPipelineSpec& video);
 std::string sanitizeFilenameComponent(std::string_view raw);
 // Without a game the file goes to the output folder itself and is named after the app.
 // 'taken' are paths that were given out before and may not exist as files yet.
@@ -72,6 +74,8 @@ std::string buildOutputFilePath(
 // Keeps the paths given out last.
 void rememberOutputPath(std::vector<std::string>& taken, const std::string& path);
 bool isNonGameProcess(std::string_view exeName);
+// The name of the program that Wine runs, from the start of its command line.
+std::string windowsProgramName(std::string_view command);
 bool evaluateGameCaptureFallback(std::int64_t elapsedMs, bool hasFrame);
 float gainDbToMultiplier(double gainDb);
 

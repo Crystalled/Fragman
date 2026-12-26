@@ -1029,7 +1029,9 @@ Item {
 
                 SettingRow {
                     titleText: qsTr("Kodlayıcı")
-                    descriptionText: qsTr("Video kaydının ekran kartıyla mı yoksa işlemciyle mi yapılacağını seçin.")
+                    descriptionText: appCore.nvidiaEncoderMissing
+                        ? qsTr("Ekran kartınız kullanılamıyor, bu yüzden kaydı işlemci yapıyor. NVIDIA sürücüsünü güncelleyip Fragman'ı yeniden açın.")
+                        : qsTr("Video kaydının ekran kartıyla mı yoksa işlemciyle mi yapılacağını seçin.")
 
                     SegmentedControl {
                         controlRadius: view.controlRadius
@@ -1436,8 +1438,14 @@ Item {
                     }
                 }
 
+                SettingRow {
+                    visible: appCore.shortcutsUnsupported
+                    titleText: qsTr("Bu masaüstü uygulama kısayollarını desteklemiyor")
+                    descriptionText: qsTr("Masaüstünüzün kendi kısayol ayarına şu komutu ekleyin: %1").arg("fragman --do saveReplay")
+                }
+
                 RowDivider {
-                    visible: appCore.portalShortcutsActive
+                    visible: appCore.portalShortcutsActive || appCore.shortcutsUnsupported
                 }
 
                 Repeater {
@@ -1480,7 +1488,7 @@ Item {
 
                                 KeyBox {
                                     action: hkDelegate.modelData.action
-                                    sequence: hkDelegate.modelData.displaySequence || hkDelegate.modelData.sequence
+                                    sequence: hkDelegate.modelData.displaySequence
                                     conflicted: hkDelegate.modelData.conflicted
                                 }
                             }
@@ -2118,6 +2126,21 @@ Item {
                         onToggled: function(val) {
                             appCore.setStartMinimizedToTray(val)
                         }
+                    }
+                }
+
+                RowDivider {
+                    visible: !appCore.trayActive
+                }
+
+                SettingRow {
+                    visible: !appCore.trayActive
+                    titleText: qsTr("Uygulamadan çık")
+                    descriptionText: qsTr("Bu masaüstünde sistem tepsisi yok. Pencere kapanınca uygulama arka planda çalışmaya devam eder.")
+
+                    ActionBtn {
+                        text: qsTr("Çıkış")
+                        onClicked: appCore.quitApplication()
                     }
                 }
 

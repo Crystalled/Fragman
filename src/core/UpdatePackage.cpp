@@ -414,7 +414,7 @@ std::optional<QList<Range>> assembleImage(const QString& sourcePath, const QStri
         if (!missing.isEmpty() && missing.last().offset + missing.last().length == chunk.offset) {
             missing.last().length += chunk.length;
         } else {
-            missing.append({chunk.offset, chunk.length, {}});
+            missing.append(Range{chunk.offset, chunk.length, {}});
         }
     }
     if (!target.flush()) {
