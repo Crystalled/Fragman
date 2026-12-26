@@ -81,7 +81,7 @@ struct CaptureConfig {
         AudioTrackConfig{0, AudioTrackRole::Game, true, {}, 0.0},
         AudioTrackConfig{1, AudioTrackRole::Chat, true, {}, 0.0},
         AudioTrackConfig{2, AudioTrackRole::Microphone, true, {}, 0.0},
-        AudioTrackConfig{3, AudioTrackRole::System, false, {}, 0.0},
+        AudioTrackConfig{3, AudioTrackRole::System, true, {}, 0.0},
     }};
 };
 

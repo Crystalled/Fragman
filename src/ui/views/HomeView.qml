@@ -63,6 +63,14 @@ Item {
         onTriggered: view.savedId = 0
     }
 
+    function remove(mediaId) {
+        const run = function() { libraryModel.deleteItem(mediaId, true) }
+        if (configManager.confirmBeforeDelete)
+            confirmPanel.ask(1, false, run)
+        else
+            run()
+    }
+
     component Heading: Text {
         font: appCore.titleFont(28)
         color: Theme.ink
@@ -358,6 +366,12 @@ Item {
                         spacing: 8
 
                         StageButton {
+                            objectName: "homeDeleteButton"
+                            glyph: "trash"
+                            tip: qsTr("Sil")
+                            onClicked: view.remove(view.latest.mediaId)
+                        }
+                        StageButton {
                             visible: hero.width >= 440
                             glyph: view.latest && view.latest.favorite ? "starFilled" : "star"
                             tip: view.latest && view.latest.favorite ? qsTr("Favorilerden çıkar") : qsTr("Favorilere ekle")
@@ -372,8 +386,8 @@ Item {
                         StageButton {
                             objectName: "homeTrimButton"
                             glyph: "crop"
-                            text: hero.width >= 480 ? qsTr("Kırp") : ""
-                            tip: hero.width >= 480 ? "" : qsTr("Kırp")
+                            text: hero.width >= 540 ? qsTr("Kırp") : ""
+                            tip: hero.width >= 540 ? "" : qsTr("Kırp")
                             onClicked: view.trimRequested(view.latest.mediaId)
                         }
                         StageButton {
@@ -407,7 +421,8 @@ Item {
 
                             Picture {
                                 id: rowPicture
-                                width: Math.min(Math.round(parent.height * 16 / 9), Math.round(parent.width * 0.56))
+                                width: Math.min(Math.round(parent.height * 16 / 9), Math.round(parent.width * 0.56),
+                                    parent.width - rowActions.implicitWidth - 14)
                                 height: Math.round(width * 9 / 16)
                                 anchors.verticalCenter: parent.verticalCenter
                                 item: clipRow.modelData
@@ -435,6 +450,7 @@ Item {
                                     font.pixelSize: 13
                                 }
                                 Row {
+                                    id: rowActions
                                     topPadding: 6
                                     spacing: 6
 
@@ -461,6 +477,13 @@ Item {
                                         glyph: clipRow.modelData.favorite ? "starFilled" : "star"
                                         tip: clipRow.modelData.favorite ? qsTr("Favorilerden çıkar") : qsTr("Favorilere ekle")
                                         onClicked: libraryModel.toggleFavorite(clipRow.modelData.mediaId)
+                                    }
+                                    StageButton {
+                                        objectName: "homeRowDeleteButton"
+                                        implicitHeight: 32
+                                        glyph: "trash"
+                                        tip: qsTr("Sil")
+                                        onClicked: view.remove(clipRow.modelData.mediaId)
                                     }
                                 }
                             }
@@ -640,5 +663,9 @@ Item {
                 height: childrenRect.height
             }
         }
+    }
+
+    ConfirmPanel {
+        id: confirmPanel
     }
 }

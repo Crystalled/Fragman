@@ -34,7 +34,9 @@ public:
     // Takes the key from a key event, returns false while only Ctrl, Shift or Alt is held.
     Q_INVOKABLE bool assign(const QString& action, int key, int modifiers);
     Q_INVOKABLE void clear(const QString& action);
-    Q_INVOKABLE void reset();
+    Q_INVOKABLE void reset(const QString& action);
+    // Takes the place of the group in groups.
+    Q_INVOKABLE void resetGroup(int group);
 
     // Whether this key, let go, ends what holding the play key started.
     bool isPlayKey(int key) const;
@@ -45,6 +47,7 @@ signals:
 
 private:
     QString sequence(const QString& action) const;
+    static QString label(const QString& sequence);
 
     ConfigManager* m_config = nullptr;
 };

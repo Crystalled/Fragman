@@ -47,7 +47,7 @@ public:
 
     bool initialize(const QList<HotkeyManager::HotkeyBinding>& bindings);
     void shutdown();
-    void updateBindings(const QList<HotkeyManager::HotkeyBinding>& bindings, HotkeyManager::HotkeyAction chosen);
+    void updateBindings(const QList<HotkeyManager::HotkeyBinding>& bindings, const QList<HotkeyManager::HotkeyAction>& chosen);
     bool openConfigureDialog();
     bool isPortalActive() const;
     bool canChangeKeys() const;
@@ -79,7 +79,7 @@ private:
     void disconnectRequestSignal(QString& pathSlot, const char* slotSignature);
     void setPortalActive(bool active);
     void syncPortalBindings(QMap<HotkeyManager::HotkeyAction, QString> bindings);
-    void setKdeKeys(const QList<HotkeyManager::HotkeyBinding>& previous, HotkeyManager::HotkeyAction chosen);
+    void setKdeKeys(const QList<HotkeyManager::HotkeyBinding>& previous, const QList<HotkeyManager::HotkeyAction>& chosen);
 
 private slots:
     void onCreateSessionResponse(uint response, const QVariantMap& results);

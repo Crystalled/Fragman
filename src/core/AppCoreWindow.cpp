@@ -60,7 +60,7 @@ namespace fragman {
 namespace {
 
 // Raised together with the list in NewsPanel.qml.
-constexpr int kNewsEdition = 1;
+constexpr int kNewsEdition = 2;
 
 }
 

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
 
 namespace fragman {
 
@@ -60,6 +61,15 @@ bool canMeet(Scope a, Scope b)
     return !((a == Scope::Watching && b == Scope::Editing) || (a == Scope::Editing && b == Scope::Watching));
 }
 
+void storeStandard(ConfigManager* config, const std::function<bool(const Action&)>& wanted)
+{
+    for (const Action& action : kActions) {
+        if (config && wanted(action)) {
+            config->setValue(kSection, QString::fromLatin1(action.name), QString::fromLatin1(action.key));
+        }
+    }
+}
+
 }
 
 WindowKeys::WindowKeys(ConfigManager* config, QObject* parent)
@@ -89,28 +99,33 @@ QVariantMap WindowKeys::keys() const
     return map;
 }
 
+QString WindowKeys::label(const QString& sequence)
+{
+    QStringList parts = QKeySequence(sequence, QKeySequence::PortableText)
+                            .toString(QKeySequence::PortableText).split(QLatin1Char('+'), Qt::SkipEmptyParts);
+    if (!parts.isEmpty()) {
+        QString& key = parts.last();
+        if (key == QStringLiteral("Left")) {
+            key = QStringLiteral("←");
+        } else if (key == QStringLiteral("Right")) {
+            key = QStringLiteral("→");
+        } else if (key == QStringLiteral("Up")) {
+            key = QStringLiteral("↑");
+        } else if (key == QStringLiteral("Down")) {
+            key = QStringLiteral("↓");
+        } else if (key == QStringLiteral("Space")) {
+            key = tr("Boşluk");
+        }
+    }
+    return parts.join(QLatin1Char('+'));
+}
+
 QVariantMap WindowKeys::labels() const
 {
     QVariantMap map;
     for (const Action& action : kActions) {
         const QString name = QString::fromLatin1(action.name);
-        QStringList parts = QKeySequence(sequence(name), QKeySequence::PortableText)
-                                .toString(QKeySequence::PortableText).split(QLatin1Char('+'), Qt::SkipEmptyParts);
-        if (!parts.isEmpty()) {
-            QString& key = parts.last();
-            if (key == QStringLiteral("Left")) {
-                key = QStringLiteral("←");
-            } else if (key == QStringLiteral("Right")) {
-                key = QStringLiteral("→");
-            } else if (key == QStringLiteral("Up")) {
-                key = QStringLiteral("↑");
-            } else if (key == QStringLiteral("Down")) {
-                key = QStringLiteral("↓");
-            } else if (key == QStringLiteral("Space")) {
-                key = tr("Boşluk");
-            }
-        }
-        map.insert(name, parts.join(QLatin1Char('+')));
+        map.insert(name, label(sequence(name)));
     }
     return map;
 }
@@ -136,6 +151,7 @@ QVariantList WindowKeys::groups() const
     QVariantList groups;
     for (const auto& [scope, title] : titles) {
         QVariantList rows;
+        bool changed = false;
         for (const Action& action : kActions) {
             if (action.scope != scope) {
                 continue;
@@ -145,14 +161,19 @@ QVariantList WindowKeys::groups() const
             const bool conflicted = !own.isEmpty() && std::any_of(kActions.begin(), kActions.end(), [&](const Action& other) {
                 return &other != &action && canMeet(other.scope, action.scope) && sequence(QString::fromLatin1(other.name)) == own;
             });
+            const bool customized = own != QLatin1String(action.key);
+            changed = changed || customized;
             rows.append(QVariantMap{
                 {QStringLiteral("name"), name},
                 {QStringLiteral("label"), tr(action.label)},
                 {QStringLiteral("keys"), names.value(name)},
                 {QStringLiteral("conflicted"), conflicted},
+                {QStringLiteral("customized"), customized},
+                {QStringLiteral("standard"), label(QString::fromLatin1(action.key))},
             });
         }
-        groups.append(QVariantMap{{QStringLiteral("title"), title}, {QStringLiteral("rows"), rows}});
+        groups.append(QVariantMap{
+            {QStringLiteral("title"), title}, {QStringLiteral("rows"), rows}, {QStringLiteral("customized"), changed}});
     }
     return groups;
 }
@@ -199,17 +220,15 @@ void WindowKeys::clear(const QString& action)
     }
 }
 
-void WindowKeys::reset()
+void WindowKeys::reset(const QString& action)
 {
-    if (!m_config) {
-        return;
-    }
-    for (const Action& action : kActions) {
-        const QString name = QString::fromLatin1(action.name);
-        if (sequence(name) != QLatin1String(action.key)) {
-            m_config->setValue(kSection, name, QString::fromLatin1(action.key));
-        }
-    }
+    storeStandard(m_config, [&](const Action& other) { return action == QLatin1String(other.name); });
+    emit changed();
+}
+
+void WindowKeys::resetGroup(int group)
+{
+    storeStandard(m_config, [&](const Action& action) { return static_cast<int>(action.scope) == group; });
     emit changed();
 }
 

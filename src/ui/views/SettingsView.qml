@@ -418,6 +418,9 @@ Item {
 
         default property alias rows: panelCol.data
         property string heading: ""
+        property bool resettable: false
+
+        signal resetRequested()
 
         Layout.fillWidth: true
         implicitHeight: panelCol.implicitHeight + 12
@@ -432,13 +435,30 @@ Item {
             anchors.topMargin: 6
             spacing: 0
 
-            Text {
+            Item {
                 visible: panel.heading.length > 0
+                Layout.fillWidth: true
                 Layout.leftMargin: 24
+                Layout.rightMargin: 24
                 Layout.topMargin: 14
-                text: panel.heading
-                font: appCore.titleFont(24)
-                color: Theme.ink
+                implicitHeight: headingText.implicitHeight
+
+                Text {
+                    id: headingText
+                    text: panel.heading
+                    font: appCore.titleFont(24)
+                    color: Theme.ink
+                }
+                StageButton {
+                    objectName: "groupReset"
+                    visible: panel.resettable
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    implicitHeight: 32
+                    glyph: "restore"
+                    text: qsTr("Varsayılana dön")
+                    onClicked: panel.resetRequested()
+                }
             }
         }
     }
@@ -505,6 +525,18 @@ Item {
                 onClicked: gainControl.resetRequested()
             }
         }
+    }
+
+    // Keeps its place while there is nothing to reset, so that the keys stay in one line.
+    component KeyReset: StageButton {
+        property bool customized: false
+        property string standard: ""
+
+        implicitHeight: 32
+        opacity: customized ? 1 : 0
+        enabled: customized
+        glyph: "restore"
+        tip: customized ? qsTr("Varsayılana dön: %1").arg(standard) : ""
     }
 
     component ConflictBadge: Rectangle {
@@ -1426,6 +1458,8 @@ Item {
 
             Panel {
                 heading: qsTr("Oyundayken")
+                resettable: appCore.hotkeyBindingsSummary.some(row => row.customized)
+                onResetRequested: appCore.resetHotkeys()
 
                 SettingRow {
                     visible: appCore.portalShortcutsActive
@@ -1491,6 +1525,12 @@ Item {
                                     sequence: hkDelegate.modelData.displaySequence
                                     conflicted: hkDelegate.modelData.conflicted
                                 }
+                                KeyReset {
+                                    objectName: "hotkeyReset_" + hkDelegate.modelData.key
+                                    customized: hkDelegate.modelData.customized
+                                    standard: hkDelegate.modelData.standard
+                                    onClicked: appCore.resetHotkey(hkDelegate.modelData.action)
+                                }
                             }
                         }
                     }
@@ -1504,8 +1544,11 @@ Item {
                     id: keyGroup
 
                     required property var modelData
+                    required property int index
 
                     heading: keyGroup.modelData.title
+                    resettable: keyGroup.modelData.customized
+                    onResetRequested: windowKeys.resetGroup(keyGroup.index)
 
                     Repeater {
                         model: keyGroup.modelData.rows
@@ -1546,18 +1589,18 @@ Item {
                                     keys: keyRow.modelData.keys
                                     conflicted: keyRow.modelData.conflicted
                                 }
+                                KeyReset {
+                                    objectName: "windowKeyReset_" + keyRow.modelData.name
+                                    customized: keyRow.modelData.customized
+                                    standard: keyRow.modelData.standard
+                                    onClicked: windowKeys.reset(keyRow.modelData.name)
+                                }
                             }
                         }
                     }
                 }
             }
 
-            ActionBtn {
-                Layout.alignment: Qt.AlignRight
-                visible: windowKeys.customized
-                text: qsTr("Varsayılan tuşlara dön")
-                onClicked: windowKeys.reset()
-            }
         }
     }
 

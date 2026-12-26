@@ -772,25 +772,47 @@ QString HotkeyManager::configKeyForAction(HotkeyAction action)
     return {};
 }
 
+// The defaults up to 0.2.1. NVIDIA App and AMD Software use the same keys.
+static QString oldDefaultSequence(HotkeyManager::HotkeyAction action)
+{
+    using Action = HotkeyManager::HotkeyAction;
+    switch (action) {
+    case Action::SaveReplay:
+        return QStringLiteral("Alt+F10");
+    case Action::ToggleReplay:
+        return QStringLiteral("Alt+F9");
+    case Action::ToggleRecording:
+        return QStringLiteral("Alt+F8");
+    case Action::CaptureRegion:
+        return QStringLiteral("Ctrl+Shift+S");
+    case Action::SaveLongReplay:
+        return QStringLiteral("Alt+Shift+F10");
+    case Action::EditScreenshot:
+        return QStringLiteral("Ctrl+Shift+E");
+    default:
+        return {};
+    }
+}
+
 QString HotkeyManager::defaultSequence(HotkeyAction action)
 {
     switch (action) {
     case HotkeyAction::SaveReplay:
-        return QStringLiteral("Alt+F10");
+        return QStringLiteral("Alt+Insert");
     case HotkeyAction::ToggleReplay:
-        return QStringLiteral("Alt+F9");
+        return QStringLiteral("Alt+PageUp");
     case HotkeyAction::ToggleRecording:
-        return QStringLiteral("Alt+F8");
+        return QStringLiteral("Alt+PageDown");
     case HotkeyAction::CaptureFullscreen:
         return QStringLiteral("Ctrl+Shift+Print");
     case HotkeyAction::CaptureRegion:
-        return QStringLiteral("Ctrl+Shift+S");
+        return QStringLiteral("Alt+Shift+S");
     case HotkeyAction::AddBookmark:
         return QStringLiteral("Alt+B");
     case HotkeyAction::SaveLongReplay:
-        return QStringLiteral("Alt+Shift+F10");
+        return QStringLiteral("Alt+Shift+Insert");
     case HotkeyAction::EditScreenshot:
-        return QStringLiteral("Ctrl+Shift+E");
+        return QStringLiteral("Alt+Shift+E");
     }
     return {};
 }
@@ -1012,11 +1034,7 @@ void HotkeyManager::loadFromConfig()
     m_bindings.clear();
     for (const HotkeyAction action : actions) {
         const QString key = configKeyForAction(action);
-        QString defSeq = defaultSequence(action);
-        const HotkeyBinding save = binding(HotkeyAction::SaveReplay);
-        if (action == HotkeyAction::SaveLongReplay && save.valid && !(save.modifiers & ModShift)) {
-            defSeq = sequenceFromWin32Key(save.modifiers | ModShift, save.virtualKey, save.isMouseButton);
-        }
+        const QString defSeq = standardBinding(action).sequence;
         const QString configured = m_config
             ? m_config->value(QStringLiteral("hotkeys"), key, defSeq).toString()
             : defSeq;
@@ -1024,6 +1042,16 @@ void HotkeyManager::loadFromConfig()
         if (m_config && action == HotkeyAction::SaveLongReplay) {
             m_config->setValue(QStringLiteral("hotkeys"), key, m_bindings.last().sequence);
         }
+    }
+
+    const QList<HotkeyBinding> replaced = replacedDefaults();
+    for (const HotkeyBinding& next : replaced) {
+        for (HotkeyBinding& b : m_bindings) {
+            if (b.action == next.action) {
+                b = next;
+            }
+        }
+        m_config->setValue(QStringLiteral("hotkeys"), next.configKey, next.sequence);
     }
 
     detectConflicts();
@@ -1072,12 +1100,90 @@ bool HotkeyManager::setBinding(HotkeyAction action, const QString& sequence)
 {
     const QString key = configKeyForAction(action);
     const HotkeyBinding parsed = parseSequence(action, key, sequence);
-    return parsed.valid && applyBinding(parsed);
+    return parsed.valid && applyBindings({parsed});
 }
 
 bool HotkeyManager::clearBinding(HotkeyAction action)
 {
-    return applyBinding(parseSequence(action, configKeyForAction(action), QString()));
+    return applyBindings({parseSequence(action, configKeyForAction(action), QString())});
+}
+
+HotkeyManager::HotkeyBinding HotkeyManager::standardBinding(HotkeyAction action) const
+{
+    return standardBinding(action, binding(HotkeyAction::SaveReplay));
+}
+
+HotkeyManager::HotkeyBinding HotkeyManager::standardBinding(HotkeyAction action, const HotkeyBinding& save)
+{
+    QString sequence = defaultSequence(action);
+    // The long save sits next to the normal one. Shift alone would take keys like Shift+Insert from other apps.
+    if (action == HotkeyAction::SaveLongReplay && save.valid && !(save.modifiers & ModShift)) {
+        const quint32 modifiers = save.modifiers == ModNone ? quint32(ModAlt) : save.modifiers;
+        sequence = sequenceFromWin32Key(modifiers | ModShift, save.virtualKey, save.isMouseButton);
+    }
+    return parseSequence(action, configKeyForAction(action), sequence);
+}
+
+QList<HotkeyManager::HotkeyBinding> HotkeyManager::replacedDefaults() const
+{
+    if (!m_config || m_config->value(QStringLiteral("general"), QStringLiteral("keysVersion"), 2).toInt() >= 2) {
+        return {};
+    }
+    const auto taken = [this](const HotkeyBinding& next) {
+        return std::any_of(m_bindings.cbegin(), m_bindings.cend(), [&next](const HotkeyBinding& b) {
+            return b.action != next.action && b.sequence == next.sequence;
+        });
+    };
+
+    QList<HotkeyBinding> replaced;
+    HotkeyBinding save = binding(HotkeyAction::SaveReplay);
+    const QString besideSave = save.valid && save.modifiers == ModNone
+        ? sequenceFromWin32Key(ModShift, save.virtualKey, save.isMouseButton)
+        : QString();
+    // The save key comes first in the list, the long one follows it.
+    for (const HotkeyBinding& b : m_bindings) {
+        const bool untouched = !b.sequence.isEmpty() &&
+            (b.sequence == oldDefaultSequence(b.action) ||
+             (b.action == HotkeyAction::SaveLongReplay && b.sequence == besideSave));
+        const HotkeyBinding next = standardBinding(b.action, save);
+        if (!untouched || next.sequence == b.sequence || taken(next)) {
+            continue;
+        }
+        replaced.append(next);
+        if (b.action == HotkeyAction::SaveReplay) {
+            save = next;
+        }
+    }
+    return replaced;
+}
+
+void HotkeyManager::finishKeyUpdate()
+{
+    if (m_config && m_config->value(QStringLiteral("general"), QStringLiteral("keysVersion"), 2).toInt() < 2) {
+        m_config->setValue(QStringLiteral("general"), QStringLiteral("keysVersion"), 2);
+    }
+}
+
+bool HotkeyManager::isCustomized(HotkeyAction action) const
+{
+    return bindingSequence(action) != standardBinding(action).sequence;
+}
+
+bool HotkeyManager::resetBinding(HotkeyAction action)
+{
+    return applyBindings({standardBinding(action)});
+}
+
+void HotkeyManager::resetBindings()
+{
+    QList<HotkeyBinding> wanted;
+    for (const HotkeyBinding& b : std::as_const(m_bindings)) {
+        const HotkeyBinding standard = parseSequence(b.action, b.configKey, defaultSequence(b.action));
+        if (b.sequence != standard.sequence) {
+            wanted.append(standard);
+        }
+    }
+    applyBindings(wanted);
 }
 
 QString HotkeyManager::rejectionReason(const HotkeyBinding& binding) const
@@ -1105,18 +1211,31 @@ QString HotkeyManager::rejectionReason(const HotkeyBinding& binding) const
     return {};
 }
 
-bool HotkeyManager::applyBinding(const HotkeyBinding& next)
+bool HotkeyManager::applyBindings(const QList<HotkeyBinding>& wanted)
 {
-    if (const QString reason = rejectionReason(next); !reason.isEmpty()) {
+    QList<HotkeyBinding> accepted;
+    QString rejected;
+    for (const HotkeyBinding& next : wanted) {
+        const QString reason = rejectionReason(next);
+        if (reason.isEmpty()) {
+            accepted.append(next);
+        } else if (rejected.isEmpty()) {
+            rejected = reason;
+        }
+    }
+    if (!rejected.isEmpty()) {
+        emit bindingRejected(rejected);
+    }
+    if (accepted.isEmpty()) {
         cancelCapture();
-        emit bindingRejected(reason);
         return false;
     }
 
     for (HotkeyBinding& b : m_bindings) {
-        if (b.action == next.action) {
-            b = next;
-            break;
+        for (const HotkeyBinding& next : std::as_const(accepted)) {
+            if (b.action == next.action) {
+                b = next;
+            }
         }
     }
 
@@ -1128,14 +1247,21 @@ bool HotkeyManager::applyBinding(const HotkeyBinding& next)
     }
 
     detectConflicts();
+    finishKeyUpdate();
     if (m_config) {
-        m_config->setValue(QStringLiteral("hotkeys"), next.configKey, next.sequence);
+        for (const HotkeyBinding& next : std::as_const(accepted)) {
+            m_config->setValue(QStringLiteral("hotkeys"), next.configKey, next.sequence);
+        }
     }
 
     if (m_nativeHooksEnabled) {
 #ifdef __linux__
         if (m_linuxBackend) {
-            m_linuxBackend->updateBindings(m_bindings, next.action);
+            QList<HotkeyAction> chosen;
+            for (const HotkeyBinding& next : std::as_const(accepted)) {
+                chosen.append(next.action);
+            }
+            m_linuxBackend->updateBindings(m_bindings, chosen);
         } else {
             registerNativeHotkeys();
         }
@@ -1149,7 +1275,7 @@ bool HotkeyManager::applyBinding(const HotkeyBinding& next)
         emit captureStateChanged();
     }
     emit bindingsChanged();
-    return true;
+    return rejected.isEmpty();
 }
 
 QString HotkeyManager::bindingSequence(HotkeyAction action) const
@@ -1205,6 +1331,8 @@ QVariantList HotkeyManager::bindingsSummary() const
         item.insert(QStringLiteral("sequence"), b.sequence);
         item.insert(QStringLiteral("displaySequence"), displaySequence(b));
         item.insert(QStringLiteral("conflicted"), b.conflicted);
+        item.insert(QStringLiteral("customized"), canChangeKeys() && isCustomized(b.action));
+        item.insert(QStringLiteral("standard"), formatDisplaySequence(standardBinding(b.action)));
         item.insert(QStringLiteral("isMouseButton"), b.isMouseButton);
         item.insert(QStringLiteral("portalManaged"), portalActive);
         list.append(item);
@@ -1300,6 +1428,14 @@ void HotkeyManager::applyPortalBindings(const QMap<HotkeyAction, QString>& porta
     if (changed) {
         detectConflicts();
         emit bindingsChanged();
+    }
+
+    // KDE keeps the keys itself, so the old defaults are replaced there too.
+    QList<HotkeyBinding> replaced = canChangeKeys() ? replacedDefaults() : QList<HotkeyBinding>{};
+    replaced.removeIf([this](const HotkeyBinding& next) { return !rejectionReason(next).isEmpty(); });
+    finishKeyUpdate();
+    if (!replaced.isEmpty()) {
+        applyBindings(replaced);
     }
 }
 

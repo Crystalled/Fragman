@@ -12,39 +12,29 @@ StagePanel {
     readonly property bool onWindows: Qt.platform.os === "windows"
     readonly property var news: [
         {
-            title: qsTr("Yeni özellikler"),
+            title: qsTr("Değişiklikler"),
             entries: [
-                { title: qsTr("Klip birleştirme"), text: qsTr("Seçilen klipler istenen sırayla tek bir videoda birleştirilebilir.") },
-                { title: qsTr("Düzenleyerek yakalama"), text: qsTr("Ekran görüntüsünün üzerine kaydetmeden veya kopyalamadan önce çizim yapılabilir.") },
-                { title: qsTr("Çöp kutusu"), text: qsTr("Silinen klipler ve görüntüler 30 gün saklanır, bu süre içinde geri yüklenebilir.") },
-                { title: qsTr("Uzun klip kaydı"), text: qsTr("Ayrı bir kısayol, ayarlanan sürenin iki katı uzunluğunda klip kaydeder.") },
-                { title: qsTr("Oyuna özel ayarlar"), text: qsTr("Klip süresi, görüntü, ses düzeyleri ve kayıt konumu her oyun için ayrı belirlenebilir.") },
-                { title: qsTr("Sürükle ve bırak"), text: qsTr("Klipler doğrudan klasörlere ve diğer uygulamalara bırakılabilir.") },
-                { title: qsTr("Oynatma hızı"), text: qsTr("Klipler yavaşlatılarak, hızlandırılarak veya hızlı ileri sarılarak izlenebilir.") },
-                { title: qsTr("Özelleştirilebilir kısayollar"), text: qsTr("Oynatıcı, düzenleyici ve uygulama içi kısayollar ayarlardan değiştirilebilir.") },
-                { title: qsTr("Sorun bildirme"), text: qsTr("Sürüm, donanım ve günlük bilgilerini içeren bir rapor hazırlanıp gönderilebilir.") }
+                { title: qsTr("Yeni varsayılan kısayollar"), text: qsTr("NVIDIA ve AMD uygulamalarının tuşlarıyla çakışmaz. Kaydetme Alt+Insert, anlık tekrar Alt+PageUp, video kaydı Alt+PageDown, seçili alan Alt+Shift+S, düzenleyerek yakalama Alt+Shift+E oldu. Değiştirilmiş kısayollar aynı kaldı.") },
+                { title: qsTr("İşlemciyle kayıt"), text: qsTr("Daha az bellek, az çekirdekli bilgisayarlarda daha az işlemci gücü kullanır.") }
             ]
         },
         {
-            title: qsTr("Değişiklikler"),
+            title: qsTr("Yeni özellikler"),
             entries: [
-                { title: qsTr("Ses kanalı adları"), text: qsTr("Düzenleyicideki ses kanalları, kaydedilen uygulamanın adıyla gösterilir."), hidden: !panel.onWindows },
-                { title: qsTr("Zaman çizgisi"), text: qsTr("Sarma sırasında görüntü daha nettir. Shift ile sürüklemek yakındaki kırpma ucunu, Ctrl ile sürüklemek seçimin tamamını taşır.") },
-                { title: qsTr("İlk kurulum"), text: qsTr("Sistem dili ve donanıma uygun kayıt ayarları otomatik seçilir.") }
+                { title: qsTr("Ana sayfadan silme"), text: qsTr("Klipler ana sayfadan da silinebilir.") },
+                { title: qsTr("Varsayılana dönme"), text: qsTr("Kısayollar tek tek veya grup olarak varsayılana döndürülebilir.") },
+                { title: qsTr("Sürücü uyarısı"), text: qsTr("NVIDIA sürücüsü kayıt için çok eskiyse ayarlarda belirtilir.") }
             ]
         },
         {
             title: qsTr("Düzeltilen sorunlar"),
             entries: [
-                { title: qsTr("HDR ekranlarda siyah veya soluk renkli kaydedilen klipler"), hidden: !panel.onWindows },
-                { title: qsTr("Oyun klasörü yerine ana klasöre kaydedilen klipler") },
-                { title: qsTr("Oyun olarak algılanan tarayıcı, oynatıcı ve başlatıcılar") },
-                { title: qsTr("Uygulama açıkken başarısız olan kurulum"), hidden: !panel.onWindows }
+                { title: qsTr("Yavaş bilgisayarlarda çok kısa veya boş kaydedilen klipler"), hidden: !panel.onWindows },
+                { title: qsTr("Değiştirilen kısayolların görünmemesi veya çalışmaması"), hidden: panel.onWindows },
+                { title: qsTr("Seçili alan yerine tüm ekranın yakalanması"), hidden: panel.onWindows },
+                { title: qsTr("Ölçekli ekranların olduğundan büyük kaydedilmesi"), hidden: panel.onWindows },
+                { title: qsTr("Başarısız kayıt ve ekran görüntülerinde bildirim çıkmaması") }
             ]
-        },
-        {
-            title: qsTr("Kaldırılanlar"),
-            entries: [{ title: qsTr("Arayüz yoğunluğu ayarı") }]
         }
     ]
 

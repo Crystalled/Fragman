@@ -66,6 +66,9 @@ public:
 
     bool setBinding(HotkeyAction action, const QString& sequence);
     bool clearBinding(HotkeyAction action);
+    bool resetBinding(HotkeyAction action);
+    void resetBindings();
+    bool isCustomized(HotkeyAction action) const;
     QString bindingSequence(HotkeyAction action) const;
     HotkeyBinding binding(HotkeyAction action) const;
     QList<HotkeyBinding> bindings() const;
@@ -110,7 +113,11 @@ protected:
     bool nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result) override;
 
 private:
-    bool applyBinding(const HotkeyBinding& next);
+    bool applyBindings(const QList<HotkeyBinding>& wanted);
+    HotkeyBinding standardBinding(HotkeyAction action) const;
+    static HotkeyBinding standardBinding(HotkeyAction action, const HotkeyBinding& save);
+    QList<HotkeyBinding> replacedDefaults() const;
+    void finishKeyUpdate();
     void detectConflicts();
     QString displaySequence(const HotkeyBinding& binding) const;
     QString rejectionReason(const HotkeyBinding& binding) const;
