@@ -28,9 +28,10 @@ Windows ve Linux için açık kaynak oyun klibi kaydedici: anlık tekrar, kayıt
 
 - **Anlık tekrar**, oyunun son anlarını hazırda tutar ve bir kısayolla kaydeder.
 - **Kayıt** ekran kartınızı kullanır: Windows'ta NVENC, AMF ve Quick Sync, Linux'ta VAAPI.
-- **Ekran görüntüsü** tam ekrandan veya seçtiğiniz bölgeden alınır.
+- **Ekran görüntüsü** tam ekrandan veya seçtiğiniz bölgeden alınır, kaydetmeden ya da kopyalamadan önce üzerine çizim yapılabilir.
 - **Düzenleyici** ile süreyi ve kareyi kırpın, çizim ve yer imi ekleyin, her kanalın sesini ayarlayın; MP4, WebP veya GIF olarak dışa aktarın.
-- **Kütüphane** oturumlar, oyunlar, arama, favoriler ve depolama kotası sunar.
+- **Kütüphane** oturumlar, oyunlar, arama, favoriler, çöp kutusu ve depolama kotası sunar.
+- **Oyuna özel ayarlar** klip süresi, kalite, ses düzeyleri ve kayıt konumu için ayrı ayrı yapılır.
 - **Otomatik güncelleme** Windows'ta ve AppImage'da yalnızca değişen kısımları indirir ve bir sonraki açılışta kurar. İsterseniz kapatabilirsiniz.
 - **Türkçe ve İngilizce** arayüz.
 

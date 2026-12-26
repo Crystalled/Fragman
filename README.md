@@ -28,9 +28,10 @@ Open source game clip recorder for Windows and Linux: instant replay, recording,
 
 - **Instant replay** keeps the last moments of your game and saves them with a shortcut.
 - **Recording** uses your GPU: NVENC, AMF and Quick Sync on Windows, VAAPI on Linux.
-- **Screenshots** of the full screen or a selected region.
+- **Screenshots** of the full screen or a selected region, with drawing before you save or copy.
 - **Editor** for trimming, cropping, drawing, bookmarks, a volume for each track, and export to MP4, WebP or GIF.
-- **Library** with sessions, games, search, favorites and a storage quota.
+- **Library** with sessions, games, search, favorites, a trash and a storage quota.
+- **Settings per game** for clip length, quality, volumes and save folder.
 - **Automatic updates** on Windows and for the AppImage download only what changed and install on the next start. You can turn them off.
 - **English and Turkish** interface.
 
