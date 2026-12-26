@@ -209,10 +209,11 @@ Item {
         interval: 200
         onTriggered: {
             deleteTimer.attempts += 1
+            const last = deleteTimer.attempts >= 10
             const gone = deleteTimer.permanent
-                ? view.strip.eraseItem(deleteTimer.mediaId)
-                : view.strip.deleteItem(deleteTimer.mediaId, true)
-            if (!gone && deleteTimer.attempts < 10)
+                ? view.strip.eraseItem(deleteTimer.mediaId, !last)
+                : view.strip.deleteItem(deleteTimer.mediaId, true, !last)
+            if (!gone && !last)
                 deleteTimer.restart()
             else if (view.closing)
                 view.closeRequested()

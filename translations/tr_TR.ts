@@ -633,139 +633,139 @@
         <translation>En fazla %1 MB</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="569"/>
+        <location filename="../src/ui/views/FocusView.qml" line="570"/>
         <source>Kapat (Esc)</source>
         <translation>Kapat (Esc)</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="607"/>
+        <location filename="../src/ui/views/FocusView.qml" line="608"/>
         <source>Duraklat</source>
         <translation>Duraklat</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="607"/>
+        <location filename="../src/ui/views/FocusView.qml" line="608"/>
         <source>Oynat</source>
         <translation>Oynat</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="545"/>
+        <location filename="../src/ui/views/FocusView.qml" line="546"/>
         <source>Önceki</source>
         <translation>Önceki</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="545"/>
+        <location filename="../src/ui/views/FocusView.qml" line="546"/>
         <source>Önceki klip</source>
         <translation>Önceki klip</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="555"/>
+        <location filename="../src/ui/views/FocusView.qml" line="556"/>
         <source>Sonraki</source>
         <translation>Sonraki</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="555"/>
+        <location filename="../src/ui/views/FocusView.qml" line="556"/>
         <source>Sonraki klip</source>
         <translation>Sonraki klip</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="707"/>
+        <location filename="../src/ui/views/FocusView.qml" line="708"/>
         <source>Sesi aç</source>
         <translation>Sesi aç</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="707"/>
+        <location filename="../src/ui/views/FocusView.qml" line="708"/>
         <source>Sesi kapat</source>
         <translation>Sesi kapat</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="752"/>
+        <location filename="../src/ui/views/FocusView.qml" line="753"/>
         <source>Oynatma hızı</source>
         <translation>Oynatma hızı</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="760"/>
+        <location filename="../src/ui/views/FocusView.qml" line="761"/>
         <source>Anı işaretle</source>
         <translation>Anı işaretle</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="797"/>
+        <location filename="../src/ui/views/FocusView.qml" line="798"/>
         <source>Tam ekrandan çık</source>
         <translation>Tam ekrandan çık</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="797"/>
+        <location filename="../src/ui/views/FocusView.qml" line="798"/>
         <source>Tam ekran</source>
         <translation>Tam ekran</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="773"/>
+        <location filename="../src/ui/views/FocusView.qml" line="774"/>
         <source>Favorilerden çıkar</source>
         <translation>Favorilerden çıkar</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="767"/>
+        <location filename="../src/ui/views/FocusView.qml" line="768"/>
         <source>Yer imlerini temizle</source>
         <translation>Yer imlerini temizle</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="773"/>
+        <location filename="../src/ui/views/FocusView.qml" line="774"/>
         <source>Favorilere ekle</source>
         <translation>Favorilere ekle</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="779"/>
+        <location filename="../src/ui/views/FocusView.qml" line="780"/>
         <source>Klasörde göster</source>
         <translation>Klasörde göster</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="791"/>
+        <location filename="../src/ui/views/FocusView.qml" line="792"/>
         <source>Diğer işlemler</source>
         <translation>Diğer işlemler</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="803"/>
         <location filename="../src/ui/views/FocusView.qml" line="804"/>
+        <location filename="../src/ui/views/FocusView.qml" line="805"/>
         <source>Kırp</source>
         <translation>Kırp</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="803"/>
         <location filename="../src/ui/views/FocusView.qml" line="804"/>
+        <location filename="../src/ui/views/FocusView.qml" line="805"/>
         <source>Düzenle</source>
         <translation>Düzenle</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="810"/>
+        <location filename="../src/ui/views/FocusView.qml" line="811"/>
         <source>İşaretle</source>
         <translation>İşaretle</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="826"/>
+        <location filename="../src/ui/views/FocusView.qml" line="827"/>
         <source>Sınırsız</source>
         <translation>Sınırsız</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="836"/>
+        <location filename="../src/ui/views/FocusView.qml" line="837"/>
         <source>Hazırlanıyor…</source>
         <translation>Hazırlanıyor…</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="838"/>
+        <location filename="../src/ui/views/FocusView.qml" line="839"/>
         <source>Kopyalandı</source>
         <translation>Kopyalandı</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="840"/>
+        <location filename="../src/ui/views/FocusView.qml" line="841"/>
         <source>Kopyala</source>
         <translation>Kopyala</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="842"/>
+        <location filename="../src/ui/views/FocusView.qml" line="843"/>
         <source>%1 saniyeyi kopyala</source>
         <translation>%1 saniyeyi kopyala</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="843"/>
+        <location filename="../src/ui/views/FocusView.qml" line="844"/>
         <source>Klibi kopyala</source>
         <translation>Klibi kopyala</translation>
     </message>
@@ -1712,7 +1712,7 @@
         <translation>Vazgeç</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/ReportPanel.qml" line="189"/>
+        <location filename="../src/ui/components/ReportPanel.qml" line="190"/>
         <source>E-posta gönder</source>
         <translation>E-posta gönder</translation>
     </message>
@@ -3145,12 +3145,27 @@
         <translation>Masaüstüne kaydedilemedi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="456"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="114"/>
+        <source>Silinemedi</source>
+        <translation>Silinemedi</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="114"/>
+        <source>Dosya başka bir uygulamada açık olabilir</source>
+        <translation>Dosya başka bir uygulamada açık olabilir</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="117"/>
+        <source>Geri yüklenemedi</source>
+        <translation>Geri yüklenemedi</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="465"/>
         <source>Ekran görüntüsü kopyalandı</source>
         <translation>Ekran görüntüsü kopyalandı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="466"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="475"/>
         <source>Ekran görüntüsü kaydedilemedi</source>
         <translation>Ekran görüntüsü kaydedilemedi</translation>
     </message>
@@ -3205,14 +3220,14 @@
         <translation>Donanım kodlayıcısı bulunamadı; işlemciyle kodlama önerilir.</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="303"/>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="473"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="312"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="482"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="310"/>
         <source>Ekran görüntüsü kaydedildi</source>
         <translation>Ekran görüntüsü kaydedildi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="335"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="344"/>
         <source>Seçili alan kaydedildi</source>
         <translation>Seçili alan kaydedildi</translation>
     </message>
@@ -3472,9 +3487,9 @@
         <translation>Kısayolları sistem ayarlarından değiştirin</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="294"/>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="326"/>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="406"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="303"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="335"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="415"/>
         <source>Ekran görüntüsü alınamadı</source>
         <translation>Ekran görüntüsü alınamadı</translation>
     </message>

@@ -112,10 +112,10 @@ public:
     Q_INVOKABLE QVariantList dragIds(qint64 mediaId) const;
     Q_INVOKABLE void setGame(const QVariantList& mediaIds, const QString& gameName);
     // Moves to the trash, or erases what is there already.
-    Q_INVOKABLE bool deleteItem(qint64 mediaId, bool removeFileFromDisk = true);
+    Q_INVOKABLE bool deleteItem(qint64 mediaId, bool removeFileFromDisk = true, bool quiet = false);
     Q_INVOKABLE int deleteSelected(bool removeFilesFromDisk = true);
     // Past the trash.
-    Q_INVOKABLE bool eraseItem(qint64 mediaId);
+    Q_INVOKABLE bool eraseItem(qint64 mediaId, bool quiet = false);
     Q_INVOKABLE int eraseSelected();
     Q_INVOKABLE bool restoreItem(qint64 mediaId);
     Q_INVOKABLE int restoreSelected();
@@ -135,6 +135,9 @@ signals:
     void selectionChanged();
     void scopeChanged();
     void revised();
+    // Another program may be using the file.
+    void removeFailed();
+    void restoreFailed();
 
 private:
     void reloadItems(bool forceReset);
@@ -144,7 +147,7 @@ private:
     bool passesFilters(const MediaItem& item) const;
     void applyItems(QList<MediaItem> next, bool forceReset);
     bool removeItem(const MediaItem& item, bool removeMediaFile, bool forGood = false) const;
-    bool removeOne(qint64 mediaId, bool removeMediaFile, bool forGood);
+    bool removeOne(qint64 mediaId, bool removeMediaFile, bool forGood, bool quiet);
     int removeSelected(bool removeMediaFiles, bool forGood);
     bool putBack(qint64 mediaId) const;
     bool showsTrash() const;

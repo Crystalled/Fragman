@@ -143,6 +143,20 @@ void TestLibrary::testTrash()
     clips.follow(&library);
     library.reload();
 
+#ifdef _WIN32
+    {
+        QSignalSpy failed(&clips, &LibraryModel::removeFailed);
+        QFile used(file);
+        QVERIFY(used.open(QIODevice::ReadOnly));
+        QVERIFY(!clips.deleteItem(id, true, true));
+        QCOMPARE(failed.count(), 0);
+        QVERIFY(!clips.deleteItem(id));
+        clips.toggleSelection(id);
+        QCOMPARE(clips.deleteSelected(), 0);
+        QCOMPARE(failed.count(), 2);
+        QCOMPARE(clips.count(), 1);
+    }
+#endif
     QVERIFY(clips.deleteItem(id));
     QVERIFY(!QFileInfo::exists(file));
     QCOMPARE(library.count() + clips.count() + db.totalCount(), 0);
