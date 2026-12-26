@@ -28,12 +28,13 @@ public:
     using ReplayOutputSpec = ObsReplayOutputSpec;
     using RecordingOutputSpec = ObsRecordingOutputSpec;
 
-    static constexpr std::array<std::string_view, 6> kAllowedPlugins{{
+    static constexpr std::array<std::string_view, 7> kAllowedPlugins{{
         "win-capture",
         "win-wasapi",
         "obs-nvenc",
         "enc-amf",
         "obs-qsv11",
+        "obs-x264",
         "obs-ffmpeg",
     }};
 

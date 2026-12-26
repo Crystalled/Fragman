@@ -72,7 +72,7 @@ foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvc
 }
 foreach ($required in 'Fragman.exe', 'ClipStudio.exe', 'obs.dll', 'libmpv-2.dll', 'ffmpeg\bin\ffmpeg.exe', 'platforms\qwindows.dll',
         'tls\qschannelbackend.dll', 'obs-ffmpeg-mux.exe', 'data\obs-plugins\win-capture\graphics-hook64.dll',
-        'data\obs-plugins\win-capture\get-graphics-offsets64.exe', 'data\libobs\default.effect') {
+        'data\obs-plugins\win-capture\get-graphics-offsets64.exe', 'data\libobs\default.effect', 'obs-plugins\64bit\obs-x264.dll') {
     if (-not (Test-Path (Join-Path $stageDir $required))) { throw "Staged bundle is missing $required" }
 }
 $stageSize = (Get-ChildItem $stageDir -Recurse -File | Measure-Object Length -Sum).Sum / 1MB

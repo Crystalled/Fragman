@@ -24,7 +24,7 @@ $obsBinaries = @(
     'obs-nvenc-test.exe', 'obs-qsv-test.exe', 'obs.dll', 'srt.dll', 'swresample-6.dll', 'swscale-9.dll',
     'w32-pthreads.dll', 'zlib.dll'
 )
-$obsPlugins = @('obs-ffmpeg', 'obs-nvenc', 'obs-qsv11', 'win-capture', 'win-wasapi')
+$obsPlugins = @('obs-ffmpeg', 'obs-nvenc', 'obs-qsv11', 'obs-x264', 'win-capture', 'win-wasapi')
 
 $present = @('libobs\lib\obs.lib', 'libmpv\lib\mpv.lib', 'ffmpeg\bin\ffmpeg.exe') |
     ForEach-Object { Test-Path (Join-Path $Destination $_) }
