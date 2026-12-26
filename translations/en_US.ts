@@ -1683,8 +1683,8 @@
     </message>
     <message>
         <location filename="../src/ui/components/ReportPanel.qml" line="143"/>
-        <source>Rapor GitHub üzerinden veya e-posta ile gönderilebilir. GitHub’da herkese açık olarak yayımlanır ve hesap gerektirir; e-postayı yalnızca geliştirici görür.</source>
-        <translation>The report can be sent through GitHub or by e-mail. On GitHub it is public and requires an account; e-mail is seen only by the developer.</translation>
+        <source>Rapor e-posta ile veya GitHub üzerinden gönderilebilir. E-postayı yalnızca geliştirici görür; GitHub’da herkese açık olarak yayımlanır ve hesap gerektirir.</source>
+        <translation>The report can be sent by e-mail or through GitHub. Only the developer sees the e-mail; on GitHub it is published for everyone and needs an account.</translation>
     </message>
     <message>
         <location filename="../src/ui/components/ReportPanel.qml" line="144"/>
@@ -1712,12 +1712,12 @@
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/ReportPanel.qml" line="176"/>
+        <location filename="../src/ui/components/ReportPanel.qml" line="189"/>
         <source>E-posta gönder</source>
         <translation>Send e-mail</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/ReportPanel.qml" line="192"/>
+        <location filename="../src/ui/components/ReportPanel.qml" line="177"/>
         <source>GitHub’da aç</source>
         <translation>Open on GitHub</translation>
     </message>
