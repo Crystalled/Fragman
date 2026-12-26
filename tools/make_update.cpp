@@ -1,3 +1,4 @@
+// Writes the files the updater looks for in a release. Run while the packages are built.
 #include "core/UpdatePackage.h"
 
 #include <QCoreApplication>
