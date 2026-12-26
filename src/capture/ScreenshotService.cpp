@@ -117,6 +117,11 @@ private:
     QString m_mimeType;
 };
 
+QString selectionHint()
+{
+    return ScreenshotService::tr("Alan seçmek için sürükle, tüm ekran için tıkla");
+}
+
 #ifdef __linux__
 std::atomic<quint64> g_portalTokenCounter{1};
 
@@ -128,11 +133,6 @@ bool isWaylandPlatform()
 bool isX11Platform()
 {
     return QGuiApplication::platformName() == QStringLiteral("xcb");
-}
-
-QString selectionHint()
-{
-    return ScreenshotService::tr("Alan seçmek için sürükle, tüm ekran için tıkla");
 }
 
 QImage createDimmedQtImage(const QImage& src)
