@@ -139,21 +139,37 @@ begin
 end;
 
 // The app keeps this setting in step with its logon task, which only an administrator can see.
-function StartsAsAdmin(const SettingsFile: String): Boolean;
+// The settings stay for the next installation, which starts without the task.
+procedure RemoveLogonTask(const SettingsFile: String);
 var
-  Text: AnsiString;
+  Text, Setting, Off: AnsiString;
+  I, Same, ResultCode: Integer;
 begin
-  Result := LoadStringFromFile(SettingsFile, Text) and (Pos('"runAsAdmin": true', String(Text)) > 0);
-end;
-
-procedure RemoveLogonTask;
-var
-  ResultCode: Integer;
-begin
-  if StartsAsAdmin(ExpandConstant('{localappdata}\{#AppName}\{#AppName}\config.json')) or
-     StartsAsAdmin(ExpandConstant('{localappdata}\ClipStudio\ClipStudio\config.json')) then
-    ShellExec('runas', ExpandConstant('{sys}\schtasks.exe'), '/Delete /F /TN "ClipStudioElevatedAutostart"', '',
-      SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if not LoadStringFromFile(SettingsFile, Text) then
+    Exit;
+  // Byte by byte, because the paths in the file are UTF-8.
+  Setting := '"runAsAdmin": true';
+  Off := '"runAsAdmin":false';
+  Same := 0;
+  I := 0;
+  while (Same < Length(Setting)) and (I < Length(Text)) do
+  begin
+    I := I + 1;
+    if Text[I] = Setting[Same + 1] then
+      Same := Same + 1
+    else if Text[I] = Setting[1] then
+      Same := 1
+    else
+      Same := 0;
+  end;
+  if Same < Length(Setting) then
+    Exit;
+  if not ShellExec('runas', ExpandConstant('{sys}\schtasks.exe'), '/Delete /F /TN "ClipStudioElevatedAutostart"', '',
+      SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+    Exit;
+  for Same := 1 to Length(Off) do
+    Text[I - Length(Off) + Same] := Off[Same];
+  SaveStringToFile(SettingsFile, Text, False);
 end;
 
 // Automatic updates can add files the uninstaller does not know about.
@@ -168,7 +184,8 @@ begin
     Exit;
   CloseApp('{#AppExe}');
   RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}');
-  RemoveLogonTask;
+  RemoveLogonTask(ExpandConstant('{localappdata}\{#AppName}\{#AppName}\config.json'));
+  RemoveLogonTask(ExpandConstant('{localappdata}\ClipStudio\ClipStudio\config.json'));
   if not LoadStringsFromFile(ExpandConstant('{app}\files.txt'), Lines) then
     Exit;
   for I := 0 to GetArrayLength(Lines) - 1 do
