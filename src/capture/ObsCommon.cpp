@@ -211,6 +211,8 @@ ObsReplayOutputSpec buildReplaySpec(
     spec.obsOutputId = "replay_buffer";
     spec.containerFormat = cfg.useHybridMp4 ? "hybrid_mp4" : "matroska";
     spec.maxTimeSec = std::clamp(seconds > 0 ? seconds : cfg.replayDurationSec, 5, 600);
+    // A clip with a size limit must not get longer than the bitrate was calculated for.
+    spec.extraTimeSec = cfg.targetClipSizeMb > 0 ? 0 : kKeyframeIntervalSec;
     spec.maxRamMb = std::clamp(maxRamMb > 0 ? maxRamMb : cfg.replayMaxRamMb, 64, 16384);
     spec.audioTrackMask = computeAudioTrackMask(cfg);
     return spec;

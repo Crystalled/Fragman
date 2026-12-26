@@ -112,6 +112,7 @@ private:
     std::atomic<bool> m_initialized{false};
     std::atomic<bool> m_libobsLoaded{false};
     std::atomic<bool> m_replayArmed{false};
+    std::int64_t m_replayArmedAtMs = 0;
     std::atomic<bool> m_recordingActive{false};
     std::atomic<bool> m_disarmDeferred{false};
     std::atomic<bool> m_stopRecordingDeferred{false};

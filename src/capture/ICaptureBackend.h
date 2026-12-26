@@ -163,6 +163,8 @@ struct EncoderCapabilities {
 struct CaptureHealthSnapshot {
     CaptureHealth state = CaptureHealth::Idle;
     bool replayActive = false;
+    // Time since the replay buffer started empty, -1 when unknown.
+    std::int64_t replayAgeMs = -1;
     bool recordingActive = false;
     std::uint64_t frameCounter = 0;
     std::uint64_t droppedFrames = 0;

@@ -163,7 +163,7 @@ void AppCore::warnAboutWindowedGame(const ActiveWindowInfo& active)
         return;
     }
     const bool isGame = m_fullscreenGames.contains(program) ||
-        (!program.startsWith(QStringLiteral("leagueclient")) && !game_names::fromKnownProcess(program).isEmpty());
+        (!game_names::isLobby(program) && !game_names::fromKnownProcess(program).isEmpty());
     if (!isGame || m_warnedGames.contains(program)) {
         m_windowedGame.clear();
         return;
@@ -198,8 +198,10 @@ void AppCore::followGameSettings()
         return;
     }
     const ActiveWindowInfo active = m_captureBackend->getActiveWindow();
-    const QString game = game_names::fromWindow(
-        QString::fromStdString(active.processName), QString::fromStdString(active.title), active.isLikelyGame);
+    const QString program = QString::fromStdString(active.processName);
+    const QString game = game_names::isLobby(program)
+        ? QString()
+        : game_names::fromWindow(program, QString::fromStdString(active.title), active.isLikelyGame);
     if (!game.isEmpty()) {
         m_gameProcessId = active.processId;
     } else if (m_gameProcessId != 0 && processRuns(m_gameProcessId)) {
@@ -633,7 +635,10 @@ bool AppCore::saveClip(bool longReplay)
     }
 
     const CaptureHealthSnapshot before = m_captureBackend->healthSnapshot();
-    rememberReplayGame((m_config ? m_config->currentReplaySec() : 60) * (longReplay ? 2 : 1));
+    const int wantedSec = (m_config ? m_config->currentReplaySec() : 60) * (longReplay ? 2 : 1);
+    const int bufferedSec = static_cast<int>(before.replayAgeMs / 1000);
+    m_shortReplaySec = before.replayAgeMs >= 0 && bufferedSec < wantedSec ? std::max(1, bufferedSec) : 0;
+    rememberReplayGame(wantedSec);
     const bool ok = longReplay ? m_captureBackend->saveLongReplay() : m_captureBackend->saveReplay();
     if (m_logger) {
         m_logger->info("Save replay trigger {}.", ok ? "succeeded" : "failed");
@@ -676,7 +681,8 @@ void AppCore::announceReplaySaved()
         m_config ? m_config->currentOutputDirectory() : QString{});
     showOsdNotification(
         tr("Klip kaydedildi"),
-        tr("%1 konumuna kaydedildi").arg(saveLocation),
+        m_shortReplaySec > 0 ? tr("Anlık tekrar yeni başladı, klip yaklaşık %1 sn").arg(m_shortReplaySec)
+                             : tr("%1 konumuna kaydedildi").arg(saveLocation),
         QStringLiteral("clip"));
 }
 

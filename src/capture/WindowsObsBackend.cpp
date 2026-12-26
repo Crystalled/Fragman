@@ -1386,7 +1386,7 @@ bool WindowsObsBackend::createVideoEncoderForIdLocked(
     }
 
     obs_data_t* eSettings = obs_data_create();
-    obs_data_set_int(eSettings, "keyint_sec", 2);
+    obs_data_set_int(eSettings, "keyint_sec", kKeyframeIntervalSec);
     if (encoderId.find("amf") != std::string::npos) {
         if (targetVideoKbps > 0) {
             obs_data_set_string(eSettings, "rate_control", "VBR");
@@ -1729,7 +1729,7 @@ bool WindowsObsBackend::armReplayLocked(int seconds, int maxRamMb)
         if (m_config.useHybridMp4) {
             obs_data_set_string(settings, "muxer_settings", "movflags=frag_keyframe+empty_moov+delay_moov");
         }
-        obs_data_set_int(settings, "max_time_sec", rSpec.maxTimeSec);
+        obs_data_set_int(settings, "max_time_sec", rSpec.maxTimeSec + rSpec.extraTimeSec);
         obs_data_set_int(settings, "max_size_mb", rSpec.maxRamMb);
 
         m_replayOutput = obs_output_create(rSpec.obsOutputId.c_str(), "fragman_replay", settings, nullptr);
@@ -1737,7 +1737,7 @@ bool WindowsObsBackend::armReplayLocked(int seconds, int maxRamMb)
             // An output keeps the settings object it was given, so the longer one needs its own.
             obs_data_t* longSettings = obs_data_create();
             obs_data_apply(longSettings, settings);
-            obs_data_set_int(longSettings, "max_time_sec", static_cast<long long>(rSpec.maxTimeSec) * 2);
+            obs_data_set_int(longSettings, "max_time_sec", static_cast<long long>(rSpec.maxTimeSec) * 2 + rSpec.extraTimeSec);
             m_longReplayOutput = obs_output_create(rSpec.obsOutputId.c_str(), "fragman_long_replay", longSettings, nullptr);
             obs_data_release(longSettings);
         }
@@ -1791,6 +1791,7 @@ bool WindowsObsBackend::armReplayLocked(int seconds, int maxRamMb)
     }
 
     m_replayArmed = true;
+    m_replayArmedAtMs = steadyNowMs();
     m_health = CaptureHealth::Healthy;
     return true;
 #else
@@ -2319,6 +2320,7 @@ CaptureHealthSnapshot WindowsObsBackend::healthSnapshot() const
     CaptureHealthSnapshot snap;
     snap.state = m_health;
     snap.replayActive = m_replayArmed;
+    snap.replayAgeMs = m_replayArmed ? steadyNowMs() - m_replayArmedAtMs : -1;
     snap.recordingActive = m_recordingActive;
     snap.frameCounter = m_frameCounter;
     snap.droppedFrames = m_droppedFrames;

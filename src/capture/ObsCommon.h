@@ -36,10 +36,14 @@ struct ObsVideoPipelineSpec {
     bool oneToOneCanvas = true;
 };
 
+inline constexpr int kKeyframeIntervalSec = 2;
+
 struct ObsReplayOutputSpec {
     std::string obsOutputId = "replay_buffer";
     std::string containerFormat = "hybrid_mp4";
     int maxTimeSec = 60;
+    // libobs drops whole groups of pictures, so it is told to keep one more than asked for.
+    int extraTimeSec = 0;
     int maxRamMb = 1024;
     std::uint32_t audioTrackMask = 0x07;
 };

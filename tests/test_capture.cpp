@@ -118,7 +118,7 @@ public:
 
     ActiveWindowInfo getActiveWindow() override
     {
-        return ActiveWindowInfo{"Mock Game", "game.exe", "C:/Games/game.exe", 2560, 1440, activeWindowIsGame, activeWindowIsGame, activeProcessId};
+        return ActiveWindowInfo{"Mock Game", program, "C:/Games/game.exe", 2560, 1440, activeWindowIsGame, activeWindowIsGame, activeProcessId};
     }
 
     EncoderCapabilities detectHardwareEncoders() override
@@ -158,6 +158,7 @@ public:
 
     CaptureConfig lastConfig;
     bool initialized = false;
+    std::string program = "game.exe";
     bool activeWindowIsGame = true;
     unsigned long activeProcessId = 0;
     std::string gameName;
@@ -354,6 +355,7 @@ void TestCapture::testDynamicResolutionsAndHybridMp4Specs()
     cfg.audioTracks[3].enabled = true;
 
     const auto replaySpec = WindowsObsBackend::buildReplaySpec(cfg, 45, 768);
+    QCOMPARE(replaySpec.extraTimeSec, cfg.targetClipSizeMb > 0 ? 0 : 2);
     QCOMPARE(QString::fromStdString(replaySpec.obsOutputId), QStringLiteral("replay_buffer"));
     QCOMPARE(QString::fromStdString(replaySpec.containerFormat), QStringLiteral("hybrid_mp4"));
     QCOMPARE(replaySpec.maxTimeSec, 45);
@@ -959,6 +961,18 @@ void TestCapture::testGameSettingsFollowTheRunningGame()
     config->setGameSetting(QStringLiteral("Mock Game"), QStringLiteral("folder"), QVariant());
     QCOMPARE(config->toCaptureConfig().audioTracks[0].gainDb, 0.0);
     QCOMPARE(QString::fromStdString(config->toCaptureConfig().outputDirectory), general);
+
+    // The general length does not matter to a game with its own and leaves the buffer alone.
+    QTest::qWait(500);
+    if (!mock->replayArmedState) {
+        QVERIFY(core.toggleReplayArm());
+    }
+    const int armed = mock->armCount;
+    core.setReplayDurationSec(60);
+    core.setReplayDurationSec(45);
+    QTest::qWait(500);
+    QCOMPARE(mock->armCount, armed);
+    QVERIFY(core.toggleReplayArm());
 
     // Switching to another window keeps them while the game runs.
     mock->activeProcessId = static_cast<unsigned long>(QCoreApplication::applicationPid());
