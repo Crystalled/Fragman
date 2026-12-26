@@ -5,7 +5,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Fragman.UI
 
-// Collects what is needed to look into a problem and hands it to the bug form on GitHub or to the mail program.
+// Collects what is needed to look into a problem and hands it to the mail program or to the bug form on GitHub.
 StagePanel {
     id: panel
 
@@ -87,7 +87,7 @@ StagePanel {
                     selectedTextColor: Theme.textOnPrimary
                     background: null
                     KeyNavigation.priority: KeyNavigation.BeforeItem
-                    KeyNavigation.tab: openButton
+                    KeyNavigation.tab: appCore.reportMailAddress.length > 0 ? mailButton : openButton
                     onTextChanged: {
                         panel.copied = false
                         if (length > longest)
@@ -140,7 +140,7 @@ StagePanel {
         Note {
             visible: !panel.mailFailed
             text: appCore.reportMailAddress.length > 0
-                ? qsTr("Rapor GitHub üzerinden veya e-posta ile gönderilebilir. GitHub’da herkese açık olarak yayımlanır ve hesap gerektirir; e-postayı yalnızca geliştirici görür.")
+                ? qsTr("Rapor e-posta ile veya GitHub üzerinden gönderilebilir. E-postayı yalnızca geliştirici görür; GitHub’da herkese açık olarak yayımlanır ve hesap gerektirir.")
                 : qsTr("Rapor GitHub’da herkese açık olarak yayımlanır ve hesap gerektirir.")
         }
         Note {
@@ -169,7 +169,21 @@ StagePanel {
                 onClicked: panel.close()
             }
             StageButton {
+                id: openButton
+                objectName: "reportOpen"
+                primary: appCore.reportMailAddress.length === 0
+                enabled: panel.what.length > 0
+                opacity: enabled ? 1 : 0.6
+                text: qsTr("GitHub’da aç")
+                onClicked: {
+                    appCore.openProblemReport(panel.what)
+                    panel.close()
+                }
+            }
+            StageButton {
+                id: mailButton
                 objectName: "reportMail"
+                primary: true
                 visible: appCore.reportMailAddress.length > 0
                 enabled: panel.what.length > 0
                 opacity: enabled ? 1 : 0.6
@@ -181,18 +195,6 @@ StagePanel {
                         panel.copy()
                         panel.mailFailed = true
                     }
-                }
-            }
-            StageButton {
-                id: openButton
-                objectName: "reportOpen"
-                primary: true
-                enabled: panel.what.length > 0
-                opacity: enabled ? 1 : 0.6
-                text: qsTr("GitHub’da aç")
-                onClicked: {
-                    appCore.openProblemReport(panel.what)
-                    panel.close()
                 }
             }
         }
