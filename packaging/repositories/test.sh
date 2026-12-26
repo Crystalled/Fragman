@@ -18,9 +18,9 @@ elif command -v dnf >/dev/null; then
     curl -fsSL -o /etc/yum.repos.d/fragman.repo "$url/rpm/fragman.repo"
     dnf install -y fragman
 else
-    zypper --non-interactive addrepo "$url/rpm/fragman.repo"
+    zypper --non-interactive addrepo "$url/rpm/fragman-zypper.repo"
     zypper --non-interactive --gpg-auto-import-keys refresh fragman
     zypper --non-interactive install fragman
 fi
 
-fragman --version | grep -F "$version"
+QT_QPA_PLATFORM=offscreen fragman --version | grep -F "$version"
