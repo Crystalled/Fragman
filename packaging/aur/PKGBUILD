@@ -1,0 +1,23 @@
+# Maintainer: crystalled <86270731+Crystalled at users dot noreply dot github dot com>
+pkgname=fragman-bin
+pkgver=0.2.2
+pkgrel=1
+pkgdesc='Game clip recorder with instant replay, screenshots and an editor'
+arch=('x86_64')
+url='https://github.com/Crystalled/Fragman'
+license=('GPL-3.0-or-later')
+depends=('alsa-lib' 'e2fsprogs' 'fontconfig' 'freetype2' 'fribidi' 'gcc-libs' 'glibc' 'harfbuzz' 'libdrm'
+         'libglvnd' 'libice' 'libpipewire' 'libsm' 'libusb' 'libva' 'libx11' 'libxcb' 'mesa' 'util-linux-libs'
+         'wayland' 'zlib')
+optdepends=('xdg-desktop-portal: screen capture and shortcuts on Wayland'
+            'pipewire: screen and sound capture')
+provides=('fragman')
+conflicts=('fragman' 'clipstudio')
+options=('!strip' '!debug')
+source=("fragman-${pkgver}.pkg.tar.zst::${url}/releases/download/v${pkgver}/fragman-x86_64.pkg.tar.zst")
+noextract=("fragman-${pkgver}.pkg.tar.zst")
+sha256sums=('74dfd49c5118df457013ddbd70ffbbab570c6f8ed3bb847fd90a79b8727e66e3')
+
+package() {
+    bsdtar -xf "fragman-${pkgver}.pkg.tar.zst" -C "${pkgdir}" --exclude '.[A-Z]*'
+}
