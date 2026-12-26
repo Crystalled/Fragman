@@ -10,9 +10,11 @@
 
 #if defined(FRAGMAN_HAS_QT_DBUS)
 #include <QDBusConnection>
+#include <QDBusArgument>
 #include <QDBusConnectionInterface>
 #include <QDBusError>
 #include <QDBusMessage>
+#include <QDBusMetaType>
 #include <QDBusReply>
 #endif
 
@@ -24,6 +26,53 @@ static void initIconResource()
     Q_INIT_RESOURCE(fragman_icons);
 #endif
 }
+
+#if defined(FRAGMAN_HAS_QT_DBUS)
+struct UnitProperty {
+    QString name;
+    QDBusVariant value;
+};
+
+struct AuxiliaryUnit {
+    QString name;
+    QList<UnitProperty> properties;
+};
+
+Q_DECLARE_METATYPE(UnitProperty)
+Q_DECLARE_METATYPE(AuxiliaryUnit)
+
+static QDBusArgument& operator<<(QDBusArgument& argument, const UnitProperty& property)
+{
+    argument.beginStructure();
+    argument << property.name << property.value;
+    argument.endStructure();
+    return argument;
+}
+
+static const QDBusArgument& operator>>(const QDBusArgument& argument, UnitProperty& property)
+{
+    argument.beginStructure();
+    argument >> property.name >> property.value;
+    argument.endStructure();
+    return argument;
+}
+
+static QDBusArgument& operator<<(QDBusArgument& argument, const AuxiliaryUnit& unit)
+{
+    argument.beginStructure();
+    argument << unit.name << unit.properties;
+    argument.endStructure();
+    return argument;
+}
+
+static const QDBusArgument& operator>>(const QDBusArgument& argument, AuxiliaryUnit& unit)
+{
+    argument.beginStructure();
+    argument >> unit.name >> unit.properties;
+    argument.endStructure();
+    return argument;
+}
+#endif
 
 namespace fragman {
 
@@ -231,6 +280,60 @@ bool registerPortalAppId()
     return true;
 #else
     return false;
+#endif
+}
+
+// systemd stops every process of the app at once. The one that serves the AppImage's files gets a
+// unit of its own that stops after the app, which otherwise crashes while it closes.
+void keepAppImageMounted()
+{
+#if defined(FRAGMAN_HAS_QT_DBUS)
+    const QString appImage = QFileInfo(qEnvironmentVariable("APPIMAGE")).canonicalFilePath();
+    const QByteArray ownGroup = readFile(QStringLiteral("/proc/self/cgroup")).trimmed();
+    const QString ownUnit = QString::fromUtf8(ownGroup.mid(ownGroup.lastIndexOf('/') + 1));
+    if (appImage.isEmpty() || !(ownUnit.endsWith(QLatin1String(".service")) || ownUnit.endsWith(QLatin1String(".scope")))) {
+        return;
+    }
+
+    QList<uint> servers;
+    const QStringList processes = QDir(QStringLiteral("/proc")).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString& entry : processes) {
+        bool number = false;
+        const uint pid = entry.toUInt(&number);
+        const QString process = QStringLiteral("/proc/") + entry;
+        if (number && QFile::symLinkTarget(process + QStringLiteral("/exe")) == appImage &&
+            readFile(process + QStringLiteral("/cgroup")).trimmed() == ownGroup) {
+            servers += pid;
+        }
+    }
+    if (servers.isEmpty()) {
+        return;
+    }
+
+    qDBusRegisterMetaType<UnitProperty>();
+    qDBusRegisterMetaType<QList<UnitProperty>>();
+    qDBusRegisterMetaType<AuxiliaryUnit>();
+    qDBusRegisterMetaType<QList<AuxiliaryUnit>>();
+    qDBusRegisterMetaType<QList<uint>>();
+    const auto property = [](const char* name, const QVariant& value) {
+        return UnitProperty{QString::fromLatin1(name), QDBusVariant(value)};
+    };
+    const QList<UnitProperty> properties{
+        property("Description", QStringLiteral("Fragman AppImage files")),
+        property("PIDs", QVariant::fromValue(servers)),
+        property("Before", QStringList{ownUnit}),
+        property("CollectMode", QStringLiteral("inactive-or-failed")),
+    };
+    QDBusMessage call = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.systemd1"), QStringLiteral("/org/freedesktop/systemd1"),
+        QStringLiteral("org.freedesktop.systemd1.Manager"), QStringLiteral("StartTransientUnit"));
+    call << QStringLiteral("fragman-files-%1.scope").arg(QCoreApplication::applicationPid())
+         << QStringLiteral("fail") << QVariant::fromValue(properties)
+         << QVariant::fromValue(QList<AuxiliaryUnit>{});
+    const QDBusMessage reply = QDBusConnection::sessionBus().call(call, QDBus::Block, 2000);
+    if (reply.type() == QDBusMessage::ErrorMessage) {
+        spdlog::info("The AppImage's files have no unit of their own: {}", reply.errorMessage().toStdString());
+    }
 #endif
 }
 

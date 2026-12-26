@@ -70,11 +70,15 @@ public:
     HotkeyBinding binding(HotkeyAction action) const;
     QList<HotkeyBinding> bindings() const;
     QVariantList bindingsSummary() const;
+    // The keys that really work, the desktop may have given others.
+    QString displaySequence(HotkeyAction action) const;
 
     bool hasConflict(HotkeyAction action) const;
     int conflictCount() const;
     bool nativeRegistrationActive() const;
     bool usesPortalShortcuts() const;
+    // False where only the desktop can change the keys.
+    bool canChangeKeys() const;
     bool openSystemShortcutConfig();
 
     void beginCapture(HotkeyAction action);
@@ -100,6 +104,7 @@ signals:
     void bindingsChanged();
     void conflictsChanged();
     void captureStateChanged();
+    void bindingRejected(const QString& reason);
 
 protected:
     bool nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result) override;
@@ -107,6 +112,8 @@ protected:
 private:
     bool applyBinding(const HotkeyBinding& next);
     void detectConflicts();
+    QString displaySequence(const HotkeyBinding& binding) const;
+    QString rejectionReason(const HotkeyBinding& binding) const;
     void registerNativeHotkeys();
     void unregisterNativeHotkeys();
     void updateCapturePreview();
@@ -132,7 +139,7 @@ private:
     QSet<quint32> m_pressedRawVks;
     QElapsedTimer m_captureCooldownTimer;
     QElapsedTimer m_actionDebounceClock;
-    std::array<qint64, kActionCount> m_lastActionTriggerMs{{-1000, -1000, -1000, -1000, -1000, -1000, -1000}};
+    std::array<qint64, kActionCount> m_lastActionTriggerMs{{-1000, -1000, -1000, -1000, -1000, -1000, -1000, -1000}};
     std::array<bool, kActionCount> m_polledBindingDown{};
     QTimer* m_pollTimer = nullptr;
 };

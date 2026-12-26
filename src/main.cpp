@@ -92,7 +92,8 @@ public:
         sa.sa_flags = SA_RESTART;
         m_installedInt = (::sigaction(SIGINT, &sa, &m_prevInt) == 0);
         m_installedTerm = (::sigaction(SIGTERM, &sa, &m_prevTerm) == 0);
-        if (!m_installedInt && !m_installedTerm) {
+        m_installedHup = (::sigaction(SIGHUP, &sa, &m_prevHup) == 0);
+        if (!m_installedInt && !m_installedTerm && !m_installedHup) {
             cleanup();
         }
     }
@@ -116,6 +117,10 @@ private:
             ::sigaction(SIGTERM, &m_prevTerm, nullptr);
             m_installedTerm = false;
         }
+        if (m_installedHup) {
+            ::sigaction(SIGHUP, &m_prevHup, nullptr);
+            m_installedHup = false;
+        }
 
         delete m_notifier;
         m_notifier = nullptr;
@@ -135,8 +140,10 @@ private:
     QSocketNotifier* m_notifier = nullptr;
     struct sigaction m_prevInt{};
     struct sigaction m_prevTerm{};
+    struct sigaction m_prevHup{};
     bool m_installedInt = false;
     bool m_installedTerm = false;
+    bool m_installedHup = false;
 };
 
 }
@@ -170,6 +177,8 @@ int main(int argc, char* argv[])
 {
 #ifdef __linux__
     std::signal(SIGPIPE, SIG_IGN);
+    // Qt clears the variable when it starts.
+    const QByteArray activationToken = qgetenv("XDG_ACTIVATION_TOKEN");
     prepareDesktopIdentity(argc, argv);
 #endif
 #ifdef _WIN32
@@ -200,10 +209,19 @@ int main(int argc, char* argv[])
             QStringList{QStringLiteral("s"), QStringLiteral("show")},
             QStringLiteral("Force showing the main window on startup."));
         parser.addOption(showOption);
+        const QCommandLineOption doOption(
+            QStringLiteral("do"),
+            QStringLiteral("Tell the running app to do something: saveReplay, saveLongReplay, toggleReplay, "
+                           "toggleRecording, captureFullscreen, captureRegion, editScreenshot or addBookmark."),
+            QStringLiteral("action"));
+        parser.addOption(doOption);
         QCommandLineOption updatedOption(QStringLiteral("updated"));
         updatedOption.setFlags(QCommandLineOption::HiddenFromHelp);
         parser.addOption(updatedOption);
         parser.process(app);
+        if (parser.isSet(doOption)) {
+            return fragman::AppCore::requestAction(parser.value(doOption)) ? 0 : 1;
+        }
         fragman::former_name::applyApplicationName();
 
 #ifdef Q_OS_UNIX
@@ -211,7 +229,11 @@ int main(int argc, char* argv[])
 #endif
 
         {
-            auto corePtr = std::make_unique<fragman::AppCore>();
+            fragman::AppCore::Options coreOptions;
+#ifdef __linux__
+            coreOptions.activationToken = activationToken;
+#endif
+            auto corePtr = std::make_unique<fragman::AppCore>(coreOptions);
             fragman::AppCore& core = *corePtr;
             if (!core.acquireSingleInstanceLock()) {
                 return 0;
@@ -230,6 +252,9 @@ int main(int argc, char* argv[])
                 return 0;
             }
 
+#ifdef __linux__
+            fragman::keepAppImageMounted();
+#endif
             core.initialize();
 
             const bool startMinimized = !parser.isSet(showOption) &&

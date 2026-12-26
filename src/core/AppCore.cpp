@@ -58,6 +58,10 @@
 #include <sqlite3.h>
 #include <atomic>
 #include <utility>
+
+#ifdef Q_OS_UNIX
+#include <unistd.h>
+#endif
 #include <vector>
 
 #ifdef _WIN32
@@ -253,15 +257,32 @@ QString AppCore::resolveDefaultLogPath()
     return QDir(baseDir).filePath(QStringLiteral("logs/fragman.log"));
 }
 
+namespace {
+
+QString ownInstanceKey(const QString& key)
+{
+#ifdef Q_OS_UNIX
+    // The temporary folder is shared, another user may have the file already.
+    const QFileInfo lock(QDir(QDir::tempPath()).filePath(key + QStringLiteral(".lock")));
+    if (lock.exists() && lock.ownerId() != ::getuid()) {
+        return key + QLatin1Char('_') + QString::number(::getuid());
+    }
+#endif
+    return key;
+}
+
+}
+
 bool AppCore::acquireSingleInstanceLock()
 {
+    m_options.instanceKey = ownInstanceKey(m_options.instanceKey);
     const QString lockPath = QDir(QDir::tempPath()).filePath(m_options.instanceKey + QStringLiteral(".lock"));
     m_lockFile = std::make_unique<QLockFile>(lockPath);
     m_lockFile->setStaleLockTime(0);
 
     if (!m_lockFile->tryLock(0)) {
         m_lockFile.reset();
-        notifyExistingInstance(m_options.instanceKey);
+        notifyExistingInstance(m_options.instanceKey, "SHOW " + m_options.activationToken);
         return false;
     }
 
@@ -278,7 +299,17 @@ bool AppCore::acquireSingleInstanceLock()
     return true;
 }
 
-bool AppCore::notifyExistingInstance(const QString& instanceKey)
+bool AppCore::requestAction(const QString& name)
+{
+    for (int i = 0; i < HotkeyManager::kActionCount; ++i) {
+        if (HotkeyManager::configKeyForAction(static_cast<HotkeyManager::HotkeyAction>(i)) == name) {
+            return notifyExistingInstance(ownInstanceKey(Options{}.instanceKey), "DO " + name.toUtf8());
+        }
+    }
+    return false;
+}
+
+bool AppCore::notifyExistingInstance(const QString& instanceKey, const QByteArray& message)
 {
     QLocalSocket socket;
     socket.connectToServer(instanceKey);
@@ -289,7 +320,7 @@ bool AppCore::notifyExistingInstance(const QString& instanceKey)
         return false;
     }
 
-    const qint64 written = socket.write("SHOW\n");
+    const qint64 written = socket.write(message + '\n');
     if (written <= 0) {
         return false;
     }
@@ -348,11 +379,30 @@ void AppCore::handleIpcConnection()
                 return;
             }
             const QByteArray data = client->readAll();
+            if (data.startsWith("DO ")) {
+                *handled = true;
+                const QString name = QString::fromUtf8(data.mid(3)).trimmed();
+                client->disconnectFromServer();
+                for (int i = 0; m_hotkeyManager && i < HotkeyManager::kActionCount; ++i) {
+                    const auto action = static_cast<HotkeyManager::HotkeyAction>(i);
+                    if (HotkeyManager::configKeyForAction(action) == name) {
+                        m_hotkeyManager->triggerAction(action);
+                    }
+                }
+                return;
+            }
             if (data.contains("SHOW")) {
                 *handled = true;
                 if (m_logger) {
                     m_logger->info("Received single-instance SHOW wakeup over local IPC.");
                 }
+#ifdef __linux__
+                // Wayland raises the window only with the token given to the second launch.
+                const QByteArray token = data.mid(data.indexOf("SHOW") + 4).trimmed();
+                if (!token.isEmpty()) {
+                    qputenv("XDG_ACTIVATION_TOKEN", token);
+                }
+#endif
                 openWindow();
                 client->disconnectFromServer();
             }
@@ -467,6 +517,7 @@ bool AppCore::initialize()
     m_telemetryTimer->setInterval(10000);
     connect(m_telemetryTimer, &QTimer::timeout, this, [this]() {
         logCaptureTelemetry("10s");
+        persistPipewireRestoreToken();
         checkDiskSpace();
     });
 

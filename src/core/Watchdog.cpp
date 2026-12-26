@@ -32,6 +32,21 @@ constexpr int kMaxConsecutiveFailures = 5;
 constexpr int kStallTickThreshold = 2;
 constexpr std::int64_t kFallbackAudioPollIntervalMs = 30000;
 
+// While every monitor sleeps, Qt stands in a nameless screen that cannot be captured.
+bool screensAsleep()
+{
+#ifdef __linux__
+    if (!qobject_cast<QGuiApplication*>(QCoreApplication::instance()) ||
+        !QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+        return false;
+    }
+    const QScreen* screen = QGuiApplication::primaryScreen();
+    return !screen || screen->name().isEmpty();
+#else
+    return false;
+#endif
+}
+
 #ifdef _WIN32
 class AudioNotificationClient final : public IMMNotificationClient {
 public:
@@ -553,6 +568,14 @@ void Watchdog::runCheck(bool forceAudioProbe)
             m_healthy = true;
             emit healthChanged(true);
         }
+        m_lastCheckDurationMs = static_cast<int>(checkTimer.elapsed());
+        return;
+    }
+
+    if (screensAsleep()) {
+        m_pendingDisplayChange = true;
+        m_stalledTicks = 0;
+        m_lastFrameCounter = snap.frameCounter;
         m_lastCheckDurationMs = static_cast<int>(checkTimer.elapsed());
         return;
     }

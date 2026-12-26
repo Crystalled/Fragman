@@ -2,6 +2,9 @@
 #include "capture/ICaptureBackend.h"
 #include "capture/ObsCommon.h"
 #include "core/ConfigManager.h"
+#ifdef __linux__
+#include "core/LayerShell.h"
+#endif
 
 #include <QApplication>
 #include <QBuffer>
@@ -10,6 +13,8 @@
 #include <QCursor>
 #include <QDateTime>
 #include <QDir>
+#include <QScopeGuard>
+#include <QStandardPaths>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
@@ -24,12 +29,15 @@
 #include <QUrl>
 #include <QVariantMap>
 #include <QWidget>
+#include <QWindow>
 
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <utility>
+#include <vector>
 
 #if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
 #include <QDBusConnection>
@@ -122,6 +130,11 @@ bool isX11Platform()
     return QGuiApplication::platformName() == QStringLiteral("xcb");
 }
 
+QString selectionHint()
+{
+    return ScreenshotService::tr("Alan seçmek için sürükle, tüm ekran için tıkla");
+}
+
 QImage createDimmedQtImage(const QImage& src)
 {
     if (src.isNull()) {
@@ -146,40 +159,47 @@ QImage createDimmedQtImage(const QImage& src)
 
 class QtRegionSelectorWidget final : public QWidget {
 public:
-    QtRegionSelectorWidget(const QImage& desktopImage, const QRect& virtualBounds)
-        : QWidget(nullptr, Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool | Qt::BypassWindowManagerHint)
-        , m_baseImage(desktopImage)
-        , m_dimImage(createDimmedQtImage(desktopImage))
-        , m_virtualBounds(virtualBounds)
+    QtRegionSelectorWidget(const QImage& image, const QRect& bounds, QEventLoop& loop, bool clickable)
+        : QWidget(nullptr, isX11Platform()
+              ? Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool | Qt::BypassWindowManagerHint
+              : Qt::Window | Qt::FramelessWindowHint)
+        , m_baseImage(image)
+        , m_dimImage(createDimmedQtImage(image))
+        , m_loop(loop)
+        , m_clickable(clickable)
     {
+        setWindowTitle(QStringLiteral("Fragman"));
         setAttribute(Qt::WA_DeleteOnClose, false);
         setAttribute(Qt::WA_OpaquePaintEvent, true);
         setCursor(Qt::CrossCursor);
         setMouseTracking(true);
-        setGeometry(m_virtualBounds);
+        setGeometry(bounds);
     }
 
-    QRect execSelection()
+    void open(QScreen* screen)
     {
-        show();
+        if (isX11Platform()) {
+            show();
+        } else {
+            winId();
+            if (layer_shell::cover(windowHandle(), screen)) {
+                show();
+            } else {
+                windowHandle()->setScreen(screen);
+                showFullScreen();
+            }
+        }
         raise();
         activateWindow();
         setFocus();
+    }
 
-        m_loop.exec();
-        hide();
+    const QImage& picture() const { return m_baseImage; }
+    bool clicked() const { return m_clicked; }
 
-        if (!m_accepted || m_cancelled || m_selectedLogical.isEmpty()) {
-            return {};
-        }
-
-        const qreal dpr = (m_baseImage.devicePixelRatio() > 0.0) ? m_baseImage.devicePixelRatio() : 1.0;
-        const QRect pixelBounds(0, 0, m_baseImage.width(), m_baseImage.height());
-        return QRect(
-            qRound(m_selectedLogical.x() * dpr),
-            qRound(m_selectedLogical.y() * dpr),
-            qRound(m_selectedLogical.width() * dpr),
-            qRound(m_selectedLogical.height() * dpr)).intersected(pixelBounds);
+    QRect selectedPixels() const
+    {
+        return toPixels(m_selected).toRect().intersected(m_baseImage.rect());
     }
 
 protected:
@@ -196,19 +216,21 @@ protected:
             ? ScreenshotService::normalizeSelectionRect(m_startPt, m_endPt, rect())
             : QRect();
         if (sel.isEmpty()) {
+            if (m_clickable) {
+                paintHint(p);
+            }
             return;
         }
 
-        const qreal dpr = (m_baseImage.devicePixelRatio() > 0.0) ? m_baseImage.devicePixelRatio() : 1.0;
-        const QRectF srcRect(sel.x() * dpr, sel.y() * dpr, sel.width() * dpr, sel.height() * dpr);
+        const QRectF srcRect = toPixels(sel);
         p.drawImage(QRectF(sel), m_baseImage, srcRect);
 
         p.setPen(QPen(Qt::white, 1));
         p.setBrush(Qt::NoBrush);
         p.drawRect(sel.adjusted(0, 0, -1, -1));
 
-        const int pxW = qRound(sel.width() * dpr);
-        const int pxH = qRound(sel.height() * dpr);
+        const int pxW = qRound(srcRect.width());
+        const int pxH = qRound(srcRect.height());
         const QString dimText = QStringLiteral("%1 \u00D7 %2").arg(pxW).arg(pxH);
 
         QFont pillFont = font();
@@ -233,7 +255,6 @@ protected:
     void mousePressEvent(QMouseEvent* event) override
     {
         if (event->button() == Qt::RightButton) {
-            m_cancelled = true;
             m_loop.quit();
             event->accept();
             return;
@@ -267,8 +288,10 @@ protected:
             m_endPt = event->position().toPoint();
             const QRect normalized = ScreenshotService::normalizeSelectionRect(m_startPt, m_endPt, rect());
             if (!normalized.isEmpty()) {
-                m_selectedLogical = normalized;
-                m_accepted = true;
+                m_selected = normalized;
+                m_loop.quit();
+            } else if (m_clickable) {
+                m_clicked = true;
                 m_loop.quit();
             } else {
                 update();
@@ -282,7 +305,6 @@ protected:
     void keyPressEvent(QKeyEvent* event) override
     {
         if (event->key() == Qt::Key_Escape) {
-            m_cancelled = true;
             m_loop.quit();
             event->accept();
             return;
@@ -292,27 +314,86 @@ protected:
 
     void closeEvent(QCloseEvent* event) override
     {
-        if (!m_accepted) {
-            m_cancelled = true;
-        }
-        if (m_loop.isRunning()) {
-            m_loop.quit();
-        }
+        m_loop.quit();
         QWidget::closeEvent(event);
     }
 
 private:
+    void paintHint(QPainter& p) const
+    {
+        const QString text = selectionHint();
+        QFont hintFont = font();
+        hintFont.setPixelSize(14);
+        hintFont.setWeight(QFont::DemiBold);
+        p.setFont(hintFont);
+        const int hintW = QFontMetrics(hintFont).horizontalAdvance(text) + 32;
+        const QRect hintRect((width() - hintW) / 2, 32, hintW, 36);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(13, 13, 13, 235));
+        p.drawRoundedRect(hintRect, 6, 6);
+        p.setPen(QColor(244, 244, 246));
+        p.drawText(hintRect, Qt::AlignCenter, text);
+    }
+
+    QRectF toPixels(const QRect& area) const
+    {
+        const qreal x = m_baseImage.width() / static_cast<qreal>(std::max(1, width()));
+        const qreal y = m_baseImage.height() / static_cast<qreal>(std::max(1, height()));
+        return {area.x() * x, area.y() * y, area.width() * x, area.height() * y};
+    }
+
     QImage m_baseImage;
     QImage m_dimImage;
-    QRect m_virtualBounds;
+    QEventLoop& m_loop;
     QPoint m_startPt;
     QPoint m_endPt;
-    QRect m_selectedLogical;
-    QEventLoop m_loop;
+    QRect m_selected;
     bool m_dragging = false;
-    bool m_accepted = false;
-    bool m_cancelled = false;
+    bool m_clickable = false;
+    bool m_clicked = false;
 };
+
+// The portal gives one picture of all screens together.
+QImage screenPart(const QImage& desktop, const QScreen* screen)
+{
+    const QRect all = screen->virtualGeometry();
+    const qreal scale = desktop.width() / static_cast<qreal>(std::max(1, all.width()));
+    if (qAbs(desktop.height() - all.height() * scale) > 2.0 + scale) {
+        return desktop;
+    }
+    const QRect area = screen->geometry().translated(-all.topLeft());
+    const QRect pixels = QRectF(area.x() * scale, area.y() * scale, area.width() * scale, area.height() * scale).toRect();
+    return pixels.contains(desktop.rect()) ? desktop : desktop.copy(pixels);
+}
+
+QImage selectOnScreens(const QImage& desktop, bool clickable = false, QPointer<QScreen>* chosen = nullptr)
+{
+    QEventLoop loop;
+    std::vector<std::unique_ptr<QtRegionSelectorWidget>> selectors;
+    std::vector<QPointer<QScreen>> targets;
+    const QList<QScreen*> screens = QGuiApplication::screens();
+    for (QScreen* screen : screens) {
+        QImage part = screenPart(desktop, screen);
+        part.setDevicePixelRatio(1.0);
+        selectors.push_back(std::make_unique<QtRegionSelectorWidget>(part, screen->geometry(), loop, clickable));
+        targets.emplace_back(screen);
+        selectors.back()->open(screen);
+    }
+    if (selectors.empty()) {
+        return {};
+    }
+    loop.exec();
+    for (std::size_t i = 0; i < selectors.size(); ++i) {
+        const QRect selected = selectors[i]->clicked() ? selectors[i]->picture().rect() : selectors[i]->selectedPixels();
+        if (!selected.isEmpty()) {
+            if (chosen) {
+                *chosen = targets[i];
+            }
+            return selectors[i]->picture().copy(selected);
+        }
+    }
+    return {};
+}
 
 #ifdef FRAGMAN_HAS_QT_DBUS
 struct PortalCaptureOutcome {
@@ -322,7 +403,7 @@ struct PortalCaptureOutcome {
     QString errorMessage;
 };
 
-PortalCaptureOutcome captureViaPortal(bool interactive)
+PortalCaptureOutcome captureViaPortal()
 {
     PortalCaptureOutcome outcome;
     QDBusConnection bus = QDBusConnection::sessionBus();
@@ -330,6 +411,9 @@ PortalCaptureOutcome captureViaPortal(bool interactive)
         outcome.errorMessage = QStringLiteral("Session D-Bus is not connected.");
         return outcome;
     }
+
+    // The KDE portal saves its picture there and fails when the folder is missing.
+    QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::PicturesLocation));
 
     const QString handleToken = QStringLiteral("fragman_%1_%2")
         .arg(QCoreApplication::applicationPid())
@@ -370,7 +454,7 @@ PortalCaptureOutcome captureViaPortal(bool interactive)
 
     QVariantMap options;
     options.insert(QStringLiteral("handle_token"), handleToken);
-    options.insert(QStringLiteral("interactive"), interactive);
+    options.insert(QStringLiteral("interactive"), false);
 
     QDBusMessage call = QDBusMessage::createMethodCall(
         QStringLiteral("org.freedesktop.portal.Desktop"),
@@ -404,7 +488,8 @@ PortalCaptureOutcome captureViaPortal(bool interactive)
     QTimer timeoutTimer;
     timeoutTimer.setSingleShot(true);
     QObject::connect(&timeoutTimer, &QTimer::timeout, &loop, &QEventLoop::quit);
-    timeoutTimer.start(interactive ? 120000 : 15000);
+    // The first time the desktop asks for permission.
+    timeoutTimer.start(120000);
 
     if (!waiter.received) {
         loop.exec();
@@ -472,6 +557,9 @@ struct GdiSelectorState {
     bool accepted = false;
     bool cancelled = false;
     bool done = false;
+    bool clickable = false;
+    bool clicked = false;
+    std::wstring hint;
 };
 
 HBITMAP createDimmedBitmap(HDC refDc, const QImage& src)
@@ -604,6 +692,10 @@ LRESULT CALLBACK regionOverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
                 state->accepted = true;
                 state->done = true;
                 PostMessageW(hwnd, WM_NULL, 0, 0);
+            } else if (state->clickable) {
+                state->clicked = true;
+                state->done = true;
+                PostMessageW(hwnd, WM_NULL, 0, 0);
             } else {
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
@@ -653,6 +745,23 @@ LRESULT CALLBACK regionOverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
                 SetTextColor(state->backDc, RGB(244, 244, 246));
                 HGDIOBJ oldFont = state->dimFont ? SelectObject(state->backDc, state->dimFont) : nullptr;
                 DrawTextW(state->backDc, dimWide.c_str(), static_cast<int>(dimWide.size()), &pillRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                if (oldFont) {
+                    SelectObject(state->backDc, oldFont);
+                }
+            } else if (state->clickable) {
+                HGDIOBJ oldFont = state->dimFont ? SelectObject(state->backDc, state->dimFont) : nullptr;
+                const int length = static_cast<int>(state->hint.size());
+                SIZE text{};
+                GetTextExtentPoint32W(state->backDc, state->hint.c_str(), length, &text);
+                const int centerX = GetSystemMetrics(SM_CXSCREEN) / 2 - state->virtualBounds.x();
+                const int top = 32 - state->virtualBounds.y();
+                RECT hintRect{centerX - text.cx / 2 - 16, top, centerX + text.cx / 2 + 16, top + 36};
+                if (state->pillBrush) {
+                    FillRect(state->backDc, &hintRect, state->pillBrush);
+                }
+                SetBkMode(state->backDc, TRANSPARENT);
+                SetTextColor(state->backDc, RGB(244, 244, 246));
+                DrawTextW(state->backDc, state->hint.c_str(), length, &hintRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 if (oldFont) {
                     SelectObject(state->backDc, oldFont);
                 }
@@ -775,7 +884,7 @@ QImage ScreenshotService::grabVirtualDesktop(QRect* virtualBoundsOut) const
 #elif defined(__linux__)
     if (isWaylandPlatform()) {
 #ifdef FRAGMAN_HAS_QT_DBUS
-        const PortalCaptureOutcome portal = captureViaPortal(false);
+        const PortalCaptureOutcome portal = captureViaPortal();
         if (portal.ok && virtualBoundsOut && !portal.image.isNull()) {
             *virtualBoundsOut = QRect(0, 0, portal.image.width(), portal.image.height());
         }
@@ -857,7 +966,8 @@ QImage ScreenshotService::grabVirtualDesktop(QRect* virtualBoundsOut) const
 #endif
 }
 
-QRect ScreenshotService::runNativeRegionSelector(const QImage& desktopImage, const QRect& virtualBounds) const
+QRect ScreenshotService::runNativeRegionSelector(
+    const QImage& desktopImage, const QRect& virtualBounds, bool* clicked) const
 {
 #ifdef _WIN32
     if (desktopImage.isNull() || virtualBounds.isEmpty()) {
@@ -884,6 +994,8 @@ QRect ScreenshotService::runNativeRegionSelector(const QImage& desktopImage, con
         ReleaseDC(nullptr, refDc);
     }
     state.virtualBounds = virtualBounds;
+    state.clickable = clicked != nullptr;
+    state.hint = selectionHint().toStdWString();
 
     HWND hwnd = CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
@@ -945,6 +1057,9 @@ QRect ScreenshotService::runNativeRegionSelector(const QImage& desktopImage, con
             const QRect localBounds(0, 0, virtualBounds.width(), virtualBounds.height());
             selected = normalizeSelectionRect(state.startPt, state.endPt, localBounds);
         }
+        if (clicked) {
+            *clicked = state.clicked;
+        }
         if (IsWindow(hwnd)) {
             DestroyWindow(hwnd);
         }
@@ -988,11 +1103,18 @@ QRect ScreenshotService::runNativeRegionSelector(const QImage& desktopImage, con
     if (!isX11Platform() || !qobject_cast<QApplication*>(QCoreApplication::instance())) {
         return {};
     }
-    QtRegionSelectorWidget selector(desktopImage, virtualBounds);
-    return selector.execSelection();
+    QEventLoop loop;
+    QtRegionSelectorWidget selector(desktopImage, virtualBounds, loop, clicked != nullptr);
+    selector.open(nullptr);
+    loop.exec();
+    if (clicked) {
+        *clicked = selector.clicked();
+    }
+    return selector.selectedPixels();
 #else
     (void)desktopImage;
     (void)virtualBounds;
+    (void)clicked;
     return {};
 #endif
 }
@@ -1111,7 +1233,7 @@ ScreenshotService::CaptureResult ScreenshotService::captureFullscreen()
 #ifdef __linux__
         if (!m_frameProvider && isWaylandPlatform()) {
 #ifdef FRAGMAN_HAS_QT_DBUS
-            const PortalCaptureOutcome portal = captureViaPortal(false);
+            const PortalCaptureOutcome portal = captureViaPortal();
             if (portal.cancelled) {
                 CaptureResult cancelled;
                 cancelled.cancelled = true;
@@ -1137,24 +1259,51 @@ ScreenshotService::CaptureResult ScreenshotService::captureFullscreen()
     });
 }
 
-QImage ScreenshotService::grabForEditing()
+ScreenshotService::EditShot ScreenshotService::grabForEditing()
 {
+    EditShot shot;
     if (m_captureInProgress) {
-        return {};
+        shot.cancelled = true;
+        return shot;
     }
     m_captureInProgress = true;
+    const auto finished = qScopeGuard([this] { m_captureInProgress = false; });
     const ActiveWindowInfo window = m_backend ? m_backend->getActiveWindow() : ActiveWindowInfo{};
     m_editedProcess = QString::fromStdString(window.processName);
     m_editedTitle = QString::fromStdString(window.title);
+    shot.screen = activeScreen();
     QRect bounds;
     QImage image = grabVirtualDesktop(&bounds);
-    m_captureInProgress = false;
     if (image.isNull() || m_frameProvider) {
-        return image;
+        shot.image = image;
+        return shot;
+    }
+
+#ifdef __linux__
+    if (isWaylandPlatform()) {
+        shot.image = selectOnScreens(image, true, &shot.screen);
+        shot.cancelled = shot.image.isNull();
+        return shot;
+    }
+#endif
+
+    bool clicked = false;
+    const QRect selected = runNativeRegionSelector(image, bounds, &clicked);
+    const qreal scale = image.devicePixelRatio();
+    image.setDevicePixelRatio(1.0);
+    shot.screen = activeScreen();
+    if (!selected.isEmpty()) {
+        shot.image = image.copy(selected);
+        return shot;
+    }
+    if (!clicked) {
+        shot.cancelled = true;
+        return shot;
     }
 
     QRect screenArea;
 #ifdef _WIN32
+    (void)scale;
     POINT pointer{};
     GetCursorPos(&pointer);
     MONITORINFO info{};
@@ -1163,16 +1312,35 @@ QImage ScreenshotService::grabForEditing()
         screenArea = QRect(QPoint(info.rcMonitor.left, info.rcMonitor.top),
                            QPoint(info.rcMonitor.right - 1, info.rcMonitor.bottom - 1)).translated(-bounds.topLeft());
     }
-#elif defined(__linux__)
-    if (const QScreen* screen = QGuiApplication::screenAt(QCursor::pos()); screen && isX11Platform()) {
-        const qreal scale = image.devicePixelRatio();
-        const QRect area = screen->geometry().translated(-bounds.topLeft());
+#else
+    if (shot.screen) {
+        const QRect area = shot.screen->geometry().translated(-bounds.topLeft());
         screenArea = QRect((QPointF(area.topLeft()) * scale).toPoint(), (QSizeF(area.size()) * scale).toSize());
     }
 #endif
-    image.setDevicePixelRatio(1.0);
     screenArea = screenArea.intersected(image.rect());
-    return screenArea.isEmpty() ? image : image.copy(screenArea);
+    shot.image = screenArea.isEmpty() ? image : image.copy(screenArea);
+    return shot;
+}
+
+QScreen* ScreenshotService::activeScreen()
+{
+#if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
+    if (isWaylandPlatform()) {
+        const QDBusMessage reply = QDBusConnection::sessionBus().call(
+            QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
+                                           QStringLiteral("org.kde.KWin"), QStringLiteral("activeOutputName")),
+            QDBus::Block, 300);
+        const QString name = reply.arguments().value(0).toString();
+        for (QScreen* screen : QGuiApplication::screens()) {
+            if (reply.type() == QDBusMessage::ReplyMessage && screen->name() == name) {
+                return screen;
+            }
+        }
+    }
+#endif
+    QScreen* screen = QGuiApplication::screenAt(QCursor::pos());
+    return screen ? screen : QGuiApplication::primaryScreen();
 }
 
 ScreenshotService::CaptureResult ScreenshotService::saveEdited(const QImage& image)
@@ -1202,7 +1370,7 @@ ScreenshotService::CaptureResult ScreenshotService::captureRegion()
 #ifdef __linux__
         if (!m_frameProvider && isWaylandPlatform()) {
 #ifdef FRAGMAN_HAS_QT_DBUS
-            const PortalCaptureOutcome portal = captureViaPortal(true);
+            const PortalCaptureOutcome portal = captureViaPortal();
             if (portal.cancelled) {
                 CaptureResult cancelled;
                 cancelled.cancelled = true;
@@ -1213,7 +1381,13 @@ ScreenshotService::CaptureResult ScreenshotService::captureRegion()
                 err.errorMessage = portal.errorMessage;
                 return err;
             }
-            return saveImage(portal.image, winInfo);
+            const QImage selected = selectOnScreens(portal.image);
+            if (selected.isNull()) {
+                CaptureResult cancelled;
+                cancelled.cancelled = true;
+                return cancelled;
+            }
+            return saveImage(selected, winInfo);
 #else
             CaptureResult err;
             err.errorMessage = QStringLiteral("Qt6::DBus is required for Wayland portal screenshots.");

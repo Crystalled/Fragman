@@ -10,10 +10,12 @@
 #include "capture/AudioHistory.h"
 #include "capture/AudioLevels.h"
 #include "core/HotkeyManager.h"
+#include "core/ShortcutInhibitor.h"
 #include "core/Watchdog.h"
 #include "editor/MediaEditorController.h"
 #include "library/GameNames.h"
 
+#include <QQuickWindow>
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
@@ -415,6 +417,16 @@ void AppCore::setupCaptureSubsystem()
     connect(m_hotkeyManager.get(), &HotkeyManager::bindingsChanged, this, &AppCore::followLongReplayShortcut);
     connect(m_hotkeyManager.get(), &HotkeyManager::conflictsChanged, this, &AppCore::hotkeysChanged);
     connect(m_hotkeyManager.get(), &HotkeyManager::captureStateChanged, this, &AppCore::hotkeyCaptureChanged);
+    connect(m_hotkeyManager.get(), &HotkeyManager::captureStateChanged, this, [this]() {
+        if (hotkeyCaptureActive() && m_mainWindow) {
+            shortcut_inhibitor::hold(m_mainWindow.data());
+        } else {
+            shortcut_inhibitor::release();
+        }
+    });
+    connect(m_hotkeyManager.get(), &HotkeyManager::bindingRejected, this, [this](const QString& reason) {
+        showOsdNotification(reason, QString(), QStringLiteral("error"));
+    });
     connect(m_hotkeyManager.get(), &HotkeyManager::actionTriggered, this, [this](HotkeyManager::HotkeyAction action) {
         switch (action) {
         case HotkeyManager::HotkeyAction::SaveReplay:
@@ -528,6 +540,7 @@ void AppCore::rememberReplayGame(int seconds)
 bool AppCore::toggleReplayArm()
 {
     if (!m_captureBackend || !m_captureBackend->isAvailable()) {
+        reportCaptureError(tr("Anlık Tekrar başlatılamadı"));
         return false;
     }
     if (m_options.enableNativeSystemIntegration &&
@@ -689,6 +702,7 @@ void AppCore::pollReplaySaves()
     constexpr qint64 kGiveUpMs = 35000;
     if (m_pendingReplaySaves > 0 && m_replaySaveClock.elapsed() > kGiveUpMs) {
         m_pendingReplaySaves = 0;
+        reportCaptureError(tr("Klip kaydedilemedi"));
         rescanLibrary();
     }
     if (m_pendingReplaySaves == 0) {
@@ -732,7 +746,9 @@ void AppCore::scheduleReplayRearm(int attempt)
         if (m_config->replayMode() == QStringLiteral("manual")) {
             m_restoreReplayPending = true;
         }
+        m_rearmingReplay = true;
         applyReplayModePolicy();
+        m_rearmingReplay = false;
         if (!m_captureBackend->isReplayArmed()) {
             scheduleReplayRearm(attempt + 1);
         }
@@ -742,10 +758,12 @@ void AppCore::scheduleReplayRearm(int attempt)
 bool AppCore::toggleRecording()
 {
     if (!m_captureBackend || !m_captureBackend->isAvailable()) {
+        reportCaptureError(tr("Kayıt başlatılamadı"));
         return false;
     }
     if (m_options.enableNativeSystemIntegration &&
         ((m_watchdog && m_watchdog->isRecovering()) || m_reconfigInFlight.load(std::memory_order_acquire))) {
+        showOsdNotification(tr("Kayıt hazırlanıyor"), QString(), QStringLiteral("info"));
         return false;
     }
 
@@ -996,6 +1014,8 @@ void AppCore::syncActiveCaptureConfig(bool rearmReplayIfActive)
                             }
                             if (didRearm && rearmOk) {
                                 logCaptureTelemetry("rearm");
+                            } else if (didRearm) {
+                                scheduleReplayRearm(0);
                             }
                             retryDeferredReplayArm();
                             updateTelemetryTimerState();
@@ -1124,6 +1144,8 @@ void AppCore::applyReplayModePolicy()
                 updateTrayMenuTexts();
                 emit captureStateChanged();
                 emit metricsChanged();
+            } else if (!m_rearmingReplay) {
+                scheduleReplayRearm(0);
             }
         }
     } else if (mode == QStringLiteral("auto_game")) {
@@ -1161,6 +1183,8 @@ void AppCore::applyReplayModePolicy()
                 updateTrayMenuTexts();
                 emit captureStateChanged();
                 emit metricsChanged();
+            } else if (!m_rearmingReplay) {
+                scheduleReplayRearm(0);
             }
         }
     }
@@ -1200,6 +1224,7 @@ void AppCore::pollAutoGameReplay()
             if (m_captureBackend->armReplay(m_config->currentReplaySec(), m_config->replayMaxRamMb())) {
                 persistPipewireRestoreToken();
                 m_autoArmedByGame = true;
+                m_autoArmFailed = false;
                 updateTelemetryTimerState();
                 if (m_logger) {
                     m_logger->info("Auto-game replay armed for '{}'.",
@@ -1213,10 +1238,14 @@ void AppCore::pollAutoGameReplay()
                 updateTrayMenuTexts();
                 emit captureStateChanged();
                 emit metricsChanged();
+            } else if (!m_autoArmFailed) {
+                m_autoArmFailed = true;
+                reportCaptureError(tr("Anlık Tekrar başlatılamadı"));
             }
         }
         return;
     }
+    m_autoArmFailed = false;
 
     if (m_autoArmedByGame && m_captureBackend->isReplayArmed() && !m_captureBackend->isRecording()) {
         ++m_autoGameMissTicks;

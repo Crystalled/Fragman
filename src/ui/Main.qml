@@ -796,7 +796,7 @@ ApplicationWindow {
 
                     DarkToolTip {
                         targetHovered: winCloseBtn.hovered
-                        text: qsTr("Kapat (Tepsiye küçült)")
+                        text: appCore.trayActive ? qsTr("Kapat (Tepsiye küçült)") : qsTr("Kapat")
                     }
 
                     contentItem: Item {

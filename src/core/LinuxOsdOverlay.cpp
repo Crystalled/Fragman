@@ -1,6 +1,7 @@
 #include "core/LinuxOsdOverlay.h"
 
 #include "core/ConfigManager.h"
+#include "core/LayerShell.h"
 
 #include <QCursor>
 #include <QGuiApplication>
@@ -139,12 +140,8 @@ LinuxOsdOverlay::LinuxOsdOverlay(QObject* parent)
 
     const QString platform = QGuiApplication::platformName().trimmed().toLower();
     if (platform.startsWith(QStringLiteral("wayland"))) {
-#if defined(FRAGMAN_HAS_LAYERSHELLQT)
-        m_useLayerShell = true;
-        m_supported = true;
-#else
-        m_supported = false;
-#endif
+        m_useLayerShell = layer_shell::available();
+        m_supported = m_useLayerShell;
     } else if (platform == QStringLiteral("xcb")) {
         m_isX11 = true;
         m_supported = true;

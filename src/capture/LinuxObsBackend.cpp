@@ -1,5 +1,6 @@
 #include "capture/LinuxObsBackend.h"
 #include "capture/AudioLevels.h"
+#include "capture/WaylandOutputs.h"
 #include "core/KWinWindowTracker.h"
 
 #include <cstring>
@@ -66,6 +67,17 @@ namespace {
 
 constexpr const char* kDefaultVaapiDevice = "/dev/dri/renderD128";
 constexpr std::int64_t kReplaySaveTimeoutMs = 30000;
+
+QSize screenPixels(const QScreen& screen)
+{
+    if (QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) {
+        const QSize real = wayland_outputs::pixelSize(screen.name());
+        if (!real.isEmpty()) {
+            return real;
+        }
+    }
+    return (QSizeF(screen.geometry().size()) * screen.devicePixelRatio()).toSize();
+}
 
 enum class NixPlatformKind {
     Offscreen = 0,
@@ -762,10 +774,9 @@ void resolveMonitorSize(int requestedIndex, std::uint32_t& widthOut, std::uint32
     if (!scr) {
         return;
     }
-    const qreal dpr = scr->devicePixelRatio() > 0.0 ? scr->devicePixelRatio() : 1.0;
-    const QRect geom = scr->geometry();
-    widthOut = static_cast<std::uint32_t>(std::max(320, static_cast<int>(std::llround(geom.width() * dpr))));
-    heightOut = static_cast<std::uint32_t>(std::max(240, static_cast<int>(std::llround(geom.height() * dpr))));
+    const QSize pixels = screenPixels(*scr);
+    widthOut = static_cast<std::uint32_t>(std::max(320, pixels.width()));
+    heightOut = static_cast<std::uint32_t>(std::max(240, pixels.height()));
 }
 #endif
 
@@ -792,8 +803,12 @@ bool LinuxObsBackend::initialize(const CaptureConfig& cfg)
         if (cfg.monitorIndex != m_config.monitorIndex || cfg.method != m_config.method) {
             m_forceScreenCaptureFallback = false;
         }
+        const bool otherTarget = cfg.monitorIndex != m_config.monitorIndex ||
+            (cfg.method == CaptureMethod::WindowWgc) != (m_config.method == CaptureMethod::WindowWgc);
         m_config = cfg;
-        if (!cfg.pipewireRestoreToken.empty()) {
+        if (otherTarget) {
+            forgetPipewireRestoreTokenLocked();
+        } else if (!cfg.pipewireRestoreToken.empty()) {
             std::lock_guard<std::mutex> tokenLock(m_tokenMutex);
             m_restoreToken = cfg.pipewireRestoreToken;
         }
@@ -939,6 +954,20 @@ void LinuxObsBackend::capturePipewireRestoreTokenLocked() const
     }
     obs_data_release(settings);
 #endif
+}
+
+void LinuxObsBackend::forgetPipewireRestoreTokenLocked()
+{
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
+    if (m_videoSource) {
+        if (obs_data_t* settings = obs_source_get_settings(m_videoSource)) {
+            obs_data_erase(settings, "RestoreToken");
+            obs_data_release(settings);
+        }
+    }
+#endif
+    std::lock_guard<std::mutex> tokenLock(m_tokenMutex);
+    m_restoreToken.clear();
 }
 
 bool LinuxObsBackend::ensureVideoCapturePluginLoadedLocked()
@@ -1503,6 +1532,7 @@ bool LinuxObsBackend::createVideoEncoderForIdLocked(
         }
         obs_data_set_string(eSettings, "preset", encSpec.preset.empty() ? "veryfast" : encSpec.preset.c_str());
         obs_data_set_int(eSettings, "bf", encSpec.bFrames);
+        obs_data_set_string(eSettings, "x264opts", obs_common::x264Options(m_activeVideoSpec));
     } else if (encoderId == "ffmpeg_svt_av1") {
         if (targetVideoKbps > 0) {
             obs_data_set_string(eSettings, "rate_control", "VBR");
@@ -2186,8 +2216,7 @@ std::vector<MonitorInfo> LinuxObsBackend::enumerateMonitors()
         if (!scr) {
             continue;
         }
-        const qreal dpr = scr->devicePixelRatio() > 0.0 ? scr->devicePixelRatio() : 1.0;
-        const QRect geom = scr->geometry();
+        const QSize pixels = screenPixels(*scr);
         MonitorInfo mi;
         mi.index = i;
         mi.id = scr->name().toStdString();
@@ -2202,8 +2231,8 @@ std::vector<MonitorInfo> LinuxObsBackend::enumerateMonitors()
         } else {
             mi.name = "Monitor " + std::to_string(i + 1);
         }
-        mi.width = std::max(0, static_cast<int>(std::llround(geom.width() * dpr)));
-        mi.height = std::max(0, static_cast<int>(std::llround(geom.height() * dpr)));
+        mi.width = pixels.width();
+        mi.height = pixels.height();
         mi.primary = (scr == primary);
         out.push_back(std::move(mi));
     }
@@ -2630,7 +2659,7 @@ ObsSelectedEncoderSpec LinuxObsBackend::selectEncoder(
     spec.familyLabel = "x264";
     spec.codec = VideoCodec::H264;
     spec.isHardware = false;
-    spec.preset = lowVram ? "veryfast" : "faster";
+    spec.preset = obs_common::x264Preset(lowVram);
     spec.bFrames = lowVram ? 0 : 2;
     spec.lookahead = false;
     spec.x264Lookahead = lowVram ? 0 : 20;

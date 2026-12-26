@@ -89,6 +89,7 @@ private:
     bool tryAdvanceFallbackVideoEncoderLocked();
     bool ensureVideoCapturePluginLoadedLocked();
     void capturePipewireRestoreTokenLocked() const;
+    void forgetPipewireRestoreTokenLocked();
     void releasePipelineIfIdle();
     void destroyActiveObsObjects();
     bool destroyActiveObsObjectsBounded(int timeoutMs = 4000);

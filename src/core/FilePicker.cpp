@@ -102,19 +102,42 @@ void open(QObject* context, QWindow* owner, const Request& request, std::functio
 
 #else
 
-void open(QObject* context, QWindow*, const Request& request, std::function<void(const QString&)> chosen)
+void open(QObject* context, QWindow* owner, const Request& request, std::function<void(const QString&)> chosen)
 {
-    const QPointer<QObject> alive(context);
-    const QString path = request.filterPattern.isEmpty()
-        ? QFileDialog::getExistingDirectory(nullptr, request.title, request.currentPath)
-        : QFileDialog::getOpenFileName(
-              nullptr, request.title,
-              request.currentPath.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::MusicLocation)
-                                            : QFileInfo(request.currentPath).absolutePath(),
-              QStringLiteral("%1 (%2)").arg(request.filterName, request.filterPattern));
-    if (alive && !path.isEmpty()) {
-        chosen(path);
+    static QPointer<QFileDialog> current;
+    if (current) {
+        current->raise();
+        current->activateWindow();
+        return;
     }
+    const bool folder = request.filterPattern.isEmpty();
+    QString start;
+    if (!request.currentPath.isEmpty()) {
+        start = folder ? request.currentPath : QFileInfo(request.currentPath).absolutePath();
+    }
+    if (start.isEmpty() || !QDir(start).exists()) {
+        start = QStandardPaths::writableLocation(
+            folder ? QStandardPaths::MoviesLocation : QStandardPaths::MusicLocation);
+    }
+
+    current = new QFileDialog(nullptr, request.title, start);
+    current->setAttribute(Qt::WA_DeleteOnClose);
+    current->setFileMode(folder ? QFileDialog::Directory : QFileDialog::ExistingFile);
+    if (folder) {
+        current->setOption(QFileDialog::ShowDirsOnly);
+    } else {
+        current->setNameFilter(QStringLiteral("%1 (%2)").arg(request.filterName, request.filterPattern));
+    }
+    if (owner) {
+        current->winId();
+        current->windowHandle()->setTransientParent(owner);
+    }
+    QObject::connect(current, &QFileDialog::fileSelected, context, [chosen = std::move(chosen)](const QString& path) {
+        if (!path.isEmpty()) {
+            chosen(path);
+        }
+    });
+    current->open();
 }
 
 #endif

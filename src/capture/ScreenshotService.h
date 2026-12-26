@@ -4,7 +4,9 @@
 #include <QObject>
 #include <QPair>
 #include <QPoint>
+#include <QPointer>
 #include <QRect>
+#include <QScreen>
 #include <QString>
 
 #include <functional>
@@ -45,9 +47,18 @@ public:
     CaptureResult captureRegion();
     CaptureResult captureRegion(const QRect& regionOverride);
 
-    // The screen the pointer is on, kept back until it is saved or copied.
-    QImage grabForEditing();
+    struct EditShot {
+        QImage image;
+        QPointer<QScreen> screen;
+        bool cancelled = false;
+    };
+
+    // The area the user drags, or the screen they click, kept back until it is saved or copied.
+    EditShot grabForEditing();
     CaptureResult saveEdited(const QImage& image);
+    // The screen in use, which Wayland does not tell through the pointer.
+    static QScreen* activeScreen();
+    bool busy() const { return m_captureInProgress; }
     static void copyImage(const QImage& image);
 
     static QRect normalizeSelectionRect(const QPoint& start, const QPoint& end, const QRect& bounds);
@@ -58,7 +69,8 @@ signals:
 
 private:
     QImage grabVirtualDesktop(QRect* virtualBoundsOut = nullptr) const;
-    QRect runNativeRegionSelector(const QImage& desktopImage, const QRect& virtualBounds) const;
+    // With clicked, a click without dragging ends the selection too and sets it.
+    QRect runNativeRegionSelector(const QImage& desktopImage, const QRect& virtualBounds, bool* clicked = nullptr) const;
     CaptureResult runCapture(const std::function<CaptureResult(const ActiveWindowInfo&)>& capture);
     CaptureResult saveImage(const QImage& image, const ActiveWindowInfo& winInfo);
     QString buildScreenshotPath(const QString& gameName, const QString& extension) const;

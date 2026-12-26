@@ -602,8 +602,14 @@ QString normalizeXdgKeyToken(const QString& rawToken)
     if (upper == QStringLiteral("KP_ENTER") || upper == QStringLiteral("RETURN")) return QStringLiteral("Enter");
     if (upper == QStringLiteral("BACKSPACE")) return QStringLiteral("Backspace");
     if (upper == QStringLiteral("ESCAPE")) return QStringLiteral("Esc");
-    if (upper == QStringLiteral("PRIOR") || upper == QStringLiteral("PAGE UP")) return QStringLiteral("PageUp");
-    if (upper == QStringLiteral("NEXT") || upper == QStringLiteral("PAGE DOWN") || upper == QStringLiteral("PGDOWN")) {
+    if (upper == QStringLiteral("INS")) return QStringLiteral("Insert");
+    if (upper == QStringLiteral("DEL")) return QStringLiteral("Delete");
+    if (upper == QStringLiteral("PRIOR") || upper == QStringLiteral("PAGE UP") || upper == QStringLiteral("PGUP") ||
+        upper == QStringLiteral("PAGE_UP")) {
+        return QStringLiteral("PageUp");
+    }
+    if (upper == QStringLiteral("NEXT") || upper == QStringLiteral("PAGE DOWN") || upper == QStringLiteral("PGDOWN") ||
+        upper == QStringLiteral("PAGE_DOWN")) {
         return QStringLiteral("PageDown");
     }
     if (upper == QStringLiteral("SYS_REQ") || upper == QStringLiteral("PRINT SCREEN")) return QStringLiteral("Print");
@@ -1074,8 +1080,39 @@ bool HotkeyManager::clearBinding(HotkeyAction action)
     return applyBinding(parseSequence(action, configKeyForAction(action), QString()));
 }
 
+QString HotkeyManager::rejectionReason(const HotkeyBinding& binding) const
+{
+#ifdef __linux__
+    if (!m_linuxBackend || !binding.valid) {
+        return {};
+    }
+    if (binding.isMouseButton) {
+        return tr("Linux’ta fare tuşları kısayol olamıyor");
+    }
+    if (toXdgPreferredTrigger(binding).isEmpty()) {
+        return tr("Bu tuş kısayol olamıyor");
+    }
+    const QString owner = m_linuxBackend->keyOwner(binding);
+    if (owner == QStringLiteral("?")) {
+        return tr("%1 başka bir uygulamada kullanılıyor").arg(formatDisplaySequence(binding));
+    }
+    if (!owner.isEmpty()) {
+        return tr("%1 tuşunu %2 kullanıyor").arg(formatDisplaySequence(binding), owner);
+    }
+#else
+    Q_UNUSED(binding);
+#endif
+    return {};
+}
+
 bool HotkeyManager::applyBinding(const HotkeyBinding& next)
 {
+    if (const QString reason = rejectionReason(next); !reason.isEmpty()) {
+        cancelCapture();
+        emit bindingRejected(reason);
+        return false;
+    }
+
     for (HotkeyBinding& b : m_bindings) {
         if (b.action == next.action) {
             b = next;
@@ -1098,7 +1135,7 @@ bool HotkeyManager::applyBinding(const HotkeyBinding& next)
     if (m_nativeHooksEnabled) {
 #ifdef __linux__
         if (m_linuxBackend) {
-            m_linuxBackend->updateBindings(m_bindings);
+            m_linuxBackend->updateBindings(m_bindings, next.action);
         } else {
             registerNativeHotkeys();
         }
@@ -1140,29 +1177,33 @@ QList<HotkeyManager::HotkeyBinding> HotkeyManager::bindings() const
     return m_bindings;
 }
 
+QString HotkeyManager::displaySequence(const HotkeyBinding& binding) const
+{
+    const auto portal = m_portalTriggerDescriptions.constFind(binding.action);
+    if (binding.conflicted || !usesPortalShortcuts() || portal == m_portalTriggerDescriptions.cend()) {
+        return formatDisplaySequence(binding);
+    }
+    const HotkeyBinding parsed = parseSequence(binding.action, binding.configKey, *portal);
+    return parsed.valid ? formatDisplaySequence(parsed) : *portal;
+}
+
+QString HotkeyManager::displaySequence(HotkeyAction action) const
+{
+    return displaySequence(binding(action));
+}
+
 QVariantList HotkeyManager::bindingsSummary() const
 {
     QVariantList list;
     list.reserve(m_bindings.size());
     const bool portalActive = usesPortalShortcuts();
     for (const HotkeyBinding& b : m_bindings) {
-        QString displaySeq = formatDisplaySequence(b);
-        if (portalActive && m_portalTriggerDescriptions.contains(b.action)) {
-            const QString portalSeq = m_portalTriggerDescriptions.value(b.action);
-            if (portalSeq.isEmpty()) {
-                displaySeq.clear();
-            } else {
-                const HotkeyBinding parsedPortal = parseSequence(b.action, b.configKey, portalSeq);
-                displaySeq = parsedPortal.valid ? formatDisplaySequence(parsedPortal) : portalSeq;
-            }
-        }
-
         QVariantMap item;
         item.insert(QStringLiteral("action"), static_cast<int>(b.action));
         item.insert(QStringLiteral("key"), b.configKey);
         item.insert(QStringLiteral("label"), actionDisplayName(b.action));
         item.insert(QStringLiteral("sequence"), b.sequence);
-        item.insert(QStringLiteral("displaySequence"), displaySeq);
+        item.insert(QStringLiteral("displaySequence"), displaySequence(b));
         item.insert(QStringLiteral("conflicted"), b.conflicted);
         item.insert(QStringLiteral("isMouseButton"), b.isMouseButton);
         item.insert(QStringLiteral("portalManaged"), portalActive);
@@ -1200,6 +1241,15 @@ bool HotkeyManager::usesPortalShortcuts() const
 #endif
 }
 
+bool HotkeyManager::canChangeKeys() const
+{
+#ifdef __linux__
+    return !m_linuxBackend || m_linuxBackend->canChangeKeys();
+#else
+    return true;
+#endif
+}
+
 bool HotkeyManager::openSystemShortcutConfig()
 {
 #ifdef __linux__
@@ -1231,6 +1281,9 @@ void HotkeyManager::applyPortalBindings(const QMap<HotkeyAction, QString>& porta
                         b = parsed;
                         b.nativeHotKeyRegistered = true;
                         changed = true;
+                        if (m_config) {
+                            m_config->setValue(QStringLiteral("hotkeys"), b.configKey, b.sequence);
+                        }
                     }
                 } else if (!b.nativeHotKeyRegistered) {
                     b.nativeHotKeyRegistered = true;
@@ -1503,7 +1556,10 @@ void HotkeyManager::registerNativeHotkeys()
     if (!m_linuxBackend) {
         m_linuxBackend = std::make_unique<LinuxHotkeyBackend>(this);
         connect(m_linuxBackend.get(), &LinuxHotkeyBackend::actionTriggered, this, [this](HotkeyAction action) {
-            if (!m_capturing) {
+            // The desktop keeps the keys that already belong to an action.
+            if (m_capturing) {
+                setBinding(m_captureAction, bindingSequence(action));
+            } else {
                 dispatchNativeAction(action);
             }
         });

@@ -1087,6 +1087,11 @@
         <source>Yok</source>
         <translation>Yok</translation>
     </message>
+    <message>
+        <location filename="../src/ui/components/KeyBox.qml" line="244"/>
+        <source>Bu tuş kısayol olamıyor</source>
+        <translation>Bu tuş kısayol olamıyor</translation>
+    </message>
 </context>
 <context>
     <name>LibraryView</name>
@@ -1368,6 +1373,11 @@
         <location filename="../src/ui/Main.qml" line="638"/>
         <source>Anlık tekrar kapalı</source>
         <translation>Anlık tekrar kapalı</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/Main.qml" line="799"/>
+        <source>Kapat</source>
+        <translation>Kapat</translation>
     </message>
 </context>
 <context>
@@ -2717,6 +2727,10 @@
         <translation>Kodlayıcı</translation>
     </message>
     <message>
+        <source>Ekran kartınız kullanılamıyor, bu yüzden kaydı işlemci yapıyor. NVIDIA sürücüsünü güncelleyip Fragman&apos;ı yeniden açın.</source>
+        <translation>Ekran kartınız kullanılamıyor, bu yüzden kaydı işlemci yapıyor. NVIDIA sürücüsünü güncelleyip Fragman&apos;ı yeniden açın.</translation>
+    </message>
+    <message>
         <location filename="../src/ui/views/SettingsView.qml" line="1032"/>
         <source>Video kaydının ekran kartıyla mı yoksa işlemciyle mi yapılacağını seçin.</source>
         <translation>Video kaydının ekran kartıyla mı yoksa işlemciyle mi yapılacağını seçin.</translation>
@@ -3001,6 +3015,31 @@
         <location filename="../src/ui/views/SettingsView.qml" line="2234"/>
         <source>Ayar ve günlük klasörleri</source>
         <translation>Ayar ve günlük klasörleri</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/views/SettingsView.qml" line="1441"/>
+        <source>Bu masaüstü uygulama kısayollarını desteklemiyor</source>
+        <translation>Bu masaüstü uygulama kısayollarını desteklemiyor</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/views/SettingsView.qml" line="1442"/>
+        <source>Masaüstünüzün kendi kısayol ayarına şu komutu ekleyin: %1</source>
+        <translation>Masaüstünüzün kendi kısayol ayarına şu komutu ekleyin: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/views/SettingsView.qml" line="2136"/>
+        <source>Uygulamadan çık</source>
+        <translation>Uygulamadan çık</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/views/SettingsView.qml" line="2137"/>
+        <source>Bu masaüstünde sistem tepsisi yok. Pencere kapanınca uygulama arka planda çalışmaya devam eder.</source>
+        <translation>Bu masaüstünde sistem tepsisi yok. Pencere kapanınca uygulama arka planda çalışmaya devam eder.</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/views/SettingsView.qml" line="2140"/>
+        <source>Çıkış</source>
+        <translation>Çıkış</translation>
     </message>
 </context>
 <context>
@@ -3476,6 +3515,21 @@
         <source>Klip panoya kopyalandı</source>
         <translation>Klip panoya kopyalandı</translation>
     </message>
+    <message>
+        <location filename="../src/core/AppCoreCapture.cpp" line="757"/>
+        <source>Kayıt hazırlanıyor</source>
+        <translation>Kayıt hazırlanıyor</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCoreSettings.cpp" line="657"/>
+        <source>Kısayolları sistem ayarlarından değiştirin</source>
+        <translation>Kısayolları sistem ayarlarından değiştirin</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="294"/>
+        <source>Ekran görüntüsü alınamadı</source>
+        <translation>Ekran görüntüsü alınamadı</translation>
+    </message>
 </context>
 <context>
     <name>fragman::ExportQueue</name>
@@ -3571,6 +3625,26 @@
         <location filename="../src/core/HotkeyManager.cpp" line="810"/>
         <source>Ekran Görüntüsünü Düzenleyerek Al</source>
         <translation>Ekran Görüntüsünü Düzenleyerek Al</translation>
+    </message>
+    <message>
+        <location filename="../src/core/HotkeyManager.cpp" line="1090"/>
+        <source>Linux’ta fare tuşları kısayol olamıyor</source>
+        <translation>Linux’ta fare tuşları kısayol olamıyor</translation>
+    </message>
+    <message>
+        <location filename="../src/core/HotkeyManager.cpp" line="1093"/>
+        <source>Bu tuş kısayol olamıyor</source>
+        <translation>Bu tuş kısayol olamıyor</translation>
+    </message>
+    <message>
+        <location filename="../src/core/HotkeyManager.cpp" line="1097"/>
+        <source>%1 başka bir uygulamada kullanılıyor</source>
+        <translation>%1 başka bir uygulamada kullanılıyor</translation>
+    </message>
+    <message>
+        <location filename="../src/core/HotkeyManager.cpp" line="1100"/>
+        <source>%1 tuşunu %2 kullanıyor</source>
+        <translation>%1 tuşunu %2 kullanıyor</translation>
     </message>
 </context>
 <context>
@@ -3757,6 +3831,14 @@
         <location filename="../src/core/WindowKeys.cpp" line="133"/>
         <source>Uygulama içinde</source>
         <translation>Uygulama içinde</translation>
+    </message>
+</context>
+<context>
+    <name>fragman::ScreenshotService</name>
+    <message>
+        <location filename="../src/capture/ScreenshotService.cpp" line="135"/>
+        <source>Alan seçmek için sürükle, tüm ekran için tıkla</source>
+        <translation>Alan seçmek için sürükle, tüm ekran için tıkla</translation>
     </message>
 </context>
 </TS>

@@ -3,6 +3,9 @@
 #include "capture/Markup.h"
 #include "capture/ScreenshotService.h"
 #include "core/ConfigManager.h"
+#ifdef __linux__
+#include "core/LayerShell.h"
+#endif
 #include "editor/ExportQueue.h"
 #include "editor/MediaEditorController.h"
 #include "library/Database.h"
@@ -17,11 +20,11 @@
 #include <QQmlContext>
 #include <QQmlApplicationEngine>
 #include <QGuiApplication>
-#include <QCursor>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QPointer>
 #include <QSet>
 #include <QScreen>
 #include <QStandardPaths>
@@ -287,6 +290,9 @@ bool AppCore::captureFullscreenScreenshot()
         if (m_logger && !res.cancelled) {
             m_logger->warn("Fullscreen screenshot failed: {}", res.errorMessage.toStdString());
         }
+        if (!res.cancelled) {
+            showOsdNotification(tr("Ekran görüntüsü alınamadı"), QString(), QStringLiteral("error"));
+        }
         return false;
     }
 
@@ -316,6 +322,9 @@ bool AppCore::captureRegionScreenshot()
         if (m_logger && !res.cancelled) {
             m_logger->warn("Region screenshot failed: {}", res.errorMessage.toStdString());
         }
+        if (!res.cancelled) {
+            showOsdNotification(tr("Ekran görüntüsü alınamadı"), QString(), QStringLiteral("error"));
+        }
         return false;
     }
 
@@ -335,6 +344,17 @@ bool AppCore::captureRegionScreenshot()
 }
 
 namespace {
+
+bool coverScreen(QWindow* window, QScreen* screen)
+{
+#ifdef __linux__
+    return layer_shell::cover(window, screen);
+#else
+    Q_UNUSED(window);
+    Q_UNUSED(screen);
+    return false;
+#endif
+}
 
 class ShotProvider final : public QQuickImageProvider {
 public:
@@ -370,15 +390,20 @@ bool AppCore::editScreenshot()
         }
         return false;
     }
-    QScreen* screen = QGuiApplication::screenAt(QCursor::pos());
-    if (!screen) {
-        screen = QGuiApplication::primaryScreen();
+    if (m_screenshotService->busy()) {
+        return false;
     }
-    m_shot = m_screenshotService->grabForEditing();
+    const ScreenshotService::EditShot shot = m_screenshotService->grabForEditing();
+    if (shot.cancelled) {
+        return false;
+    }
+    const QPointer<QScreen> screen = shot.screen;
+    m_shot = shot.image;
     if (m_shot.isNull() || !screen) {
         if (m_logger) {
             m_logger->warn("No picture for editing.");
         }
+        showOsdNotification(tr("Ekran görüntüsü alınamadı"), QString(), QStringLiteral("error"));
         return false;
     }
 
@@ -402,9 +427,13 @@ bool AppCore::editScreenshot()
     }
     m_shotEngine = std::move(engine);
     window->setIcon(m_appIcon);
-    window->setScreen(screen);
-    window->setGeometry(screen->geometry());
-    window->showFullScreen();
+    if (coverScreen(window, screen)) {
+        window->show();
+    } else {
+        window->setScreen(screen);
+        window->setGeometry(screen->geometry());
+        window->showFullScreen();
+    }
     window->raise();
     window->requestActivate();
     return true;

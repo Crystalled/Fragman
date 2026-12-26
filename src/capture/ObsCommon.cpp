@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <iomanip>
 #include <sstream>
+#include <thread>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -153,6 +154,21 @@ ObsVideoPipelineSpec buildVideoSpec(
         spec.colorSpace = "709";
     }
     return spec;
+}
+
+const char* x264Preset(bool lowLoad)
+{
+    if (!lowLoad) {
+        return "faster";
+    }
+    const unsigned threads = std::thread::hardware_concurrency();
+    return threads <= 4 ? "ultrafast" : (threads <= 8 ? "superfast" : "veryfast");
+}
+
+const char* x264Options(const ObsVideoPipelineSpec& video)
+{
+    // x264 starts 1.5 threads per core and each one keeps its own frames in memory.
+    return std::min(video.outputWidth, video.outputHeight) <= 1080 ? "threads=6" : "";
 }
 
 int computeTargetVideoBitrateKbps(
@@ -298,7 +314,7 @@ bool isNonGameProcess(std::string_view exeName)
         lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
     }
 
-    static constexpr std::array<std::string_view, 52> kNonGameExecutables{{
+    static constexpr std::array<std::string_view, 103> kNonGameExecutables{{
         "explorer.exe",
         "dwm.exe",
         "shellexperiencehost.exe",
@@ -351,6 +367,57 @@ bool isNonGameProcess(std::string_view exeName)
         "org.kde.dolphin",
         "org.kde.konsole",
         "org.kde.plasmashell",
+        "spectacle",
+        "flameshot",
+        "ksnip",
+        "gnome-screenshot",
+        "satty",
+        "swappy",
+        "gnome-shell",
+        "gnome-control-center",
+        "foot",
+        "ptyxis",
+        "kgx",
+        "xterm",
+        "haruna",
+        "dragon",
+        "smplayer",
+        "celluloid",
+        "totem",
+        "showtime",
+        "kodi",
+        "kodi.bin",
+        "gwenview",
+        "okular",
+        "eog",
+        "loupe",
+        "evince",
+        "papers",
+        "feh",
+        "imv",
+        "nsxiv",
+        "vivaldi",
+        "floorp",
+        "waterfox-bin",
+        "thorium-browser",
+        "microsoft-edge",
+        "helium",
+        "kate",
+        "kwrite",
+        "gedit",
+        "gnome-text-editor",
+        "soffice.bin",
+        "gimp",
+        "krita",
+        "inkscape",
+        "blender",
+        "obs",
+        "lutris",
+        "heroic",
+        "krdc",
+        "remmina",
+        "virt-viewer",
+        "virt-manager",
     }};
 
     for (const std::string_view nonGame : kNonGameExecutables) {
@@ -358,7 +425,21 @@ bool isNonGameProcess(std::string_view exeName)
             return true;
         }
     }
-    return false;
+    // Distributions number the shared runtime: electron39.
+    return lower.starts_with("electron") && lower.find_first_not_of("0123456789", 8) == std::string::npos;
+}
+
+std::string windowsProgramName(std::string_view command)
+{
+    const std::string_view file = command.substr(command.find_last_of("/\\") + 1);
+    if (file.size() <= 4) {
+        return {};
+    }
+    std::string extension(file.substr(file.size() - 4));
+    std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+    });
+    return extension == ".exe" ? std::string(file) : std::string();
 }
 
 bool evaluateGameCaptureFallback(std::int64_t elapsedMs, bool hasFrame)

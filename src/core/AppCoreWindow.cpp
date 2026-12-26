@@ -208,8 +208,12 @@ QIcon AppCore::createAppIcon()
 void AppCore::setupTrayIcon()
 {
     if (!m_options.enableTray || !QSystemTrayIcon::isSystemTrayAvailable()) {
-        if (m_logger) {
+        if (m_logger && m_trayAttempts == 0) {
             m_logger->info("System tray unavailable or disabled in current environment.");
+        }
+        // Started with the session, the app can be ready before the panel is.
+        if (m_options.enableTray && m_trayAttempts++ < 40) {
+            QTimer::singleShot(3000, this, &AppCore::setupTrayIcon);
         }
         return;
     }
@@ -252,9 +256,13 @@ void AppCore::setupTrayIcon()
     m_quitAction = m_trayMenu->addAction(QString());
 
     connect(m_openAction, &QAction::triggered, this, &AppCore::openWindow);
-    connect(m_captureFullscreenAction, &QAction::triggered, this, &AppCore::captureFullscreenScreenshot);
-    connect(m_captureRegionAction, &QAction::triggered, this, &AppCore::captureRegionScreenshot);
     // The menu fades out for a moment and would be in the picture.
+    connect(m_captureFullscreenAction, &QAction::triggered, this, [this]() {
+        QTimer::singleShot(300, this, &AppCore::captureFullscreenScreenshot);
+    });
+    connect(m_captureRegionAction, &QAction::triggered, this, [this]() {
+        QTimer::singleShot(300, this, &AppCore::captureRegionScreenshot);
+    });
     connect(m_editScreenshotAction, &QAction::triggered, this, [this]() {
         QTimer::singleShot(300, this, &AppCore::editScreenshot);
     });
@@ -285,6 +293,12 @@ void AppCore::setupTrayIcon()
 
     m_trayIcon->show();
     updateTrayMenuTexts();
+    emit trayChanged();
+}
+
+bool AppCore::trayActive() const
+{
+    return m_trayIcon != nullptr;
 }
 
 void AppCore::updateTrayMenuTexts()
@@ -377,6 +391,11 @@ QString AppCore::currentLanguage() const { return m_currentLanguage; }
 
 bool AppCore::eventFilter(QObject* watched, QEvent* event)
 {
+#ifdef __linux__
+    if (watched == m_mainWindow && hotkeyCaptureActive() && event->type() == QEvent::FocusOut) {
+        cancelHotkeyCapture();
+    }
+#endif
     if (watched == m_mainWindow && !hotkeyCaptureActive()) {
         if (event->type() == QEvent::MouseButtonPress) {
             const auto* me = static_cast<const QMouseEvent*>(event);

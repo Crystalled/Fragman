@@ -31,7 +31,7 @@ namespace fragman {
 QString AppCore::saveReplayShortcut() const
 {
     QString sequence = m_hotkeyManager
-        ? m_hotkeyManager->bindingSequence(HotkeyManager::HotkeyAction::SaveReplay)
+        ? m_hotkeyManager->displaySequence(HotkeyManager::HotkeyAction::SaveReplay)
         : QStringLiteral("Alt+F10");
 #ifndef _WIN32
     sequence.replace(QStringLiteral("Win+"), QStringLiteral("Meta+"));
@@ -77,7 +77,12 @@ bool AppCore::nativeHotkeyCaptureSupported() const
 
 bool AppCore::portalShortcutsActive() const
 {
-    return m_hotkeyManager && m_hotkeyManager->usesPortalShortcuts();
+    return m_hotkeyManager && m_hotkeyManager->usesPortalShortcuts() && !m_hotkeyManager->canChangeKeys();
+}
+
+bool AppCore::shortcutsUnsupported() const
+{
+    return m_hotkeyManager && !m_hotkeyManager->usesPortalShortcuts() && !m_hotkeyManager->canChangeKeys();
 }
 
 void AppCore::setLowVramOptimization(bool enabled)
@@ -227,6 +232,10 @@ void AppCore::setCaptureMethod(const QString& method)
     if (m_config->captureMethod() == normalized) {
         return;
     }
+    const QString window = QStringLiteral("window_wgc");
+    if ((m_config->captureMethod() == window) != (normalized == window)) {
+        m_config->setPipewireRestoreToken({});
+    }
     m_config->setValue(QStringLiteral("capture"), QStringLiteral("captureMethod"), normalized);
     syncActiveCaptureConfig(true);
     emit captureStateChanged();
@@ -241,6 +250,7 @@ void AppCore::setMonitorIndex(int index)
     if (m_config->monitorIndex() == clamped) {
         return;
     }
+    m_config->setPipewireRestoreToken({});
     m_config->setValue(QStringLiteral("capture"), QStringLiteral("monitorIndex"), clamped);
     syncActiveCaptureConfig(true);
     emit captureStateChanged();
@@ -640,6 +650,12 @@ bool AppCore::updateHotkey(int action, const QString& sequence)
 void AppCore::beginHotkeyCapture(int action)
 {
     if (!m_hotkeyManager || action < 0 || action >= HotkeyManager::kActionCount) {
+        return;
+    }
+    if (!m_hotkeyManager->canChangeKeys()) {
+        if (!openSystemShortcutConfig()) {
+            showOsdNotification(tr("Kısayolları sistem ayarlarından değiştirin"), QString(), QStringLiteral("info"));
+        }
         return;
     }
     m_hotkeyManager->beginCapture(static_cast<HotkeyManager::HotkeyAction>(action));

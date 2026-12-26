@@ -65,6 +65,7 @@ class AppCore : public QObject {
     Q_PROPERTY(bool recordingActive READ recordingActive NOTIFY captureStateChanged)
     Q_PROPERTY(QStringList supportedCodecs READ supportedCodecs NOTIFY captureStateChanged)
     Q_PROPERTY(bool hasHardwareEncoder READ hasHardwareEncoder NOTIFY captureStateChanged)
+    Q_PROPERTY(bool nvidiaEncoderMissing READ nvidiaEncoderMissing NOTIFY captureStateChanged)
     Q_PROPERTY(QString primaryGpuEncoderLabel READ primaryGpuEncoderLabel NOTIFY captureStateChanged)
     Q_PROPERTY(QString saveReplayShortcut READ saveReplayShortcut NOTIFY hotkeysChanged)
     Q_PROPERTY(QVariantList hotkeyBindingsSummary READ hotkeyBindingsSummary NOTIFY hotkeysChanged)
@@ -73,6 +74,8 @@ class AppCore : public QObject {
     Q_PROPERTY(QString hotkeyCapturePreview READ hotkeyCapturePreview NOTIFY hotkeyCaptureChanged)
     Q_PROPERTY(bool nativeHotkeyCaptureSupported READ nativeHotkeyCaptureSupported CONSTANT)
     Q_PROPERTY(bool portalShortcutsActive READ portalShortcutsActive NOTIFY hotkeysChanged)
+    Q_PROPERTY(bool trayActive READ trayActive NOTIFY trayChanged)
+    Q_PROPERTY(bool shortcutsUnsupported READ shortcutsUnsupported NOTIFY hotkeysChanged)
 
     Q_PROPERTY(QString captureDriveFreeText READ captureDriveFreeText NOTIFY metricsChanged)
     Q_PROPERTY(QString detectedHardwareSummary READ detectedHardwareSummary NOTIFY captureStateChanged)
@@ -103,6 +106,7 @@ public:
         QString logFilePath;
         QString databasePath;
         QString thumbnailCacheDir;
+        QByteArray activationToken;
         bool enableTray = true;
         bool enableNativeHotkeys = true;
         bool enableNativeSystemIntegration = true;
@@ -120,7 +124,10 @@ public:
     ~AppCore() override;
 
     bool acquireSingleInstanceLock();
-    static bool notifyExistingInstance(const QString& instanceKey = QStringLiteral("ClipStudio_SingleInstance_v1"));
+    static bool notifyExistingInstance(const QString& instanceKey = QStringLiteral("ClipStudio_SingleInstance_v1"),
+                                       const QByteArray& message = QByteArrayLiteral("SHOW"));
+    // Tells the running copy to do what a shortcut would, named as in the settings file.
+    static bool requestAction(const QString& name);
 
     bool initialize();
 
@@ -153,6 +160,7 @@ public:
     QStringList detectedEncoders() const;
     QStringList supportedCodecs() const;
     bool hasHardwareEncoder() const;
+    bool nvidiaEncoderMissing() const;
     QString primaryGpuEncoderLabel() const;
     QString saveReplayShortcut() const;
     QVariantList hotkeyBindingsSummary() const;
@@ -161,6 +169,8 @@ public:
     QString hotkeyCapturePreview() const;
     bool nativeHotkeyCaptureSupported() const;
     bool portalShortcutsActive() const;
+    bool shortcutsUnsupported() const;
+    bool trayActive() const;
 
     QString captureDriveFreeText() const;
     QString detectedHardwareSummary() const;
@@ -293,6 +303,7 @@ signals:
     void languageChanged();
     void captureStateChanged();
     void hotkeysChanged();
+    void trayChanged();
     void hotkeyCaptureChanged();
     // The play key was let go or the window lost the keyboard.
     void playKeyReleased();
@@ -455,6 +466,8 @@ private:
     QVariantList m_availableAudioSources;
     QVariantList m_availableMonitors;
     bool m_autoArmedByGame = false;
+    bool m_autoArmFailed = false;
+    bool m_rearmingReplay = false;
     bool m_restoreReplayPending = false;
     int m_autoGameMissTicks = 0;
     bool m_osdVisible = false;
@@ -478,6 +491,7 @@ private:
     std::unique_ptr<NativeOsdOverlay> m_nativeOsd;
     QIcon m_appIcon;
     std::unique_ptr<QSystemTrayIcon> m_trayIcon;
+    int m_trayAttempts = 0;
     std::unique_ptr<QMenu> m_trayMenu;
     QAction* m_openAction = nullptr;
     QLabel* m_trayStatus = nullptr;

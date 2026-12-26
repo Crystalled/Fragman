@@ -72,14 +72,14 @@ Rectangle {
         return ""
     }
 
+    function isModifier(key) {
+        return [Qt.Key_Control, Qt.Key_Shift, Qt.Key_Alt, Qt.Key_AltGr, Qt.Key_Meta, Qt.Key_Super_L,
+                Qt.Key_Super_R, Qt.Key_Hyper_L, Qt.Key_Hyper_R].indexOf(key) >= 0
+    }
+
     function buildKeySequence(event) {
-        if (event.key === Qt.Key_Control || event.key === Qt.Key_Shift ||
-            event.key === Qt.Key_Alt || event.key === Qt.Key_AltGr ||
-            event.key === Qt.Key_Meta || event.key === Qt.Key_Super_L ||
-            event.key === Qt.Key_Super_R || event.key === Qt.Key_Hyper_L ||
-            event.key === Qt.Key_Hyper_R) {
+        if (box.isModifier(event.key))
             return ""
-        }
 
         var parts = []
         var keyName = ""
@@ -240,6 +240,8 @@ Rectangle {
         const sequence = box.buildKeySequence(event)
         if (sequence.length > 0)
             appCore.updateHotkey(box.action, sequence)
+        else if (!box.isModifier(event.key) && !event.isAutoRepeat)
+            appCore.showOsdNotification(qsTr("Bu tuş kısayol olamıyor"), "", "error")
     }
 
     implicitHeight: 32
