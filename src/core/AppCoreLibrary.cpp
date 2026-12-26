@@ -109,6 +109,15 @@ void AppCore::setupLibrarySubsystem()
         showOsdNotification(tr("Masaüstüne kaydedilemedi"), QString(), QStringLiteral("error"));
     });
 
+    for (const LibraryModel* model : {m_libraryModel.get(), m_clipModel.get(), m_shotModel.get()}) {
+        connect(model, &LibraryModel::removeFailed, this, [this]() {
+            showOsdNotification(tr("Silinemedi"), tr("Dosya başka bir uygulamada açık olabilir"), QStringLiteral("error"));
+        });
+        connect(model, &LibraryModel::restoreFailed, this, [this]() {
+            showOsdNotification(tr("Geri yüklenemedi"), QString(), QStringLiteral("error"));
+        });
+    }
+
     if (m_options.scanLibraryOnStartup && m_config && m_database->isOpen()) {
         scanLibraryFolders();
         m_database->pruneMissingFiles();

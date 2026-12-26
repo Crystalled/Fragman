@@ -831,6 +831,7 @@ bool LibraryModel::putBack(qint64 mediaId) const
 bool LibraryModel::restoreItem(qint64 mediaId)
 {
     if (!m_db || !m_db->isOpen() || !putBack(mediaId)) {
+        emit restoreFailed();
         return false;
     }
     reloadEverywhere();
@@ -846,8 +847,12 @@ int LibraryModel::restoreSelected()
     for (const qint64 id : std::as_const(m_selectedIds)) {
         restored += putBack(id) ? 1 : 0;
     }
+    const bool failed = restored < m_selectedIds.size();
     clearSelection();
     reloadEverywhere();
+    if (failed) {
+        emit restoreFailed();
+    }
     return restored;
 }
 
@@ -867,14 +872,14 @@ int LibraryModel::emptyTrash()
     return erased;
 }
 
-bool LibraryModel::deleteItem(qint64 mediaId, bool removeFileFromDisk)
+bool LibraryModel::deleteItem(qint64 mediaId, bool removeFileFromDisk, bool quiet)
 {
-    return removeOne(mediaId, removeFileFromDisk, false);
+    return removeOne(mediaId, removeFileFromDisk, false, quiet);
 }
 
-bool LibraryModel::eraseItem(qint64 mediaId)
+bool LibraryModel::eraseItem(qint64 mediaId, bool quiet)
 {
-    return removeOne(mediaId, true, true);
+    return removeOne(mediaId, true, true, quiet);
 }
 
 int LibraryModel::deleteSelected(bool removeFilesFromDisk)
@@ -887,7 +892,7 @@ int LibraryModel::eraseSelected()
     return removeSelected(true, true);
 }
 
-bool LibraryModel::removeOne(qint64 mediaId, bool removeMediaFile, bool forGood)
+bool LibraryModel::removeOne(qint64 mediaId, bool removeMediaFile, bool forGood, bool quiet)
 {
     if (!m_db || !m_db->isOpen()) {
         return false;
@@ -908,6 +913,8 @@ bool LibraryModel::removeOne(qint64 mediaId, bool removeMediaFile, bool forGood)
         m_selectedIds.remove(mediaId);
         emit selectionChanged();
         reloadEverywhere();
+    } else if (!quiet) {
+        emit removeFailed();
     }
     return removed;
 }
@@ -929,8 +936,12 @@ int LibraryModel::removeSelected(bool removeMediaFiles, bool forGood)
         deleted += item && removeItem(*item, removeMediaFiles, forGood) ? 1 : 0;
     }
 
+    const bool failed = deleted < m_selectedIds.size();
     clearSelection();
     reloadEverywhere();
+    if (failed) {
+        emit removeFailed();
+    }
     return deleted;
 }
 

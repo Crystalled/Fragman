@@ -633,139 +633,139 @@
         <translation>Up to %1 MB</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="569"/>
+        <location filename="../src/ui/views/FocusView.qml" line="570"/>
         <source>Kapat (Esc)</source>
         <translation>Close (Esc)</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="607"/>
+        <location filename="../src/ui/views/FocusView.qml" line="608"/>
         <source>Duraklat</source>
         <translation>Pause</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="607"/>
+        <location filename="../src/ui/views/FocusView.qml" line="608"/>
         <source>Oynat</source>
         <translation>Play</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="545"/>
+        <location filename="../src/ui/views/FocusView.qml" line="546"/>
         <source>Önceki</source>
         <translation>Previous</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="545"/>
+        <location filename="../src/ui/views/FocusView.qml" line="546"/>
         <source>Önceki klip</source>
         <translation>Previous clip</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="555"/>
+        <location filename="../src/ui/views/FocusView.qml" line="556"/>
         <source>Sonraki</source>
         <translation>Next</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="555"/>
+        <location filename="../src/ui/views/FocusView.qml" line="556"/>
         <source>Sonraki klip</source>
         <translation>Next clip</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="707"/>
+        <location filename="../src/ui/views/FocusView.qml" line="708"/>
         <source>Sesi aç</source>
         <translation>Unmute</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="707"/>
+        <location filename="../src/ui/views/FocusView.qml" line="708"/>
         <source>Sesi kapat</source>
         <translation>Mute</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="752"/>
+        <location filename="../src/ui/views/FocusView.qml" line="753"/>
         <source>Oynatma hızı</source>
         <translation>Playback speed</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="760"/>
+        <location filename="../src/ui/views/FocusView.qml" line="761"/>
         <source>Anı işaretle</source>
         <translation>Mark this moment</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="797"/>
+        <location filename="../src/ui/views/FocusView.qml" line="798"/>
         <source>Tam ekrandan çık</source>
         <translation>Exit full screen</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="797"/>
+        <location filename="../src/ui/views/FocusView.qml" line="798"/>
         <source>Tam ekran</source>
         <translation>Full screen</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="773"/>
+        <location filename="../src/ui/views/FocusView.qml" line="774"/>
         <source>Favorilerden çıkar</source>
         <translation>Remove from favorites</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="767"/>
+        <location filename="../src/ui/views/FocusView.qml" line="768"/>
         <source>Yer imlerini temizle</source>
         <translation>Clear bookmarks</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="773"/>
+        <location filename="../src/ui/views/FocusView.qml" line="774"/>
         <source>Favorilere ekle</source>
         <translation>Add to favorites</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="779"/>
+        <location filename="../src/ui/views/FocusView.qml" line="780"/>
         <source>Klasörde göster</source>
         <translation>Show in folder</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="791"/>
+        <location filename="../src/ui/views/FocusView.qml" line="792"/>
         <source>Diğer işlemler</source>
         <translation>More actions</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="803"/>
         <location filename="../src/ui/views/FocusView.qml" line="804"/>
+        <location filename="../src/ui/views/FocusView.qml" line="805"/>
         <source>Kırp</source>
         <translation>Crop</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="803"/>
         <location filename="../src/ui/views/FocusView.qml" line="804"/>
+        <location filename="../src/ui/views/FocusView.qml" line="805"/>
         <source>Düzenle</source>
         <translation>Edit</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="810"/>
+        <location filename="../src/ui/views/FocusView.qml" line="811"/>
         <source>İşaretle</source>
         <translation>Mark up</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="826"/>
+        <location filename="../src/ui/views/FocusView.qml" line="827"/>
         <source>Sınırsız</source>
         <translation>Unlimited</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="836"/>
+        <location filename="../src/ui/views/FocusView.qml" line="837"/>
         <source>Hazırlanıyor…</source>
         <translation>Preparing…</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="838"/>
+        <location filename="../src/ui/views/FocusView.qml" line="839"/>
         <source>Kopyalandı</source>
         <translation>Copied</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="840"/>
+        <location filename="../src/ui/views/FocusView.qml" line="841"/>
         <source>Kopyala</source>
         <translation>Copy</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="842"/>
+        <location filename="../src/ui/views/FocusView.qml" line="843"/>
         <source>%1 saniyeyi kopyala</source>
         <translation>Copy %1 seconds</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="843"/>
+        <location filename="../src/ui/views/FocusView.qml" line="844"/>
         <source>Klibi kopyala</source>
         <translation>Copy clip</translation>
     </message>
@@ -1712,7 +1712,7 @@
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/ReportPanel.qml" line="189"/>
+        <location filename="../src/ui/components/ReportPanel.qml" line="190"/>
         <source>E-posta gönder</source>
         <translation>Send e-mail</translation>
     </message>
@@ -3152,8 +3152,8 @@
         <translation>No hardware encoder detected; software CPU encoding is recommended.</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="303"/>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="473"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="312"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="482"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="310"/>
         <source>Ekran görüntüsü kaydedildi</source>
         <translation>Screenshot saved</translation>
@@ -3368,12 +3368,27 @@
         <translation>Could not save to the desktop</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="456"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="114"/>
+        <source>Silinemedi</source>
+        <translation>Could not delete</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="114"/>
+        <source>Dosya başka bir uygulamada açık olabilir</source>
+        <translation>The file may be open in another app</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="117"/>
+        <source>Geri yüklenemedi</source>
+        <translation>Could not restore</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="465"/>
         <source>Ekran görüntüsü kopyalandı</source>
         <translation>Screenshot copied</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="466"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="475"/>
         <source>Ekran görüntüsü kaydedilemedi</source>
         <translation>Could not save the screenshot</translation>
     </message>
@@ -3396,7 +3411,7 @@
         <translation>Instant Replay is on</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="335"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="344"/>
         <source>Seçili alan kaydedildi</source>
         <translation>Region screenshot saved</translation>
     </message>
@@ -3472,9 +3487,9 @@
         <translation>Change shortcuts in system settings</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="294"/>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="326"/>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="406"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="303"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="335"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="415"/>
         <source>Ekran görüntüsü alınamadı</source>
         <translation>Screenshot could not be taken</translation>
     </message>
