@@ -1586,7 +1586,7 @@ Item {
                         currentValue: configManager.osdProgressStyle
                         onSelected: function(val) {
                             appCore.setOsdProgressStyle(val)
-                            appCore.testOsdNotification()
+                            appCore.testOsdNotification(false)
                         }
                     }
                 }
@@ -1621,7 +1621,7 @@ Item {
                         currentValue: configManager.osdBlur
                         onSelected: function(val) {
                             appCore.setOsdBlur(val)
-                            appCore.testOsdNotification()
+                            appCore.testOsdNotification(false)
                         }
                     }
                 }
@@ -1638,7 +1638,7 @@ Item {
                         checked: configManager.osdGlassEffect
                         onToggled: function(val) {
                             appCore.setOsdGlassEffect(val)
-                            appCore.testOsdNotification()
+                            appCore.testOsdNotification(false)
                         }
                     }
                 }
@@ -1657,7 +1657,7 @@ Item {
                         currentValue: configManager.osdPosition
                         onSelected: function(val) {
                             appCore.setOsdPosition(val)
-                            appCore.testOsdNotification()
+                            appCore.testOsdNotification(false)
                         }
                     }
                 }
@@ -1676,7 +1676,7 @@ Item {
                         currentValue: configManager.osdSize
                         onSelected: function(val) {
                             appCore.setOsdSize(val)
-                            appCore.testOsdNotification()
+                            appCore.testOsdNotification(false)
                         }
                     }
                 }
@@ -1712,13 +1712,13 @@ Item {
                             onPressedChanged: {
                                 if (!pressed) {
                                     appCore.setOsdOpacityPct(Math.round(value))
-                                    appCore.testOsdNotification()
+                                    appCore.testOsdNotification(false)
                                 }
                             }
                             onMoved: {
                                 if (!pressed) {
                                     appCore.setOsdOpacityPct(Math.round(value))
-                                    appCore.testOsdNotification()
+                                    appCore.testOsdNotification(false)
                                 }
                             }
                         }
@@ -2265,10 +2265,46 @@ Item {
         }
     }
 
+    Row {
+        id: brand
+        objectName: "settingsBrand"
+
+        readonly property bool roomy: view.height >= 660
+
+        x: view.contentPadding
+        y: brand.roomy ? 28 : 14
+        spacing: 12
+
+        Image {
+            width: 44
+            height: 44
+            source: "qrc:/icons/fragman_128.png"
+            sourceSize: Qt.size(128, 128)
+            mipmap: true
+        }
+        Column {
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: -2
+
+            Text {
+                text: "Fragman"
+                font: appCore.titleFont(28)
+                color: Theme.ink
+            }
+            Text {
+                text: "made by Crystalled"
+                font.family: Theme.fontSans
+                font.pixelSize: 13
+                font.italic: true
+                color: Theme.faint
+            }
+        }
+    }
+
     Column {
         id: categoryList
         x: view.contentPadding
-        y: 40
+        y: brand.y + brand.height + (brand.roomy ? 26 : 14)
         width: Math.min(300, Math.max(190, view.width * 0.22))
         spacing: 8
 
