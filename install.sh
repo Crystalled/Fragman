@@ -37,8 +37,8 @@ trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' INT TERM
 chmod 755 "$tmp"
 
-curl -fL --progress-bar -o "$tmp/$file" "$base/$file"
-curl -fsSL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS"
+curl -fL --retry 3 --progress-bar -o "$tmp/$file" "$base/$file"
+curl -fsSL --retry 3 -o "$tmp/SHA256SUMS" "$base/SHA256SUMS"
 (cd "$tmp" && grep "  $file\$" SHA256SUMS | sha256sum -c - >/dev/null) || die "Checksum mismatch: $file"
 
 case "$kind" in
