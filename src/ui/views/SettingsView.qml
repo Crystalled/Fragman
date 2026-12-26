@@ -2284,7 +2284,7 @@ Item {
         }
         Column {
             anchors.verticalCenter: parent.verticalCenter
-            spacing: -2
+            spacing: 4
 
             Text {
                 text: "Fragman"
