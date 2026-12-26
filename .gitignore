@@ -17,6 +17,9 @@ third_party/ffmpeg/
 !third_party/README.md
 
 *.obj
+*.pdb
+*.ilk
+*.log
 win-capture/
 
 dist/
