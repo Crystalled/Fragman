@@ -28,8 +28,6 @@ nfpm_package deb fragman-amd64.deb
 nfpm_package rpm fragman-x86_64.rpm
 nfpm_package archlinux fragman-x86_64.pkg.tar.zst
 cp "${DIST}/Fragman-${VERSION}-x86_64.AppImage" "${OUT}/Fragman-x86_64.AppImage"
-# AppImages from before the new name download their update under the old one.
-cp "${OUT}/Fragman-x86_64.AppImage" "${OUT}/ClipStudio-x86_64.AppImage"
 cp "${DIST}/update-linux-x86_64.json" "${OUT}/"
 if [[ -f "${DIST}/Fragman-Setup-${VERSION}.exe" ]]; then
     cp "${DIST}/Fragman-Setup-${VERSION}.exe" "${OUT}/Fragman-Setup.exe"
