@@ -1,28 +1,50 @@
-**ClipStudio is now Fragman, with a completely new interface.**
+**Trash, screenshot editing, settings per game, and working clips on HDR displays.**
 
-![Fragman home page](https://raw.githubusercontent.com/Crystalled/Fragman/v0.2.0/assets/screenshots/home-en.webp)
+**New**
+- Trash: deleted clips and screenshots can be restored for 30 days
+- Draw on a screenshot before it is saved or copied, with its own shortcut (Ctrl+Shift+E)
+- Clip length, resolution, frame rate, volumes and save folder can be set for each game
+- Merge several clips into one video
+- A second shortcut saves a clip twice as long
+- Drag clips into folders and other apps, or save them to the desktop
+- Playback speed, and every shortcut inside the window can be changed
+- Report a problem through GitHub or by e-mail
 
-- Home page with your latest session, clips and screenshots
-- Clips open over the library, where you can trim them on the waveform and copy the result right away
-- Rebuilt editor with crop, drawing, bookmarks and a volume for each audio track
-- Windows: each app is recorded on its own kind of track, so voice chat no longer ends up in the game sound
-- Clips are grouped into sessions, and the library is faster and shows more at once
-- New corner notifications
+**Changed**
+- Windows: audio tracks in the editor carry the names of the recorded apps
+- The picture stays sharper while seeking; Shift moves the nearest trim edge, Ctrl the whole selection
+- New installations pick settings that fit the computer
 
-Updating from ClipStudio 0.1.3+ on Windows or the 0.1.4 AppImage is automatic. Your clips and settings stay where they are.
+**Fixed**
+- Windows: clips recorded black or washed out on HDR displays
+- Clips saved to the main folder instead of the game folder
+- Browsers, media players and launchers detected as games
+- Windows: installation failing while the app was running
 
 ---
 
-**ClipStudio'nun yeni adı Fragman. Arayüz baştan yapıldı.**
+**Çöp kutusu, ekran görüntüsü düzenleme, oyuna özel ayarlar ve HDR ekranlarda düzgün klipler.**
 
-- Son oturumu, klipleri ve ekran görüntülerini gösteren ana sayfa
-- Klipler kütüphanenin üzerinde açılır; dalga formunda kırpıp sonucu hemen kopyalayabilirsiniz
-- Kırpma, çizim, yer imi ve her ses kanalı için ayrı ses ayarı sunan yeni düzenleyici
-- Windows: her uygulama kendi türündeki kanala kaydedilir, sesli sohbet artık oyun sesine karışmaz
-- Klipler oturumlara ayrılır; kütüphane daha hızlıdır ve aynı anda daha çok klip gösterir
-- Yeni köşe bildirimleri
+**Yeni**
+- Çöp kutusu: silinen klipler ve görüntüler 30 gün içinde geri yüklenebilir
+- Ekran görüntüsünün üzerine kaydetmeden veya kopyalamadan önce çizim yapılabilir, kendi kısayolu vardır (Ctrl+Shift+E)
+- Klip süresi, çözünürlük, kare hızı, ses düzeyleri ve kayıt konumu her oyun için ayrı belirlenebilir
+- Birden fazla klip tek videoda birleştirilebilir
+- İkinci bir kısayol iki kat uzun klip kaydeder
+- Klipler klasörlere ve diğer uygulamalara sürüklenebilir, masaüstüne kaydedilebilir
+- Oynatma hızı ayarlanabilir, uygulama içindeki tüm kısayollar değiştirilebilir
+- Sorunlar GitHub veya e-posta ile bildirilebilir
 
-Windows'ta ClipStudio 0.1.3 ve sonrası ile 0.1.4 AppImage otomatik güncellenir. Klipleriniz ve ayarlarınız olduğu yerde kalır.
+**Değişen**
+- Windows: düzenleyicideki ses kanalları, kaydedilen uygulamaların adıyla gösterilir
+- Sarma sırasında görüntü daha nettir; Shift yakındaki kırpma ucunu, Ctrl seçimin tamamını taşır
+- Yeni kurulumlarda bilgisayara uygun ayarlar otomatik seçilir
+
+**Düzeltilen**
+- Windows: HDR ekranlarda siyah veya soluk renkli kaydedilen klipler
+- Oyun klasörü yerine ana klasöre kaydedilen klipler
+- Oyun olarak algılanan tarayıcı, oynatıcı ve başlatıcılar
+- Windows: uygulama açıkken başarısız olan kurulum
 
 ---
 
