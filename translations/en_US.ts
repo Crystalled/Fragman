@@ -1657,62 +1657,67 @@
 <context>
     <name>ReportPanel</name>
     <message>
-        <location filename="../src/ui/components/ReportPanel.qml" line="41"/>
+        <location filename="../src/ui/components/ReportPanel.qml" line="48"/>
         <source>Sorun bildir</source>
         <translation>Report a problem</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/ReportPanel.qml" line="100"/>
+        <location filename="../src/ui/components/ReportPanel.qml" line="107"/>
         <source>Eklenenleri gizle</source>
         <translation>Hide what is added</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/ReportPanel.qml" line="100"/>
+        <location filename="../src/ui/components/ReportPanel.qml" line="107"/>
         <source>Eklenenleri göster</source>
         <translation>Show what is added</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/ReportPanel.qml" line="71"/>
+        <location filename="../src/ui/components/ReportPanel.qml" line="78"/>
         <source>Sorunun ne olduğu ve hangi durumda ortaya çıktığı</source>
         <translation>What the problem is and when it occurs</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/ReportPanel.qml" line="94"/>
+        <location filename="../src/ui/components/ReportPanel.qml" line="101"/>
         <source>Rapora sürüm, donanım ve uygulama günlüğü eklenir. Kullanıcı adı çıkarılır; klip ve görüntüler paylaşılmaz.</source>
         <translation>The report includes version, hardware and the app log. The user name is removed; clips and screenshots are not shared.</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/ReportPanel.qml" line="135"/>
+        <location filename="../src/ui/components/ReportPanel.qml" line="143"/>
         <source>Rapor GitHub üzerinden veya e-posta ile gönderilebilir. GitHub’da herkese açık olarak yayımlanır ve hesap gerektirir; e-postayı yalnızca geliştirici görür.</source>
         <translation>The report can be sent through GitHub or by e-mail. On GitHub it is public and requires an account; e-mail is seen only by the developer.</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/ReportPanel.qml" line="136"/>
+        <location filename="../src/ui/components/ReportPanel.qml" line="144"/>
         <source>Rapor GitHub’da herkese açık olarak yayımlanır ve hesap gerektirir.</source>
         <translation>The report is published publicly on GitHub and requires an account.</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/ReportPanel.qml" line="149"/>
+        <location filename="../src/ui/components/ReportPanel.qml" line="150"/>
+        <source>E-posta programı bulunamadı. Rapor kopyalandı, %1 adresine gönderilebilir.</source>
+        <translation>No mail program was found. The report is copied and can be sent to %1.</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/ReportPanel.qml" line="163"/>
         <source>Kopyalandı</source>
         <translation>Copied</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/ReportPanel.qml" line="149"/>
+        <location filename="../src/ui/components/ReportPanel.qml" line="163"/>
         <source>Raporu kopyala</source>
         <translation>Copy report</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/ReportPanel.qml" line="157"/>
+        <location filename="../src/ui/components/ReportPanel.qml" line="168"/>
         <source>Vazgeç</source>
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/ReportPanel.qml" line="165"/>
+        <location filename="../src/ui/components/ReportPanel.qml" line="176"/>
         <source>E-posta gönder</source>
         <translation>Send e-mail</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/ReportPanel.qml" line="177"/>
+        <location filename="../src/ui/components/ReportPanel.qml" line="192"/>
         <source>GitHub’da aç</source>
         <translation>Open on GitHub</translation>
     </message>
