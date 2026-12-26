@@ -84,4 +84,4 @@ Linux derlemesi için Docker veya Podman gerekir. Windows derlemesi için Visual
 
 ## Lisans
 
-[GPL-3.0-or-later](LICENSE). Fragman'ın 0.1.4'e kadarki adı ClipStudio'ydu. OBS Studio, mpv, FFmpeg, Qt ve [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) dosyasında listelenen diğer açık kaynak projeleri kullanır.
+[GPL-3.0-or-later](LICENSE). Fragman; OBS Studio, mpv, FFmpeg, Qt ve [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) dosyasında listelenen diğer açık kaynak projeleri kullanır.

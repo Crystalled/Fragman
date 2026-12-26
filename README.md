@@ -84,4 +84,4 @@ Linux builds need Docker or Podman. Windows builds need Visual Studio 2022, Qt 6
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). Fragman was called ClipStudio up to 0.1.4. It uses OBS Studio, mpv, FFmpeg, Qt and other open source projects, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[GPL-3.0-or-later](LICENSE). Fragman uses OBS Studio, mpv, FFmpeg, Qt and other open source projects, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
