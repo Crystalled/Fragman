@@ -46,7 +46,7 @@ bool AppCore::osdGlassEffect() const
     return m_config ? m_config->osdGlassEffect() : false;
 }
 
-void AppCore::showOsdNotification(const QString& title, const QString& detail, const QString& kind)
+void AppCore::showOsdNotification(const QString& title, const QString& detail, const QString& kind, bool withSound)
 {
     if (m_config && !m_config->osdEnabled()) {
         return;
@@ -79,7 +79,9 @@ void AppCore::showOsdNotification(const QString& title, const QString& detail, c
         m_nativeOsd->showToast(spec);
     }
 
-    playOsdSound();
+    if (withSound) {
+        playOsdSound();
+    }
 }
 
 void AppCore::playOsdSound()
@@ -266,14 +268,15 @@ void AppCore::browseOsdSoundFile()
                       [this](const QString& path) { setOsdSoundPath(path); });
 }
 
-void AppCore::testOsdNotification()
+void AppCore::testOsdNotification(bool withSound)
 {
     ++m_osdShowcaseGeneration;
     const int sec = m_config ? m_config->currentReplaySec() : 60;
     showOsdNotification(
         tr("Anlık Tekrar açık"),
         tr("Son %1 sn").arg(sec),
-        QStringLiteral("replay"));
+        QStringLiteral("replay"),
+        withSound);
 }
 
 void AppCore::testOsdShowcase()

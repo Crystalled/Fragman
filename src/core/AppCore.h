@@ -241,7 +241,7 @@ public:
     Q_INVOKABLE void showOsdNotification(
         const QString& title,
         const QString& detail,
-        const QString& kind = QStringLiteral("info"));
+        const QString& kind = QStringLiteral("info"), bool withSound = true);
     Q_INVOKABLE void dismissOsdNotification();
 
     Q_INVOKABLE void setStartWithSystem(bool enabled);
@@ -274,7 +274,7 @@ public:
     Q_INVOKABLE void setOsdGlassEffect(bool enabled);
     Q_INVOKABLE void setOsdBlur(const QString& level);
     Q_INVOKABLE void browseOsdSoundFile();
-    Q_INVOKABLE void testOsdNotification();
+    Q_INVOKABLE void testOsdNotification(bool withSound = true);
     Q_INVOKABLE void testOsdShowcase();
     Q_INVOKABLE void setExportUseGpuFast(bool useGpuFast);
     Q_INVOKABLE void setStartPage(const QString& page);
