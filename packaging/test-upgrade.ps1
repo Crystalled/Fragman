@@ -63,4 +63,6 @@ Assert (-not (Test-Path $dir)) 'uninstall leaves nothing behind'
 Assert $app.HasExited 'uninstall closes the app'
 Assert (-not (Get-ItemProperty $run).PSObject.Properties['Fragman']) 'uninstall removes the startup entry'
 Assert (-not (Get-ScheduledTask $task -ErrorAction SilentlyContinue)) 'uninstall removes the logon task'
-Assert (Test-Path $settings) 'uninstall keeps settings'
+$config = Get-Content $settings -Raw | ConvertFrom-Json
+Assert ($config.general.language -eq 'tr_TR') 'uninstall keeps settings'
+Assert ($config.general.runAsAdmin -eq $false) 'the administrator setting is off after uninstalling'
