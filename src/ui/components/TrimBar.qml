@@ -209,7 +209,12 @@ Item {
             area.grabOffset = 0
             area.part = area.partAt(mouse.x)
             const pressMs = bar.msAt(mouse.x)
-            if ((mouse.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) && bar.hasRange
+            if (mouse.modifiers & Qt.ShiftModifier) {
+                // The nearer edge comes to the pointer and follows it.
+                area.part = Math.abs(mouse.x - bar.startX) <= Math.abs(mouse.x - bar.endX) ? "start" : "end"
+                area.moved = true
+                area.apply(mouse.x, false)
+            } else if ((mouse.modifiers & Qt.ControlModifier) && bar.hasRange
                 && pressMs >= bar.startMs && pressMs <= bar.endMs) {
                 area.part = "slide"
                 area.slideFromMs = pressMs - bar.startMs
@@ -231,6 +236,9 @@ Item {
                 area.apply(mouse.x, true)
         }
         onCanceled: if (bar.askedMs >= 0) bar.seekRequested(bar.askedMs, true)
-        onDoubleClicked: bar.rangeCleared()
+        onDoubleClicked: function(mouse) {
+            if (!(mouse.modifiers & Qt.ShiftModifier))
+                bar.rangeCleared()
+        }
     }
 }
