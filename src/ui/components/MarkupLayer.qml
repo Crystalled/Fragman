@@ -10,15 +10,18 @@ Item {
     property color ink: Theme.primary
     property var strokes: []
 
-    signal finished(bool saved)
+    // A new screenshot can also be copied, and kept without a drawing.
+    property bool copyable: false
+    property real barOffset: 14
+    readonly property bool ready: layer.copyable || layer.strokes.length > 0
+
+    signal saveRequested(var strokes)
+    signal copyRequested(var strokes)
+    signal cancelled()
 
     function undo() {
         layer.strokes = layer.strokes.slice(0, -1)
         board.requestPaint()
-    }
-
-    function save() {
-        layer.finished(layer.strokes.length > 0 && editorController.saveMarkup(layer.strokes).length > 0)
     }
 
     Shortcut {
@@ -27,7 +30,17 @@ Item {
     }
     Shortcut {
         sequences: ["Escape"]
-        onActivated: layer.finished(false)
+        onActivated: layer.cancelled()
+    }
+    Shortcut {
+        sequences: windowKeys.keys.save
+        enabled: layer.ready
+        onActivated: layer.saveRequested(layer.strokes)
+    }
+    Shortcut {
+        sequences: windowKeys.keys.copy
+        enabled: layer.copyable
+        onActivated: layer.copyRequested(layer.strokes)
     }
 
     Canvas {
@@ -47,6 +60,14 @@ Item {
             if (stroke.tool === "box") {
                 ctx.rect(Math.min(first.x, last.x) * w, Math.min(first.y, last.y) * h,
                          Math.abs(last.x - first.x) * w, Math.abs(last.y - first.y) * h)
+            } else if (stroke.tool === "fill") {
+                ctx.fillStyle = stroke.color
+                ctx.fillRect(Math.min(first.x, last.x) * w, Math.min(first.y, last.y) * h,
+                             Math.abs(last.x - first.x) * w, Math.abs(last.y - first.y) * h)
+                return
+            } else if (stroke.tool === "circle") {
+                ctx.ellipse(Math.min(first.x, last.x) * w, Math.min(first.y, last.y) * h,
+                            Math.abs(last.x - first.x) * w, Math.abs(last.y - first.y) * h)
             } else if (stroke.tool === "arrow") {
                 const angle = Math.atan2((last.y - first.y) * h, (last.x - first.x) * w)
                 const head = ctx.lineWidth * 5
@@ -112,7 +133,7 @@ Item {
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 14
+        anchors.topMargin: layer.barOffset
         width: tools.width + 16
         height: 52
         radius: 5
@@ -125,21 +146,26 @@ Item {
 
             Repeater {
                 model: [
-                    { value: "pen", label: qsTr("Kalem") },
-                    { value: "arrow", label: qsTr("Ok") },
-                    { value: "box", label: qsTr("Kutu") }
+                    { value: "pen", glyph: "pen", label: qsTr("Serbest çizim") },
+                    { value: "line", glyph: "line", label: qsTr("Çizgi") },
+                    { value: "arrow", glyph: "arrow", label: qsTr("Ok") },
+                    { value: "box", glyph: "box", label: qsTr("Kutu") },
+                    { value: "circle", glyph: "circle", label: qsTr("Daire") },
+                    { value: "fill", glyph: "fill", label: qsTr("Dolu kutu") }
                 ]
                 delegate: StageButton {
                     required property var modelData
+                    objectName: "markup_" + modelData.value
                     implicitHeight: 36
-                    text: modelData.label
+                    glyph: modelData.glyph
+                    tip: modelData.label
                     primary: layer.tool === modelData.value
                     onClicked: layer.tool = modelData.value
                 }
             }
 
             Repeater {
-                model: [Theme.primary, Theme.statusDanger, Theme.ink]
+                model: [Theme.primary, Theme.statusDanger, Theme.ink, "#070708"]
                 delegate: Rectangle {
                     id: swatch
                     required property color modelData
@@ -156,6 +182,8 @@ Item {
                         height: 18
                         radius: 9
                         color: swatch.modelData
+                        border.width: 1
+                        border.color: Theme.hairlineStrong
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -167,21 +195,31 @@ Item {
 
             StageButton {
                 implicitHeight: 36
-                text: qsTr("Geri al")
+                glyph: "restore"
+                tip: qsTr("Geri al") + windowKeys.tips.undo
                 enabled: layer.strokes.length > 0
                 onClicked: layer.undo()
             }
             StageButton {
                 implicitHeight: 36
                 text: qsTr("Vazgeç")
-                onClicked: layer.finished(false)
+                onClicked: layer.cancelled()
+            }
+            StageButton {
+                objectName: "markupCopy"
+                visible: layer.copyable
+                implicitHeight: 36
+                glyph: "copy"
+                text: qsTr("Kopyala")
+                onClicked: layer.copyRequested(layer.strokes)
             }
             StageButton {
                 implicitHeight: 36
+                objectName: "markupSave"
                 primary: true
                 text: qsTr("Kaydet")
-                enabled: layer.strokes.length > 0
-                onClicked: layer.save()
+                enabled: layer.ready
+                onClicked: layer.saveRequested(layer.strokes)
             }
         }
     }

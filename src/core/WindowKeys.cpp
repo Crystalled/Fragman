@@ -34,7 +34,7 @@ constexpr std::array<Action, 29> kActions{{
     {"next", Scope::Watching, "Shift+Right", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Sonraki klip")},
     {"slower", Scope::Watching, "S", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Oynatmayı yavaşlat")},
     {"faster", Scope::Watching, "D", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Oynatmayı hızlandır")},
-    {"copy", Scope::Watching, "Ctrl+C", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Klibi kopyala")},
+    {"copy", Scope::Watching, "Ctrl+C", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Kopyala")},
     {"undo", Scope::Watching, "Ctrl+Z", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Çizimi geri al")},
     {"frameBack", Scope::Editing, "Left", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Bir kare geri")},
     {"frameForward", Scope::Editing, "Right", QT_TRANSLATE_NOOP("fragman::WindowKeys", "Bir kare ileri")},

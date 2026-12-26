@@ -4,6 +4,7 @@
 #include "core/ConfigManager.h"
 #include "core/HotkeyManager.h"
 #include "library/FileTrash.h"
+#include "capture/Markup.h"
 #include "library/ClipMedia.h"
 #include "library/Database.h"
 #include "library/GameNames.h"
@@ -108,6 +109,7 @@ private slots:
     void testTrash();
     void testEraseForGood();
     void testFolderOfOneGame();
+    void testDrawingOnAScreenshot();
 };
 
 void TestLibrary::initTestCase()
@@ -212,6 +214,39 @@ void TestLibrary::testEraseForGood()
     QCOMPARE(db.trashedMedia().size(), 0);
     QCOMPARE(db.totalCount(), 1);
     QCOMPARE(QDir(dir.path()).entryList({QStringLiteral("*.mp4")}, QDir::Files).size(), 1);
+}
+
+void TestLibrary::testDrawingOnAScreenshot()
+{
+    QTemporaryDir dir;
+    ConfigManager config(dir.filePath(QStringLiteral("config.json")));
+    config.setValue(QStringLiteral("storage"), QStringLiteral("outputDirectory"), dir.path());
+    config.setValue(QStringLiteral("screenshot"), QStringLiteral("autoCopyToClipboard"), false);
+    config.setValue(QStringLiteral("screenshot"), QStringLiteral("format"), QStringLiteral("png"));
+    ScreenshotService service(&config);
+    service.setFrameProvider([]() {
+        QImage frame(400, 200, QImage::Format_RGB32);
+        frame.fill(Qt::black);
+        return frame;
+    });
+    QImage image = service.grabForEditing();
+    QCOMPARE(image.size(), QSize(400, 200));
+    QVERIFY(!QDir(dir.filePath(QStringLiteral("Screenshots"))).exists());
+
+    const auto stroke = [](const char* tool, qreal x1, qreal y1, qreal x2, qreal y2) {
+        return QVariantMap{{QStringLiteral("tool"), QString::fromLatin1(tool)}, {QStringLiteral("color"), QStringLiteral("#ff0000")},
+                           {QStringLiteral("points"), QVariantList{QVariantMap{{QStringLiteral("x"), x1}, {QStringLiteral("y"), y1}},
+                                                                   QVariantMap{{QStringLiteral("x"), x2}, {QStringLiteral("y"), y2}}}}};
+    };
+    markup::paint(image, {stroke("fill", 0.0, 0.0, 0.2, 0.2), stroke("circle", 0.5, 0.2, 0.7, 0.6), stroke("line", 0.0, 0.9, 1.0, 0.9)});
+    const ScreenshotService::CaptureResult saved = service.saveEdited(image);
+    QVERIFY(saved.ok);
+    const QImage written(saved.filePath);
+    const auto red = [&](int x, int y) { return written.pixelColor(x, y).red() > 200; };
+    QVERIFY(red(20, 20));
+    // Only the outline of the circle.
+    QVERIFY(red(240, 40) && !red(240, 80) && !red(202, 42));
+    QVERIFY(red(300, 180) && !red(300, 160));
 }
 
 void TestLibrary::testFolderOfOneGame()

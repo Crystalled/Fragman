@@ -243,6 +243,7 @@ void AppCore::setupTrayIcon()
     m_trayMenu->addSeparator();
     m_captureFullscreenAction = m_trayMenu->addAction(QString());
     m_captureRegionAction = m_trayMenu->addAction(QString());
+    m_editScreenshotAction = m_trayMenu->addAction(QString());
     m_trayMenu->addSeparator();
     m_openFolderAction = m_trayMenu->addAction(QString());
     m_openSettingsAction = m_trayMenu->addAction(QString());
@@ -253,6 +254,10 @@ void AppCore::setupTrayIcon()
     connect(m_openAction, &QAction::triggered, this, &AppCore::openWindow);
     connect(m_captureFullscreenAction, &QAction::triggered, this, &AppCore::captureFullscreenScreenshot);
     connect(m_captureRegionAction, &QAction::triggered, this, &AppCore::captureRegionScreenshot);
+    // The menu fades out for a moment and would be in the picture.
+    connect(m_editScreenshotAction, &QAction::triggered, this, [this]() {
+        QTimer::singleShot(300, this, &AppCore::editScreenshot);
+    });
     connect(m_toggleReplayAction, &QAction::triggered, this, &AppCore::toggleReplayArm);
     connect(m_saveReplayAction, &QAction::triggered, this, &AppCore::saveReplayClip);
     connect(m_saveLongReplayAction, &QAction::triggered, this, &AppCore::saveLongReplayClip);
@@ -327,6 +332,7 @@ void AppCore::updateTrayMenuTexts()
     m_toggleReplayAction->setEnabled(avail);
     m_captureFullscreenAction->setText(withShortcut(tr("Ekran görüntüsü al"), HotkeyManager::HotkeyAction::CaptureFullscreen));
     m_captureRegionAction->setText(withShortcut(tr("Alan seçip yakala"), HotkeyManager::HotkeyAction::CaptureRegion));
+    m_editScreenshotAction->setText(withShortcut(tr("Düzenleyerek yakala"), HotkeyManager::HotkeyAction::EditScreenshot));
     m_openFolderAction->setText(tr("Klip klasörünü aç"));
     m_openSettingsAction->setText(tr("Ayarlar"));
     m_updateAction->setText(tr("Güncelle ve yeniden başlat"));

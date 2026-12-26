@@ -68,6 +68,7 @@ constexpr std::array<HotkeyManager::HotkeyAction, HotkeyManager::kActionCount> k
     HotkeyManager::HotkeyAction::CaptureRegion,
     HotkeyManager::HotkeyAction::AddBookmark,
     HotkeyManager::HotkeyAction::SaveLongReplay,
+    HotkeyManager::HotkeyAction::EditScreenshot,
 }};
 
 void ensurePortalMetaTypesRegistered()

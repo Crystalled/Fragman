@@ -516,11 +516,13 @@ Item {
                 anchors.fill: parent
                 active: view.marking
                 sourceComponent: MarkupLayer {
-                    onFinished: function(saved) {
+                    onSaveRequested: function(strokes) {
+                        const saved = editorController.saveMarkup(strokes).length > 0
                         view.marking = false
                         if (saved)
                             view.openRow(0)
                     }
+                    onCancelled: view.marking = false
                 }
             }
         }

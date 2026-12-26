@@ -2,6 +2,7 @@
 
 #include "capture/ICaptureBackend.h"
 
+#include <QImage>
 #include <QFont>
 #include <QIcon>
 #include <QElapsedTimer>
@@ -202,6 +203,10 @@ public:
     Q_INVOKABLE bool toggleRecording();
     Q_INVOKABLE bool captureFullscreenScreenshot();
     Q_INVOKABLE bool captureRegionScreenshot();
+    // Opens the picture to draw on; nothing is saved or copied before the user asks for it.
+    Q_INVOKABLE bool editScreenshot();
+    Q_INVOKABLE void finishScreenshotEdit(const QVariantList& strokes, bool save);
+    Q_INVOKABLE void closeScreenshotEdit();
     Q_INVOKABLE void rescanLibrary();
     Q_INVOKABLE void playOsdSound();
     Q_INVOKABLE void browseGameFolder(const QString& game);
@@ -465,6 +470,8 @@ private:
     std::unique_ptr<QTranslator> m_translator;
     std::unique_ptr<QTranslator> m_qtTranslator;
     std::unique_ptr<QQmlApplicationEngine> m_engine;
+    std::unique_ptr<QQmlApplicationEngine> m_shotEngine;
+    QImage m_shot;
 
     QPointer<QQuickWindow> m_mainWindow;
     std::unique_ptr<Win32WindowChrome> m_windowChrome;
@@ -480,6 +487,7 @@ private:
     QAction* m_toggleRecordAction = nullptr;
     QAction* m_captureFullscreenAction = nullptr;
     QAction* m_captureRegionAction = nullptr;
+    QAction* m_editScreenshotAction = nullptr;
     QAction* m_openFolderAction = nullptr;
     QAction* m_openSettingsAction = nullptr;
     QAction* m_updateAction = nullptr;

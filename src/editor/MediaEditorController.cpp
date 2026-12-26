@@ -1,4 +1,5 @@
 #include "editor/MediaEditorController.h"
+#include "capture/Markup.h"
 #include "capture/ScreenshotService.h"
 #include "core/ConfigManager.h"
 #include "library/LibraryModel.h"
@@ -15,8 +16,6 @@
 #include <QImageReader>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QPainter>
-#include <QPolygonF>
 #include <QSaveFile>
 #include <QVariantMap>
 
@@ -615,43 +614,11 @@ QString MediaEditorController::saveMarkup(const QVariantList& strokes)
     }
     QImageReader reader(m_current.filePath);
     reader.setAutoTransform(true);
-    QImage image = reader.read().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    QImage image = reader.read();
     if (image.isNull()) {
         return {};
     }
-
-    QPainter painter(&image);
-    painter.setRenderHint(QPainter::Antialiasing);
-    const qreal penWidth = std::max(2.0, image.width() * 0.0035);
-    for (const QVariant& entry : strokes) {
-        const QVariantMap stroke = entry.toMap();
-        QPolygonF points;
-        for (const QVariant& value : stroke.value(QStringLiteral("points")).toList()) {
-            const QVariantMap point = value.toMap();
-            points.append(QPointF(point.value(QStringLiteral("x")).toReal() * image.width(),
-                                  point.value(QStringLiteral("y")).toReal() * image.height()));
-        }
-        if (points.size() < 2) {
-            continue;
-        }
-        painter.setPen(QPen(QColor(stroke.value(QStringLiteral("color")).toString()), penWidth,
-                            Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        const QString tool = stroke.value(QStringLiteral("tool")).toString();
-        if (tool == QStringLiteral("box")) {
-            painter.drawRect(QRectF(points.first(), points.last()).normalized());
-        } else if (tool == QStringLiteral("arrow")) {
-            const QPointF tip = points.last();
-            const qreal angle = std::atan2(tip.y() - points.first().y(), tip.x() - points.first().x());
-            const qreal head = penWidth * 5.0;
-            painter.drawLine(points.first(), tip);
-            for (const qreal turn : {-0.5, 0.5}) {
-                painter.drawLine(tip, tip - QPointF(head * std::cos(angle + turn), head * std::sin(angle + turn)));
-            }
-        } else {
-            painter.drawPolyline(points);
-        }
-    }
-    painter.end();
+    markup::paint(image, strokes);
     return storeScreenshot(image, false, QStringLiteral("mark"));
 }
 

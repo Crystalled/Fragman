@@ -1,4 +1,6 @@
 #include "core/AppCore.h"
+#include "core/WindowKeys.h"
+#include "capture/Markup.h"
 #include "capture/ScreenshotService.h"
 #include "core/ConfigManager.h"
 #include "editor/ExportQueue.h"
@@ -10,6 +12,12 @@
 #include "library/LibraryModel.h"
 #include "library/Thumbnailer.h"
 
+#include <QQuickWindow>
+#include <QQuickImageProvider>
+#include <QQmlContext>
+#include <QQmlApplicationEngine>
+#include <QGuiApplication>
+#include <QCursor>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -324,6 +332,130 @@ bool AppCore::captureRegionScreenshot()
                        res.width, res.height, res.filePath.toStdString());
     }
     return true;
+}
+
+namespace {
+
+class ShotProvider final : public QQuickImageProvider {
+public:
+    explicit ShotProvider(QImage image)
+        : QQuickImageProvider(QQuickImageProvider::Image)
+        , m_image(std::move(image))
+    {
+    }
+
+    QImage requestImage(const QString&, QSize* size, const QSize&) override
+    {
+        if (size) {
+            *size = m_image.size();
+        }
+        return m_image;
+    }
+
+private:
+    QImage m_image;
+};
+
+}
+
+bool AppCore::editScreenshot()
+{
+    if (!m_screenshotService || !m_windowKeys) {
+        return false;
+    }
+    if (m_shotEngine) {
+        if (auto* open = qobject_cast<QQuickWindow*>(m_shotEngine->rootObjects().value(0))) {
+            open->raise();
+            open->requestActivate();
+        }
+        return false;
+    }
+    QScreen* screen = QGuiApplication::screenAt(QCursor::pos());
+    if (!screen) {
+        screen = QGuiApplication::primaryScreen();
+    }
+    m_shot = m_screenshotService->grabForEditing();
+    if (m_shot.isNull() || !screen) {
+        if (m_logger) {
+            m_logger->warn("No picture for editing.");
+        }
+        return false;
+    }
+
+    auto engine = std::make_unique<QQmlApplicationEngine>();
+    for (QObject* object : std::initializer_list<QObject*>{this, m_config.get(), m_windowKeys.get()}) {
+        QJSEngine::setObjectOwnership(object, QJSEngine::CppOwnership);
+    }
+    engine->rootContext()->setContextProperty(QStringLiteral("appCore"), this);
+    engine->rootContext()->setContextProperty(QStringLiteral("configManager"), m_config.get());
+    engine->rootContext()->setContextProperty(QStringLiteral("windowKeys"), m_windowKeys.get());
+    engine->addImageProvider(QStringLiteral("shot"), new ShotProvider(m_shot));
+    engine->setInitialProperties({{QStringLiteral("shotSize"), m_shot.size()}});
+    engine->loadFromModule(QStringLiteral("Fragman.UI"), QStringLiteral("ShotEditor"));
+    auto* window = qobject_cast<QQuickWindow*>(engine->rootObjects().value(0));
+    if (!window) {
+        if (m_logger) {
+            m_logger->error("Failed to load the screenshot editor.");
+        }
+        m_shot = {};
+        return false;
+    }
+    m_shotEngine = std::move(engine);
+    window->setIcon(m_appIcon);
+    window->setScreen(screen);
+    window->setGeometry(screen->geometry());
+    window->showFullScreen();
+    window->raise();
+    window->requestActivate();
+    return true;
+}
+
+void AppCore::finishScreenshotEdit(const QVariantList& strokes, bool save)
+{
+    if (!m_shotEngine || m_shot.isNull()) {
+        return;
+    }
+    QImage image = m_shot;
+    if (!strokes.isEmpty()) {
+        markup::paint(image, strokes);
+    }
+    const bool notify = !m_config || m_config->osdOnScreenshot();
+    if (!save) {
+        ScreenshotService::copyImage(image);
+        closeScreenshotEdit();
+        if (notify) {
+            showOsdNotification(tr("Ekran görüntüsü kopyalandı"), QString(), QStringLiteral("screenshot"));
+        }
+        return;
+    }
+    const ScreenshotService::CaptureResult res = m_screenshotService->saveEdited(image);
+    if (!res.ok) {
+        // The drawing stays open, so it can still be copied.
+        if (m_logger) {
+            m_logger->warn("Edited screenshot failed: {}", res.errorMessage.toStdString());
+        }
+        showOsdNotification(tr("Ekran görüntüsü kaydedilemedi"), QString(), QStringLiteral("error"));
+        return;
+    }
+    closeScreenshotEdit();
+    recordCapturedScreenshot(res.filePath, res.gameName, res.windowTitle, res.width, res.height, res.fileSizeBytes);
+    refreshSystemMetrics();
+    if (notify) {
+        showOsdNotification(tr("Ekran görüntüsü kaydedildi"), QString(), QStringLiteral("screenshot"));
+    }
+}
+
+void AppCore::closeScreenshotEdit()
+{
+    m_shot = {};
+    if (!m_shotEngine) {
+        return;
+    }
+    if (auto* window = qobject_cast<QQuickWindow*>(m_shotEngine->rootObjects().value(0))) {
+        window->hide();
+    }
+    // Called from inside the window.
+    m_shotEngine.release()->deleteLater();
 }
 
 void AppCore::scanLibraryFolders()

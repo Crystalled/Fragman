@@ -27,7 +27,8 @@ Item {
             { id: "set_video", label: qsTr("Görüntü ayarları"), hint: qsTr("Çözünürlük, kare hızı ve codec"), shortcut: "" },
             { id: "set_audio", label: qsTr("Ses ayarları"), hint: qsTr("Oyun, sohbet ve mikrofon kanalları"), shortcut: "" },
             { id: "ss_region", label: qsTr("Seçili Alanı Yakala"), hint: qsTr("Ekranda seçtiğiniz alanı kaydeder"), shortcut: "" },
-            { id: "ss_full", label: qsTr("Tam Ekranı Yakala"), hint: qsTr("Tüm ekranı kaydeder ve panoya kopyalar"), shortcut: "" }
+            { id: "ss_full", label: qsTr("Tam Ekranı Yakala"), hint: qsTr("Tüm ekranı kaydeder ve panoya kopyalar"), shortcut: "" },
+            { id: "ss_edit", label: qsTr("Düzenleyerek Yakala"), hint: qsTr("Kaydetmeden önce ekran görüntüsünün üzerine çizim yapılır"), shortcut: "" }
         ]
 
         if (appCore.backendAvailable) {
@@ -116,6 +117,8 @@ Item {
             appCore.captureRegionScreenshot()
         } else if (cmdId === "ss_full") {
             appCore.captureFullscreenScreenshot()
+        } else if (cmdId === "ss_edit") {
+            appCore.editScreenshot()
         } else if (cmdId === "toggle_replay") {
             appCore.toggleReplayArm()
         } else if (cmdId === "toggle_record") {

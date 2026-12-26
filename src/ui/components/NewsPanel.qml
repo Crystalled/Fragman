@@ -15,6 +15,7 @@ StagePanel {
             title: qsTr("Yeni özellikler"),
             entries: [
                 { title: qsTr("Klip birleştirme"), text: qsTr("Seçilen klipler istenen sırayla tek bir videoda birleştirilebilir.") },
+                { title: qsTr("Düzenleyerek yakalama"), text: qsTr("Ekran görüntüsünün üzerine kaydetmeden veya kopyalamadan önce çizim yapılabilir.") },
                 { title: qsTr("Çöp kutusu"), text: qsTr("Silinen klipler ve görüntüler 30 gün saklanır, bu süre içinde geri yüklenebilir.") },
                 { title: qsTr("Uzun klip kaydı"), text: qsTr("Ayrı bir kısayol, ayarlanan sürenin iki katı uzunluğunda klip kaydeder.") },
                 { title: qsTr("Oyuna özel ayarlar"), text: qsTr("Klip süresi, görüntü, ses düzeyleri ve kayıt konumu her oyun için ayrı belirlenebilir.") },

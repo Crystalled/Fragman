@@ -45,6 +45,11 @@ public:
     CaptureResult captureRegion();
     CaptureResult captureRegion(const QRect& regionOverride);
 
+    // The screen the pointer is on, kept back until it is saved or copied.
+    QImage grabForEditing();
+    CaptureResult saveEdited(const QImage& image);
+    static void copyImage(const QImage& image);
+
     static QRect normalizeSelectionRect(const QPoint& start, const QPoint& end, const QRect& bounds);
     static QPair<QString, QString> resolveFormatAndExtension(const QString& configuredFormat);
 
@@ -62,6 +67,9 @@ private:
     ICaptureBackend* m_backend = nullptr;
     FrameProvider m_frameProvider;
     bool m_captureInProgress = false;
+    // The window that was in front when the picture for editing was taken.
+    QString m_editedProcess;
+    QString m_editedTitle;
 };
 
 }

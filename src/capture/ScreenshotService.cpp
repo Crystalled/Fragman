@@ -4,8 +4,10 @@
 #include "core/ConfigManager.h"
 
 #include <QApplication>
+#include <QBuffer>
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QCursor>
 #include <QDateTime>
 #include <QDir>
 #include <QEventLoop>
@@ -1133,6 +1135,65 @@ ScreenshotService::CaptureResult ScreenshotService::captureFullscreen()
         const QImage desktop = grabVirtualDesktop(&bounds);
         return saveImage(desktop, winInfo);
     });
+}
+
+QImage ScreenshotService::grabForEditing()
+{
+    if (m_captureInProgress) {
+        return {};
+    }
+    m_captureInProgress = true;
+    const ActiveWindowInfo window = m_backend ? m_backend->getActiveWindow() : ActiveWindowInfo{};
+    m_editedProcess = QString::fromStdString(window.processName);
+    m_editedTitle = QString::fromStdString(window.title);
+    QRect bounds;
+    QImage image = grabVirtualDesktop(&bounds);
+    m_captureInProgress = false;
+    if (image.isNull() || m_frameProvider) {
+        return image;
+    }
+
+    QRect screenArea;
+#ifdef _WIN32
+    POINT pointer{};
+    GetCursorPos(&pointer);
+    MONITORINFO info{};
+    info.cbSize = sizeof(info);
+    if (GetMonitorInfoW(MonitorFromPoint(pointer, MONITOR_DEFAULTTOPRIMARY), &info)) {
+        screenArea = QRect(QPoint(info.rcMonitor.left, info.rcMonitor.top),
+                           QPoint(info.rcMonitor.right - 1, info.rcMonitor.bottom - 1)).translated(-bounds.topLeft());
+    }
+#elif defined(__linux__)
+    if (const QScreen* screen = QGuiApplication::screenAt(QCursor::pos()); screen && isX11Platform()) {
+        const qreal scale = image.devicePixelRatio();
+        const QRect area = screen->geometry().translated(-bounds.topLeft());
+        screenArea = QRect((QPointF(area.topLeft()) * scale).toPoint(), (QSizeF(area.size()) * scale).toSize());
+    }
+#endif
+    image.setDevicePixelRatio(1.0);
+    screenArea = screenArea.intersected(image.rect());
+    return screenArea.isEmpty() ? image : image.copy(screenArea);
+}
+
+ScreenshotService::CaptureResult ScreenshotService::saveEdited(const QImage& image)
+{
+    ActiveWindowInfo window;
+    window.processName = m_editedProcess.toStdString();
+    window.title = m_editedTitle.toStdString();
+    CaptureResult result = saveImage(image, window);
+    if (result.ok) {
+        emit screenshotCaptured(result);
+    }
+    return result;
+}
+
+void ScreenshotService::copyImage(const QImage& image)
+{
+    QByteArray encoded;
+    QBuffer buffer(&encoded);
+    if (buffer.open(QIODevice::WriteOnly) && image.save(&buffer, "PNG")) {
+        QGuiApplication::clipboard()->setMimeData(new EncodedImageMimeData(encoded, QStringLiteral("image/png")));
+    }
 }
 
 ScreenshotService::CaptureResult ScreenshotService::captureRegion()

@@ -435,6 +435,9 @@ void AppCore::setupCaptureSubsystem()
         case HotkeyManager::HotkeyAction::CaptureRegion:
             captureRegionScreenshot();
             break;
+        case HotkeyManager::HotkeyAction::EditScreenshot:
+            editScreenshot();
+            break;
         case HotkeyManager::HotkeyAction::AddBookmark:
             if (m_editorController && m_editorController->isVideo()) {
                 const qint64 bmMs = m_editorController->currentPlaybackMs();

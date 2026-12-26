@@ -29,82 +29,92 @@
         <translation>Tüm ekranı kaydeder ve panoya kopyalar</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="36"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="31"/>
+        <source>Düzenleyerek Yakala</source>
+        <translation>Düzenleyerek Yakala</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/CommandPalette.qml" line="31"/>
+        <source>Kaydetmeden önce ekran görüntüsünün üzerine çizim yapılır</source>
+        <translation>Kaydetmeden önce ekran görüntüsünün üzerine çizim yapılır</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/CommandPalette.qml" line="37"/>
         <source>Anlık Tekrarı Kapat</source>
         <translation>Anlık Tekrarı Kapat</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="36"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="37"/>
         <source>Anlık Tekrarı Aç</source>
         <translation>Anlık Tekrarı Aç</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="37"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="38"/>
         <source>Arka plan RAM tamponunu açıp kapatır</source>
         <translation>Arka plan RAM tamponunu açıp kapatır</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="42"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="43"/>
         <source>Kaydı Durdur</source>
         <translation>Kaydı Durdur</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="42"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="43"/>
         <source>Kaydı Başlat</source>
         <translation>Kaydı Başlat</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="43"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="44"/>
         <source>Video kaydını başlatır veya durdurur</source>
         <translation>Video kaydını başlatır veya durdurur</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="50"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="51"/>
         <source>Çöp kutusu</source>
         <translation>Çöp kutusu</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="50"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="51"/>
         <source>Silinen klipleri listele</source>
         <translation>Silinen klipleri listele</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="51"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="52"/>
         <source>Kütüphaneyi Yenile</source>
         <translation>Kütüphaneyi Yenile</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="51"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="52"/>
         <source>Kayıt klasörünü yeniden tara</source>
         <translation>Kayıt klasörünü yeniden tara</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="52"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="53"/>
         <source>Kayıt Klasörünü Aç</source>
         <translation>Kayıt Klasörünü Aç</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="53"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="54"/>
         <source>Tepsiye Küçült</source>
         <translation>Tepsiye Küçült</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="53"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="54"/>
         <source>Pencereyi kapatıp arka planda düşük bellekle çalışır</source>
         <translation>Pencereyi kapatıp arka planda düşük bellekle çalışır</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="228"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="231"/>
         <source>Komut ara veya sayfaya git...</source>
         <translation>Komut ara veya sayfaya git...</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="390"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="393"/>
         <source>Eşleşen komut bulunamadı</source>
         <translation>Eşleşen komut bulunamadı</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="425"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="428"/>
         <source>↑↓ Gezin  ·  Enter Çalıştır  ·  Esc Kapat</source>
         <translation>↑↓ Gezin  ·  Enter Çalıştır  ·  Esc Kapat</translation>
     </message>
@@ -164,12 +174,12 @@
         <translation>Oyun, sohbet ve mikrofon kanalları</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="49"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="50"/>
         <source>Favori klipler</source>
         <translation>Favori klipler</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/CommandPalette.qml" line="49"/>
+        <location filename="../src/ui/components/CommandPalette.qml" line="50"/>
         <source>Yıldızlı klipleri listele</source>
         <translation>Yıldızlı klipleri listele</translation>
     </message>
@@ -623,139 +633,139 @@
         <translation>En fazla %1 MB</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="567"/>
+        <location filename="../src/ui/views/FocusView.qml" line="569"/>
         <source>Kapat (Esc)</source>
         <translation>Kapat (Esc)</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="605"/>
+        <location filename="../src/ui/views/FocusView.qml" line="607"/>
         <source>Duraklat</source>
         <translation>Duraklat</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="605"/>
+        <location filename="../src/ui/views/FocusView.qml" line="607"/>
         <source>Oynat</source>
         <translation>Oynat</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="543"/>
+        <location filename="../src/ui/views/FocusView.qml" line="545"/>
         <source>Önceki</source>
         <translation>Önceki</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="543"/>
+        <location filename="../src/ui/views/FocusView.qml" line="545"/>
         <source>Önceki klip</source>
         <translation>Önceki klip</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="553"/>
+        <location filename="../src/ui/views/FocusView.qml" line="555"/>
         <source>Sonraki</source>
         <translation>Sonraki</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="553"/>
+        <location filename="../src/ui/views/FocusView.qml" line="555"/>
         <source>Sonraki klip</source>
         <translation>Sonraki klip</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="705"/>
+        <location filename="../src/ui/views/FocusView.qml" line="707"/>
         <source>Sesi aç</source>
         <translation>Sesi aç</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="705"/>
+        <location filename="../src/ui/views/FocusView.qml" line="707"/>
         <source>Sesi kapat</source>
         <translation>Sesi kapat</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="750"/>
+        <location filename="../src/ui/views/FocusView.qml" line="752"/>
         <source>Oynatma hızı</source>
         <translation>Oynatma hızı</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="758"/>
+        <location filename="../src/ui/views/FocusView.qml" line="760"/>
         <source>Anı işaretle</source>
         <translation>Anı işaretle</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="795"/>
+        <location filename="../src/ui/views/FocusView.qml" line="797"/>
         <source>Tam ekrandan çık</source>
         <translation>Tam ekrandan çık</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="795"/>
+        <location filename="../src/ui/views/FocusView.qml" line="797"/>
         <source>Tam ekran</source>
         <translation>Tam ekran</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="771"/>
+        <location filename="../src/ui/views/FocusView.qml" line="773"/>
         <source>Favorilerden çıkar</source>
         <translation>Favorilerden çıkar</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="765"/>
+        <location filename="../src/ui/views/FocusView.qml" line="767"/>
         <source>Yer imlerini temizle</source>
         <translation>Yer imlerini temizle</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="771"/>
+        <location filename="../src/ui/views/FocusView.qml" line="773"/>
         <source>Favorilere ekle</source>
         <translation>Favorilere ekle</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="777"/>
+        <location filename="../src/ui/views/FocusView.qml" line="779"/>
         <source>Klasörde göster</source>
         <translation>Klasörde göster</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="789"/>
+        <location filename="../src/ui/views/FocusView.qml" line="791"/>
         <source>Diğer işlemler</source>
         <translation>Diğer işlemler</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="801"/>
-        <location filename="../src/ui/views/FocusView.qml" line="802"/>
+        <location filename="../src/ui/views/FocusView.qml" line="803"/>
+        <location filename="../src/ui/views/FocusView.qml" line="804"/>
         <source>Kırp</source>
         <translation>Kırp</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="801"/>
-        <location filename="../src/ui/views/FocusView.qml" line="802"/>
+        <location filename="../src/ui/views/FocusView.qml" line="803"/>
+        <location filename="../src/ui/views/FocusView.qml" line="804"/>
         <source>Düzenle</source>
         <translation>Düzenle</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="808"/>
+        <location filename="../src/ui/views/FocusView.qml" line="810"/>
         <source>İşaretle</source>
         <translation>İşaretle</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="824"/>
+        <location filename="../src/ui/views/FocusView.qml" line="826"/>
         <source>Sınırsız</source>
         <translation>Sınırsız</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="834"/>
+        <location filename="../src/ui/views/FocusView.qml" line="836"/>
         <source>Hazırlanıyor…</source>
         <translation>Hazırlanıyor…</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="836"/>
+        <location filename="../src/ui/views/FocusView.qml" line="838"/>
         <source>Kopyalandı</source>
         <translation>Kopyalandı</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="838"/>
+        <location filename="../src/ui/views/FocusView.qml" line="840"/>
         <source>Kopyala</source>
         <translation>Kopyala</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="840"/>
+        <location filename="../src/ui/views/FocusView.qml" line="842"/>
         <source>%1 saniyeyi kopyala</source>
         <translation>%1 saniyeyi kopyala</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/FocusView.qml" line="841"/>
+        <location filename="../src/ui/views/FocusView.qml" line="843"/>
         <source>Klibi kopyala</source>
         <translation>Klibi kopyala</translation>
     </message>
@@ -1363,32 +1373,52 @@
 <context>
     <name>MarkupLayer</name>
     <message>
-        <location filename="../src/ui/components/MarkupLayer.qml" line="128"/>
-        <source>Kalem</source>
-        <translation>Kalem</translation>
+        <location filename="../src/ui/components/MarkupLayer.qml" line="149"/>
+        <source>Serbest çizim</source>
+        <translation>Serbest çizim</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/MarkupLayer.qml" line="129"/>
+        <location filename="../src/ui/components/MarkupLayer.qml" line="150"/>
+        <source>Çizgi</source>
+        <translation>Çizgi</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/MarkupLayer.qml" line="151"/>
         <source>Ok</source>
         <translation>Ok</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/MarkupLayer.qml" line="130"/>
+        <location filename="../src/ui/components/MarkupLayer.qml" line="152"/>
         <source>Kutu</source>
         <translation>Kutu</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/MarkupLayer.qml" line="170"/>
+        <location filename="../src/ui/components/MarkupLayer.qml" line="153"/>
+        <source>Daire</source>
+        <translation>Daire</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/MarkupLayer.qml" line="154"/>
+        <source>Dolu kutu</source>
+        <translation>Dolu kutu</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/MarkupLayer.qml" line="199"/>
         <source>Geri al</source>
         <translation>Geri al</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/MarkupLayer.qml" line="176"/>
+        <location filename="../src/ui/components/MarkupLayer.qml" line="205"/>
         <source>Vazgeç</source>
         <translation>Vazgeç</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/MarkupLayer.qml" line="182"/>
+        <location filename="../src/ui/components/MarkupLayer.qml" line="213"/>
+        <source>Kopyala</source>
+        <translation>Kopyala</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/MarkupLayer.qml" line="220"/>
         <source>Kaydet</source>
         <translation>Kaydet</translation>
     </message>
@@ -1481,151 +1511,161 @@
     </message>
     <message>
         <location filename="../src/ui/components/NewsPanel.qml" line="18"/>
+        <source>Düzenleyerek yakalama</source>
+        <translation>Düzenleyerek yakalama</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/NewsPanel.qml" line="18"/>
+        <source>Ekran görüntüsünün üzerine kaydetmeden veya kopyalamadan önce çizim yapılabilir.</source>
+        <translation>Ekran görüntüsünün üzerine kaydetmeden veya kopyalamadan önce çizim yapılabilir.</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/NewsPanel.qml" line="19"/>
         <source>Çöp kutusu</source>
         <translation>Çöp kutusu</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="18"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="19"/>
         <source>Silinen klipler ve görüntüler 30 gün saklanır, bu süre içinde geri yüklenebilir.</source>
         <translation>Silinen klipler ve görüntüler 30 gün saklanır, bu süre içinde geri yüklenebilir.</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="19"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="20"/>
         <source>Uzun klip kaydı</source>
         <translation>Uzun klip kaydı</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="19"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="20"/>
         <source>Ayrı bir kısayol, ayarlanan sürenin iki katı uzunluğunda klip kaydeder.</source>
         <translation>Ayrı bir kısayol, ayarlanan sürenin iki katı uzunluğunda klip kaydeder.</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="20"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="21"/>
         <source>Oyuna özel ayarlar</source>
         <translation>Oyuna özel ayarlar</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="20"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="21"/>
         <source>Klip süresi, görüntü, ses düzeyleri ve kayıt konumu her oyun için ayrı belirlenebilir.</source>
         <translation>Klip süresi, görüntü, ses düzeyleri ve kayıt konumu her oyun için ayrı belirlenebilir.</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="21"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="22"/>
         <source>Sürükle ve bırak</source>
         <translation>Sürükle ve bırak</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="21"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="22"/>
         <source>Klipler doğrudan klasörlere ve diğer uygulamalara bırakılabilir.</source>
         <translation>Klipler doğrudan klasörlere ve diğer uygulamalara bırakılabilir.</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="22"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="23"/>
         <source>Oynatma hızı</source>
         <translation>Oynatma hızı</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="22"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="23"/>
         <source>Klipler yavaşlatılarak, hızlandırılarak veya hızlı ileri sarılarak izlenebilir.</source>
         <translation>Klipler yavaşlatılarak, hızlandırılarak veya hızlı ileri sarılarak izlenebilir.</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="23"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="24"/>
         <source>Özelleştirilebilir kısayollar</source>
         <translation>Özelleştirilebilir kısayollar</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="23"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="24"/>
         <source>Oynatıcı, düzenleyici ve uygulama içi kısayollar ayarlardan değiştirilebilir.</source>
         <translation>Oynatıcı, düzenleyici ve uygulama içi kısayollar ayarlardan değiştirilebilir.</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="24"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="25"/>
         <source>Sorun bildirme</source>
         <translation>Sorun bildirme</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="24"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="25"/>
         <source>Sürüm, donanım ve günlük bilgilerini içeren bir rapor hazırlanıp gönderilebilir.</source>
         <translation>Sürüm, donanım ve günlük bilgilerini içeren bir rapor hazırlanıp gönderilebilir.</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="28"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="29"/>
         <source>Değişiklikler</source>
         <translation>Değişiklikler</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="30"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="31"/>
         <source>Ses kanalı adları</source>
         <translation>Ses kanalı adları</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="30"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="31"/>
         <source>Düzenleyicideki ses kanalları, kaydedilen uygulamanın adıyla gösterilir.</source>
         <translation>Düzenleyicideki ses kanalları, kaydedilen uygulamanın adıyla gösterilir.</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="31"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="32"/>
         <source>Zaman çizgisi</source>
         <translation>Zaman çizgisi</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="31"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="32"/>
         <source>Sarma sırasında görüntü daha nettir. Shift ile sürüklemek yakındaki kırpma ucunu, Ctrl ile sürüklemek seçimin tamamını taşır.</source>
         <translation>Sarma sırasında görüntü daha nettir. Shift ile sürüklemek yakındaki kırpma ucunu, Ctrl ile sürüklemek seçimin tamamını taşır.</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="32"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="33"/>
         <source>İlk kurulum</source>
         <translation>İlk kurulum</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="32"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="33"/>
         <source>Sistem dili ve donanıma uygun kayıt ayarları otomatik seçilir.</source>
         <translation>Sistem dili ve donanıma uygun kayıt ayarları otomatik seçilir.</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="36"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="37"/>
         <source>Düzeltilen sorunlar</source>
         <translation>Düzeltilen sorunlar</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="38"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="39"/>
         <source>HDR ekranlarda siyah veya soluk renkli kaydedilen klipler</source>
         <translation>HDR ekranlarda siyah veya soluk renkli kaydedilen klipler</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="39"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="40"/>
         <source>Oyun klasörü yerine ana klasöre kaydedilen klipler</source>
         <translation>Oyun klasörü yerine ana klasöre kaydedilen klipler</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="40"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="41"/>
         <source>Oyun olarak algılanan tarayıcı, oynatıcı ve başlatıcılar</source>
         <translation>Oyun olarak algılanan tarayıcı, oynatıcı ve başlatıcılar</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="41"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="42"/>
         <source>Uygulama açıkken başarısız olan kurulum</source>
         <translation>Uygulama açıkken başarısız olan kurulum</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="45"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="46"/>
         <source>Kaldırılanlar</source>
         <translation>Kaldırılanlar</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="46"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="47"/>
         <source>Arayüz yoğunluğu ayarı</source>
         <translation>Arayüz yoğunluğu ayarı</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="60"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="61"/>
         <source>Yenilikler</source>
         <translation>Yenilikler</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="163"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="164"/>
         <source>Tamam</source>
         <translation>Tamam</translation>
     </message>
@@ -3101,50 +3141,60 @@
 <context>
     <name>fragman::AppCore</name>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="442"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="445"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="293"/>
         <source>Yer imi eklendi</source>
         <translation>Yer imi eklendi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="86"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="94"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="294"/>
         <source>Dışa aktarma tamamlandı</source>
         <translation>Dışa aktarma tamamlandı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="91"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="99"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="296"/>
         <source>Dışa aktarma hatası</source>
         <translation>Dışa aktarma hatası</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="98"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="106"/>
         <source>Masaüstüne kaydedilemedi</source>
         <translation>Masaüstüne kaydedilemedi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="334"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="427"/>
+        <source>Ekran görüntüsü kopyalandı</source>
+        <translation>Ekran görüntüsü kopyalandı</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="437"/>
+        <source>Ekran görüntüsü kaydedilemedi</source>
+        <translation>Ekran görüntüsü kaydedilemedi</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCoreWindow.cpp" line="340"/>
         <source>Çıkış</source>
         <translation>Çıkış</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="359"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="365"/>
         <source>Yeniden Bağlanıyor</source>
         <translation>Yeniden Bağlanıyor</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="362"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="368"/>
         <source>Kayıtta</source>
         <translation>Kayıtta</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="365"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="371"/>
         <source>Anlık Tekrar</source>
         <translation>Anlık Tekrar</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="367"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="373"/>
         <source>Hazır</source>
         <translation>Hazır</translation>
     </message>
@@ -3174,71 +3224,72 @@
         <translation>Donanım kodlayıcısı bulunamadı; işlemciyle kodlama önerilir.</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="289"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="297"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="444"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="291"/>
         <source>Ekran görüntüsü kaydedildi</source>
         <translation>Ekran görüntüsü kaydedildi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="318"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="326"/>
         <source>Seçili alan kaydedildi</source>
         <translation>Seçili alan kaydedildi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="533"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="606"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="536"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="609"/>
         <source>Anlık Tekrar hazırlanıyor</source>
         <translation>Anlık Tekrar hazırlanıyor</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="553"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="610"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="1232"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="556"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="613"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="1235"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="297"/>
         <source>Anlık Tekrar kapalı</source>
         <translation>Anlık Tekrar kapalı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="568"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="1207"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="571"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="1210"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="276"/>
         <source>Anlık Tekrar açık</source>
         <translation>Anlık Tekrar açık</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="573"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="720"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="576"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="723"/>
         <source>Anlık Tekrar başlatılamadı</source>
         <translation>Anlık Tekrar başlatılamadı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="606"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="610"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="615"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="626"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="683"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="609"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="613"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="618"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="629"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="686"/>
         <source>Klip kaydedilemedi</source>
         <translation>Klip kaydedilemedi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="615"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="781"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="618"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="784"/>
         <source>Diskte yer kalmadı</source>
         <translation>Diskte yer kalmadı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="767"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="770"/>
         <source>Disk doldu, kayıt durdu</source>
         <translation>Disk doldu, kayıt durdu</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="767"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="770"/>
         <source>Buraya kadarki kısım kaydedildi</source>
         <translation>Buraya kadarki kısım kaydedildi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="781"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="795"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="784"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="798"/>
         <source>Kayıt başlatılamadı</source>
         <translation>Kayıt başlatılamadı</translation>
     </message>
@@ -3248,39 +3299,39 @@
         <translation>Ses dosyaları</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="752"/>
+        <location filename="../src/core/AppCore.cpp" line="753"/>
         <source>Güncelleme bekliyor</source>
         <translation>Güncelleme bekliyor</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="752"/>
+        <location filename="../src/core/AppCore.cpp" line="753"/>
         <source>Önce kaydı veya dışa aktarmayı bitir.</source>
         <translation>Önce kaydı veya dışa aktarmayı bitir.</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="464"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="769"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="467"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="772"/>
         <source>Kayıt yarıda kesildi</source>
         <translation>Kayıt yarıda kesildi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="709"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="712"/>
         <source>Kayıt klasörünü ve boş alanı kontrol edin</source>
         <translation>Kayıt klasörünü ve boş alanı kontrol edin</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="662"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="665"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="290"/>
         <source>Klip kaydedildi</source>
         <translation>Klip kaydedildi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="545"/>
+        <location filename="../src/core/AppCore.cpp" line="546"/>
         <source>Sürüm %1 yayınlandı</source>
         <translation>Sürüm %1 yayınlandı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCore.cpp" line="546"/>
+        <location filename="../src/core/AppCore.cpp" line="547"/>
         <source>Ayarlar&apos;dan indirebilirsin.</source>
         <translation>Ayarlar&apos;dan indirebilirsin.</translation>
     </message>
@@ -3295,88 +3346,93 @@
         <translation>Pencere modunda, tam ekrana al</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="310"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="315"/>
         <source>Kayıt sürüyor</source>
         <translation>Kayıt sürüyor</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="310"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="315"/>
         <source>Son %1 saniye hazır</source>
         <translation>Son %1 saniye hazır</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="310"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="315"/>
         <source>Anlık tekrar kapalı</source>
         <translation>Anlık tekrar kapalı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="315"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="320"/>
         <source>Fragman’ı aç</source>
         <translation>Fragman’ı aç</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="316"/>
-        <location filename="../src/core/AppCoreWindow.cpp" line="319"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="321"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="324"/>
         <source>Son %1 saniyeyi kaydet</source>
         <translation>Son %1 saniyeyi kaydet</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="322"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="327"/>
         <source>Kaydı durdur</source>
         <translation>Kaydı durdur</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="322"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="327"/>
         <source>Kaydı başlat</source>
         <translation>Kaydı başlat</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="325"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="330"/>
         <source>Anlık tekrarı kapat</source>
         <translation>Anlık tekrarı kapat</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="325"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="330"/>
         <source>Anlık tekrarı aç</source>
         <translation>Anlık tekrarı aç</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="328"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="333"/>
         <source>Ekran görüntüsü al</source>
         <translation>Ekran görüntüsü al</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="329"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="334"/>
         <source>Alan seçip yakala</source>
         <translation>Alan seçip yakala</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="330"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="335"/>
+        <source>Düzenleyerek yakala</source>
+        <translation>Düzenleyerek yakala</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCoreWindow.cpp" line="336"/>
         <source>Klip klasörünü aç</source>
         <translation>Klip klasörünü aç</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="331"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="337"/>
         <source>Ayarlar</source>
         <translation>Ayarlar</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreWindow.cpp" line="332"/>
+        <location filename="../src/core/AppCoreWindow.cpp" line="338"/>
         <source>Güncelle ve yeniden başlat</source>
         <translation>Güncelle ve yeniden başlat</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="663"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="666"/>
         <source>%1 konumuna kaydedildi</source>
         <translation>%1 konumuna kaydedildi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="772"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="775"/>
         <source>Video kaydedildi</source>
         <translation>Video kaydedildi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="792"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="795"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="292"/>
         <source>Kayıt başladı</source>
         <translation>Kayıt başladı</translation>
@@ -3416,7 +3472,7 @@
         <translation>Kodlayıcı başlatılamadı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="86"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="94"/>
         <source>Klip panoya kopyalandı</source>
         <translation>Klip panoya kopyalandı</translation>
     </message>
@@ -3477,39 +3533,44 @@
 <context>
     <name>fragman::HotkeyManager</name>
     <message>
-        <location filename="../src/core/HotkeyManager.cpp" line="792"/>
+        <location filename="../src/core/HotkeyManager.cpp" line="796"/>
         <source>Anlık Tekrarı Kaydet</source>
         <translation>Anlık Tekrarı Kaydet</translation>
     </message>
     <message>
-        <location filename="../src/core/HotkeyManager.cpp" line="794"/>
+        <location filename="../src/core/HotkeyManager.cpp" line="798"/>
         <source>Anlık Tekrarı Aç / Kapat</source>
         <translation>Anlık Tekrarı Aç / Kapat</translation>
     </message>
     <message>
-        <location filename="../src/core/HotkeyManager.cpp" line="796"/>
+        <location filename="../src/core/HotkeyManager.cpp" line="800"/>
         <source>Kaydı Başlat / Durdur</source>
         <translation>Kaydı Başlat / Durdur</translation>
     </message>
     <message>
-        <location filename="../src/core/HotkeyManager.cpp" line="798"/>
+        <location filename="../src/core/HotkeyManager.cpp" line="802"/>
         <source>Tam Ekran Görüntüsü</source>
         <translation>Tam Ekran Görüntüsü</translation>
     </message>
     <message>
-        <location filename="../src/core/HotkeyManager.cpp" line="800"/>
+        <location filename="../src/core/HotkeyManager.cpp" line="804"/>
         <source>Alan Seçimli Ekran Görüntüsü</source>
         <translation>Alan Seçimli Ekran Görüntüsü</translation>
     </message>
     <message>
-        <location filename="../src/core/HotkeyManager.cpp" line="802"/>
+        <location filename="../src/core/HotkeyManager.cpp" line="806"/>
         <source>Yer İmi Ekle</source>
         <translation>Yer İmi Ekle</translation>
     </message>
     <message>
-        <location filename="../src/core/HotkeyManager.cpp" line="804"/>
+        <location filename="../src/core/HotkeyManager.cpp" line="808"/>
         <source>Anlık Tekrarı 2 Kat Uzun Kaydet</source>
         <translation>Anlık Tekrarı 2 Kat Uzun Kaydet</translation>
+    </message>
+    <message>
+        <location filename="../src/core/HotkeyManager.cpp" line="810"/>
+        <source>Ekran Görüntüsünü Düzenleyerek Al</source>
+        <translation>Ekran Görüntüsünü Düzenleyerek Al</translation>
     </message>
 </context>
 <context>
@@ -3588,11 +3649,6 @@
         <translation>Oynatmayı hızlandır</translation>
     </message>
     <message>
-        <location filename="../src/core/WindowKeys.cpp" line="37"/>
-        <source>Klibi kopyala</source>
-        <translation>Klibi kopyala</translation>
-    </message>
-    <message>
         <location filename="../src/core/WindowKeys.cpp" line="39"/>
         <source>Bir kare geri</source>
         <translation>Bir kare geri</translation>
@@ -3626,6 +3682,11 @@
         <location filename="../src/core/WindowKeys.cpp" line="38"/>
         <source>Çizimi geri al</source>
         <translation>Çizimi geri al</translation>
+    </message>
+    <message>
+        <location filename="../src/core/WindowKeys.cpp" line="37"/>
+        <source>Kopyala</source>
+        <translation>Kopyala</translation>
     </message>
     <message>
         <location filename="../src/core/WindowKeys.cpp" line="45"/>

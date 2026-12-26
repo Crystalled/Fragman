@@ -760,6 +760,8 @@ QString HotkeyManager::configKeyForAction(HotkeyAction action)
         return QStringLiteral("addBookmark");
     case HotkeyAction::SaveLongReplay:
         return QStringLiteral("saveLongReplay");
+    case HotkeyAction::EditScreenshot:
+        return QStringLiteral("editScreenshot");
     }
     return {};
 }
@@ -781,6 +783,8 @@ QString HotkeyManager::defaultSequence(HotkeyAction action)
         return QStringLiteral("Alt+B");
     case HotkeyAction::SaveLongReplay:
         return QStringLiteral("Alt+Shift+F10");
+    case HotkeyAction::EditScreenshot:
+        return QStringLiteral("Ctrl+Shift+E");
     }
     return {};
 }
@@ -802,6 +806,8 @@ QString HotkeyManager::actionDisplayName(HotkeyAction action)
         return tr("Yer İmi Ekle");
     case HotkeyAction::SaveLongReplay:
         return tr("Anlık Tekrarı 2 Kat Uzun Kaydet");
+    case HotkeyAction::EditScreenshot:
+        return tr("Ekran Görüntüsünü Düzenleyerek Al");
     }
     return {};
 }
@@ -993,6 +999,7 @@ void HotkeyManager::loadFromConfig()
         HotkeyAction::ToggleRecording,
         HotkeyAction::CaptureFullscreen,
         HotkeyAction::CaptureRegion,
+        HotkeyAction::EditScreenshot,
         HotkeyAction::AddBookmark,
     }};
 

@@ -134,6 +134,7 @@ AppCore::AppCore(Options options, QObject* parent)
 AppCore::~AppCore()
 {
     m_shuttingDown = true;
+    m_shotEngine.reset();
     if (m_engine) {
         destroyUiEngine();
     }
@@ -759,6 +760,7 @@ void AppCore::restartToUpdate()
 void AppCore::quitApplication()
 {
     m_shuttingDown = true;
+    m_shotEngine.reset();
     if (m_engine) {
         destroyUiEngine();
     }

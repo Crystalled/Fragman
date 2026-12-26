@@ -29,9 +29,10 @@ public:
         CaptureFullscreen = 3,
         CaptureRegion = 4,
         AddBookmark = 5,
-        SaveLongReplay = 6
+        SaveLongReplay = 6,
+        EditScreenshot = 7
     };
-    static constexpr int kActionCount = 7;
+    static constexpr int kActionCount = 8;
     Q_ENUM(HotkeyAction)
 
     struct HotkeyBinding {

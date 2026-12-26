@@ -204,6 +204,7 @@ qt_add_qml_module(fragman_ui
         src/ui/components/DarkToolTip.qml
         src/ui/components/DarkComboBox.qml
         src/ui/components/DarkSlider.qml
+        src/ui/components/ShotEditor.qml
         src/ui/components/SmoothWheelHandler.qml
         src/ui/views/FocusView.qml
         src/ui/views/HomeView.qml
@@ -247,7 +248,9 @@ qt_add_library(fragman_core STATIC
     src/capture/ObsCommon.cpp
     src/capture/WindowsObsBackend.h
     src/capture/WindowsObsBackend.cpp
+    src/capture/Markup.h
     src/capture/ScreenshotService.h
+    src/capture/Markup.cpp
     src/capture/ScreenshotService.cpp
     src/library/ClipMedia.h
     src/library/ClipMedia.cpp
