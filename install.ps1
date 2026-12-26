@@ -3,6 +3,10 @@
     $ProgressPreference = 'SilentlyContinue'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
+    if (-not [Environment]::Is64BitOperatingSystem -or [Environment]::OSVersion.Version.Major -lt 10) {
+        throw 'Fragman requires 64-bit Windows 10 or later.'
+    }
+
     $base = 'https://github.com/Crystalled/Fragman/releases/latest/download'
     $name = 'Fragman-Setup.exe'
     $setup = Join-Path $env:TEMP $name
