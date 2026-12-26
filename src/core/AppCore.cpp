@@ -780,12 +780,12 @@ void AppCore::openProblemReport(const QString& what) const
         problem_report::issueUrl(what, QCoreApplication::applicationVersion(), systemSummary(), recentLog()));
 }
 
-bool AppCore::reportMailAvailable() const { return problem_report::kMailAddress[0] != '\0'; }
+QString AppCore::reportMailAddress() const { return QString::fromLatin1(problem_report::kMailAddress); }
 
-void AppCore::mailProblemReport(const QString& what) const
+bool AppCore::mailProblemReport(const QString& what) const
 {
-    QDesktopServices::openUrl(problem_report::mailUrl(
-        QString::fromLatin1(problem_report::kMailAddress), what, QCoreApplication::applicationVersion(), systemSummary(), recentLog()));
+    return QDesktopServices::openUrl(problem_report::mailUrl(
+        reportMailAddress(), what, QCoreApplication::applicationVersion(), systemSummary(), recentLog()));
 }
 
 void AppCore::openOutputDirectory() const

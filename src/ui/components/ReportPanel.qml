@@ -11,16 +11,23 @@ StagePanel {
 
     property bool copied: false
     property bool detailsShown: false
+    property bool mailFailed: false
     property string details: ""
     readonly property string what: whatField.text.trim()
 
     function show() {
         panel.copied = false
         panel.detailsShown = false
+        panel.mailFailed = false
         panel.details = appCore.problemReport("")
         whatField.text = ""
         panel.open()
         whatField.forceActiveFocus()
+    }
+
+    function copy() {
+        clipMedia.copyText(appCore.problemReport(panel.what))
+        panel.copied = true
     }
 
     width: Math.min(620, parent ? parent.width - 48 : 620)
@@ -131,9 +138,16 @@ StagePanel {
         }
 
         Note {
-            text: appCore.reportMailAvailable
+            visible: !panel.mailFailed
+            text: appCore.reportMailAddress.length > 0
                 ? qsTr("Rapor GitHub üzerinden veya e-posta ile gönderilebilir. GitHub’da herkese açık olarak yayımlanır ve hesap gerektirir; e-postayı yalnızca geliştirici görür.")
                 : qsTr("Rapor GitHub’da herkese açık olarak yayımlanır ve hesap gerektirir.")
+        }
+        Note {
+            objectName: "reportMailFailed"
+            visible: panel.mailFailed
+            color: Theme.ink
+            text: qsTr("E-posta programı bulunamadı. Rapor kopyalandı, %1 adresine gönderilebilir.").arg(appCore.reportMailAddress)
         }
 
         RowLayout {
@@ -147,10 +161,7 @@ StagePanel {
                 opacity: enabled ? 1 : 0.6
                 glyph: panel.copied ? "check" : "copy"
                 text: panel.copied ? qsTr("Kopyalandı") : qsTr("Raporu kopyala")
-                onClicked: {
-                    clipMedia.copyText(appCore.problemReport(panel.what))
-                    panel.copied = true
-                }
+                onClicked: panel.copy()
             }
             Item { Layout.fillWidth: true }
             StageButton {
@@ -159,13 +170,17 @@ StagePanel {
             }
             StageButton {
                 objectName: "reportMail"
-                visible: appCore.reportMailAvailable
+                visible: appCore.reportMailAddress.length > 0
                 enabled: panel.what.length > 0
                 opacity: enabled ? 1 : 0.6
                 text: qsTr("E-posta gönder")
                 onClicked: {
-                    appCore.mailProblemReport(panel.what)
-                    panel.close()
+                    if (appCore.mailProblemReport(panel.what)) {
+                        panel.close()
+                    } else {
+                        panel.copy()
+                        panel.mailFailed = true
+                    }
                 }
             }
             StageButton {
