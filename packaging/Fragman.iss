@@ -138,6 +138,24 @@ begin
   Result := CustomMessage('RemoveOldFailed');
 end;
 
+// The app keeps this setting in step with its logon task, which only an administrator can see.
+function StartsAsAdmin(const SettingsFile: String): Boolean;
+var
+  Text: AnsiString;
+begin
+  Result := LoadStringFromFile(SettingsFile, Text) and (Pos('"runAsAdmin": true', String(Text)) > 0);
+end;
+
+procedure RemoveLogonTask;
+var
+  ResultCode: Integer;
+begin
+  if StartsAsAdmin(ExpandConstant('{localappdata}\{#AppName}\{#AppName}\config.json')) or
+     StartsAsAdmin(ExpandConstant('{localappdata}\ClipStudio\ClipStudio\config.json')) then
+    ShellExec('runas', ExpandConstant('{sys}\schtasks.exe'), '/Delete /F /TN "ClipStudioElevatedAutostart"', '',
+      SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
 // Automatic updates can add files the uninstaller does not know about.
 // files.txt always lists the installed version.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -150,6 +168,7 @@ begin
     Exit;
   CloseApp('{#AppExe}');
   RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}');
+  RemoveLogonTask;
   if not LoadStringsFromFile(ExpandConstant('{app}\files.txt'), Lines) then
     Exit;
   for I := 0 to GetArrayLength(Lines) - 1 do
