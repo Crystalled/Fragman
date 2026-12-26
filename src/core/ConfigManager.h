@@ -25,6 +25,8 @@ class ConfigManager : public QObject {
     Q_PROPERTY(bool confirmBeforeDelete READ confirmBeforeDelete NOTIFY generalChanged)
     Q_PROPERTY(bool showNews READ showNews NOTIFY generalChanged)
     Q_PROPERTY(bool librarySourcesShown READ librarySourcesShown WRITE setLibrarySourcesShown NOTIFY generalChanged)
+    Q_PROPERTY(QString markupTool READ markupTool WRITE setMarkupTool NOTIFY generalChanged)
+    Q_PROPERTY(QString markupColor READ markupColor WRITE setMarkupColor NOTIFY generalChanged)
     Q_PROPERTY(QString startPage READ startPage NOTIFY generalChanged)
     Q_PROPERTY(int libraryCardSize READ libraryCardSize NOTIFY generalChanged)
     Q_PROPERTY(bool exportUseGpuFast READ exportUseGpuFast NOTIFY generalChanged)
@@ -93,6 +95,11 @@ public:
     bool showNews() const;
     bool librarySourcesShown() const;
     void setLibrarySourcesShown(bool shown);
+    // What was drawn with last.
+    QString markupTool() const;
+    void setMarkupTool(const QString& tool);
+    QString markupColor() const;
+    void setMarkupColor(const QString& color);
     QString startPage() const;
     int libraryCardSize() const;
     bool exportUseGpuFast() const;

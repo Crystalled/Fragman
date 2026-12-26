@@ -1403,22 +1403,22 @@
         <translation>Filled box</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/MarkupLayer.qml" line="199"/>
+        <location filename="../src/ui/components/MarkupLayer.qml" line="200"/>
         <source>Geri al</source>
         <translation>Undo</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/MarkupLayer.qml" line="205"/>
+        <location filename="../src/ui/components/MarkupLayer.qml" line="206"/>
         <source>Vazgeç</source>
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/MarkupLayer.qml" line="213"/>
+        <location filename="../src/ui/components/MarkupLayer.qml" line="214"/>
         <source>Kopyala</source>
         <translation>Copy</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/MarkupLayer.qml" line="220"/>
+        <location filename="../src/ui/components/MarkupLayer.qml" line="221"/>
         <source>Kaydet</source>
         <translation>Save</translation>
     </message>

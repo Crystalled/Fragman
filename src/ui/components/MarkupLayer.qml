@@ -6,8 +6,8 @@ import Fragman.UI
 Item {
     id: layer
 
-    property string tool: "pen"
-    property color ink: Theme.primary
+    readonly property string tool: configManager.markupTool
+    readonly property color ink: configManager.markupColor
     property var strokes: []
 
     // A new screenshot can also be copied, and kept without a drawing.
@@ -160,7 +160,7 @@ Item {
                     glyph: modelData.glyph
                     tip: modelData.label
                     primary: layer.tool === modelData.value
-                    onClicked: layer.tool = modelData.value
+                    onClicked: configManager.markupTool = modelData.value
                 }
             }
 
@@ -168,6 +168,7 @@ Item {
                 model: [Theme.primary, Theme.statusDanger, Theme.ink, "#070708"]
                 delegate: Rectangle {
                     id: swatch
+                    objectName: "markupColor_" + swatch.modelData
                     required property color modelData
                     width: 36
                     height: 36
@@ -188,7 +189,7 @@ Item {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: layer.ink = swatch.modelData
+                        onClicked: configManager.markupColor = String(swatch.modelData)
                     }
                 }
             }

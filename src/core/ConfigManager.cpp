@@ -372,6 +372,26 @@ void ConfigManager::setLibrarySourcesShown(bool shown)
     setValue(QStringLiteral("general"), QStringLiteral("librarySourcesShown"), shown);
 }
 
+QString ConfigManager::markupTool() const
+{
+    return value(QStringLiteral("general"), QStringLiteral("markupTool"), QStringLiteral("pen")).toString();
+}
+
+void ConfigManager::setMarkupTool(const QString& tool)
+{
+    setValue(QStringLiteral("general"), QStringLiteral("markupTool"), tool);
+}
+
+QString ConfigManager::markupColor() const
+{
+    return value(QStringLiteral("general"), QStringLiteral("markupColor"), QStringLiteral("#ffd84a")).toString();
+}
+
+void ConfigManager::setMarkupColor(const QString& color)
+{
+    setValue(QStringLiteral("general"), QStringLiteral("markupColor"), color);
+}
+
 QString ConfigManager::startPage() const
 {
     const QString page = value(QStringLiteral("general"), QStringLiteral("startPage")).toString();
