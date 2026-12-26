@@ -12,7 +12,7 @@ QString withoutPersonal(QString text, const QString& home, const QString& user);
 QString excerpt(const QString& log, int maxEncodedBytes);
 
 // Reports by mail go here. While it is empty, only GitHub is offered.
-inline constexpr const char* kMailAddress = "";
+inline constexpr const char* kMailAddress = "fragman.app@proton.me";
 
 // The bug form of the project with everything filled in.
 QUrl issueUrl(const QString& what, const QString& version, const QString& system, const QString& log);
