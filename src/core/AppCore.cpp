@@ -482,11 +482,10 @@ bool AppCore::initialize()
     m_gameSettingsTimer->setTimerType(Qt::CoarseTimer);
     m_gameSettingsTimer->setInterval(1000);
     connect(m_gameSettingsTimer, &QTimer::timeout, this, &AppCore::followGameSettings);
+    m_gameConfig = m_config->toCaptureConfig();
     connect(m_config.get(), &ConfigManager::gameSettingsChanged, this, [this]() {
         updateGameSettingsTimer();
-        if (!m_config->activeGame().isEmpty()) {
-            syncActiveCaptureConfig(true);
-        }
+        applyGameSettings();
         emit captureStateChanged();
     });
     updateGameSettingsTimer();

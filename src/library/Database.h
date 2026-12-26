@@ -77,6 +77,7 @@ public:
     bool setTitle(qint64 mediaId, const QString& title);
     int setGame(const QList<qint64>& mediaIds, const QString& gameName);
     bool setGameOfFile(const QString& filePath, const QString& gameName);
+    int clearBookmarks(qint64 mediaId);
     int assignAudioPrograms(qint64 sinceMs, qint64 untilMs, const QString& audioPrograms);
     // The file has already moved to newPath. A time of 0 takes the item out of the trash.
     bool setTrashed(qint64 mediaId, const QString& newPath, qint64 deletedAtMs);
@@ -95,7 +96,7 @@ public:
     int totalCount() const;
     qint64 totalSizeBytes() const;
 
-    int scanDirectory(const QString& outputDir, bool subfolderByGame);
+    int scanDirectory(const QString& outputDir, bool subfolderByGame, bool onlyOwnFiles = false);
     int pruneMissingFiles();
     QSet<qint64> allMediaIds() const;
 

@@ -864,6 +864,26 @@ void TestCapture::testGameSettingsFollowTheRunningGame()
     QVERIFY(!micOn());
     QCOMPARE(config->replayDurationSec(), 45);
 
+    // Volume and folder of the game, both back to the general ones once they are taken out.
+    const QString general = config->outputDirectory();
+    const QString folder = tempDir.filePath(QStringLiteral("only this game"));
+    config->setGameSetting(QStringLiteral("Mock Game"), QStringLiteral("gameGain"), -6);
+    config->setGameSetting(QStringLiteral("Mock Game"), QStringLiteral("folder"), folder);
+    QCOMPARE(config->toCaptureConfig().audioTracks[0].gainDb, -6.0);
+    QVERIFY(config->toCaptureConfig().audioTracks[0].enabled);
+    config->setGameSetting(QStringLiteral("Mock Game"), QStringLiteral("gameSound"), false);
+    QVERIFY(!config->toCaptureConfig().audioTracks[0].enabled);
+    QCOMPARE(config->gameSettings().first().toMap().value(QStringLiteral("game")).toString(), QStringLiteral("Mock Game"));
+    config->setGameSetting(QStringLiteral("Mock Game"), QStringLiteral("gameSound"), QVariant());
+    QCOMPARE(QString::fromStdString(config->toCaptureConfig().outputDirectory), folder);
+    QVERIFY(!config->toCaptureConfig().subfolderByGame);
+    QCOMPARE(config->outputDirectory(), general);
+    QCOMPARE(config->gameFolders(), QStringList{folder});
+    config->setGameSetting(QStringLiteral("Mock Game"), QStringLiteral("gameGain"), QVariant());
+    config->setGameSetting(QStringLiteral("Mock Game"), QStringLiteral("folder"), QVariant());
+    QCOMPARE(config->toCaptureConfig().audioTracks[0].gainDb, 0.0);
+    QCOMPARE(QString::fromStdString(config->toCaptureConfig().outputDirectory), general);
+
     // Switching to another window keeps them while the game runs.
     mock->activeProcessId = static_cast<unsigned long>(QCoreApplication::applicationPid());
     QTest::qWait(1500);

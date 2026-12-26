@@ -203,6 +203,8 @@ public:
     Q_INVOKABLE bool captureFullscreenScreenshot();
     Q_INVOKABLE bool captureRegionScreenshot();
     Q_INVOKABLE void rescanLibrary();
+    Q_INVOKABLE void playOsdSound();
+    Q_INVOKABLE void browseGameFolder(const QString& game);
 
     Q_INVOKABLE void setLowVramOptimization(bool enabled);
     Q_INVOKABLE void setDisableHwDecodeDuringGame(bool enabled);
@@ -305,7 +307,6 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
-    void playOsdSound();
     void checkDiskSpace();
     qint64 freeDiskBytes() const;
     QString gameInFront() const;
@@ -370,6 +371,8 @@ private:
     Options m_options;
     QString m_logFilePath;
     QString systemSummary() const;
+    void scanLibraryFolders();
+    void applyGameSettings();
     void storeRecommendedEncoding();
     QString recentLog() const;
     QString m_sqliteVersion;
@@ -390,6 +393,8 @@ private:
     std::unique_ptr<ExportQueue> m_exportQueue;
     std::unique_ptr<ClipMedia> m_clipMedia;
     std::unique_ptr<WindowKeys> m_windowKeys;
+    // What the settings of the game in front came to when they were last put to use.
+    CaptureConfig m_gameConfig;
     std::unique_ptr<Updater> m_updater;
 
     QStringList m_detectedEncoders;

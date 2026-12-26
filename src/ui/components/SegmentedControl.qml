@@ -14,6 +14,7 @@ Rectangle {
     property bool pillMode: true
     property int horizontalPad: 28
     signal selected(var value)
+    signal chosenAgain()
 
     readonly property bool visualFocus: control.activeFocus
 
@@ -88,6 +89,8 @@ Rectangle {
                     onClicked: {
                         if (!segItem.active) {
                             control.selected(segItem.modelData.value)
+                        } else {
+                            control.chosenAgain()
                         }
                     }
                 }

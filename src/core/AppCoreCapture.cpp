@@ -217,20 +217,33 @@ void AppCore::followGameSettings()
         }
     }
     m_gameClosed.invalidate();
-    const CaptureConfig before = m_config->toCaptureConfig();
+    m_gameConfig = m_config->toCaptureConfig();
     m_config->setActiveGame(game);
     updateGameSettingsTimer();
-    const CaptureConfig after = m_config->toCaptureConfig();
-    const bool sameSound = std::equal(before.audioTracks.begin(), before.audioTracks.end(), after.audioTracks.begin(),
-                                      [](const auto& a, const auto& b) { return a.enabled == b.enabled; });
-    if (sameSound && before.fps == after.fps && before.outputResolution == after.outputResolution &&
-        before.replayDurationSec == after.replayDurationSec) {
+    applyGameSettings();
+}
+
+void AppCore::applyGameSettings()
+{
+    const CaptureConfig before = m_gameConfig;
+    m_gameConfig = m_config->toCaptureConfig();
+    const CaptureConfig& after = m_gameConfig;
+    const auto same = [&](auto member) {
+        return std::equal(before.audioTracks.begin(), before.audioTracks.end(), after.audioTracks.begin(),
+                          [member](const auto& a, const auto& b) { return a.*member == b.*member; });
+    };
+    const bool restart = !same(&AudioTrackConfig::enabled) || before.fps != after.fps ||
+        before.outputResolution != after.outputResolution || before.replayDurationSec != after.replayDurationSec ||
+        before.outputDirectory != after.outputDirectory;
+    if (!restart && same(&AudioTrackConfig::gainDb)) {
         return;
     }
     if (m_logger) {
+        const QString game = m_config->activeGame();
         m_logger->info("Using the settings of '{}'.", game.isEmpty() ? std::string("every game") : game.toStdString());
     }
-    syncActiveCaptureConfig(true);
+    // A volume alone changes without emptying the buffer.
+    syncActiveCaptureConfig(restart);
     updateTrayMenuTexts();
     emit captureStateChanged();
 }
@@ -241,9 +254,9 @@ qint64 AppCore::freeDiskBytes() const
         return -1;
     }
     if (m_options.freeBytes) {
-        return m_options.freeBytes(m_config->outputDirectory());
+        return m_options.freeBytes(m_config->currentOutputDirectory());
     }
-    const QStorageInfo storage(m_config->outputDirectory());
+    const QStorageInfo storage(m_config->currentOutputDirectory());
     return storage.isValid() ? storage.bytesAvailable() : -1;
 }
 
@@ -644,7 +657,7 @@ void AppCore::announceReplaySaved()
         enforceStorageQuota();
     });
     const QString saveLocation = formatDisplaySaveLocation(
-        m_config ? m_config->outputDirectory() : QString{});
+        m_config ? m_config->currentOutputDirectory() : QString{});
     showOsdNotification(
         tr("Klip kaydedildi"),
         tr("%1 konumuna kaydedildi").arg(saveLocation),
@@ -686,7 +699,7 @@ void AppCore::reportCaptureError(const QString& title)
     if (m_logger) {
         m_logger->error("Capture error: {}", reason.empty() ? "no details from the backend" : reason);
     }
-    const QString outputDir = m_config ? m_config->outputDirectory() : QString{};
+    const QString outputDir = m_config ? m_config->currentOutputDirectory() : QString{};
     const QStorageInfo storage(outputDir);
     constexpr qint64 kLowSpaceBytes = 200ll * 1024 * 1024;
     const bool storageProblem = !QFileInfo(outputDir).isWritable() ||
@@ -839,6 +852,7 @@ void AppCore::syncActiveCaptureConfig(bool rearmReplayIfActive)
         return;
     }
     const CaptureConfig cfg = m_config->toCaptureConfig();
+    m_gameConfig = cfg;
 
     if (!m_options.enableNativeSystemIntegration) {
         if (!rearmReplayIfActive || !m_captureBackend->isReplayArmed() || m_captureBackend->isRecording()) {

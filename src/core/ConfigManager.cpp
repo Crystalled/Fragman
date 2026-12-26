@@ -84,6 +84,7 @@ QJsonObject ConfigManager::defaultConfigObject()
         {QStringLiteral("autoUpdate"), true},
         {QStringLiteral("confirmBeforeDelete"), true},
         {QStringLiteral("showNews"), true},
+        {QStringLiteral("librarySourcesShown"), true},
         {QStringLiteral("startPage"), QStringLiteral("home")},
         {QStringLiteral("libraryCardSize"), 1},
         {QStringLiteral("exportUseGpuFast"), false},
@@ -359,6 +360,16 @@ bool ConfigManager::confirmBeforeDelete() const
 bool ConfigManager::showNews() const
 {
     return value(QStringLiteral("general"), QStringLiteral("showNews"), true).toBool();
+}
+
+bool ConfigManager::librarySourcesShown() const
+{
+    return value(QStringLiteral("general"), QStringLiteral("librarySourcesShown"), true).toBool();
+}
+
+void ConfigManager::setLibrarySourcesShown(bool shown)
+{
+    setValue(QStringLiteral("general"), QStringLiteral("librarySourcesShown"), shown);
 }
 
 QString ConfigManager::startPage() const
@@ -637,6 +648,25 @@ int ConfigManager::currentReplaySec() const
     return std::clamp(activeGameSettings().value(QStringLiteral("replayDurationSec")).toInt(replayDurationSec()), 5, 600);
 }
 
+QString ConfigManager::currentOutputDirectory() const
+{
+    const QString folder = activeGameSettings().value(QStringLiteral("folder")).toString();
+    return !folder.isEmpty() && QDir().mkpath(folder) ? folder : outputDirectory();
+}
+
+QStringList ConfigManager::gameFolders() const
+{
+    QStringList folders;
+    const QJsonObject games = m_root.value(QStringLiteral("games")).toObject();
+    for (const QJsonValue& game : games) {
+        const QString folder = game.toObject().value(QStringLiteral("folder")).toString();
+        if (!folder.isEmpty() && !folders.contains(folder)) {
+            folders.append(folder);
+        }
+    }
+    return folders;
+}
+
 bool ConfigManager::hasGameSettings() const
 {
     return !m_root.value(QStringLiteral("games")).toObject().isEmpty();
@@ -826,9 +856,10 @@ bool ConfigManager::screenshotAutoCopy() const
 CaptureConfig ConfigManager::toCaptureConfig() const
 {
     CaptureConfig cfg;
-    cfg.outputDirectory = outputDirectory().toStdString();
+    cfg.outputDirectory = currentOutputDirectory().toStdString();
     cfg.filenameTemplate = value(QStringLiteral("storage"), QStringLiteral("filenameTemplate"), QStringLiteral("{game}_{date}_{time}")).toString().toStdString();
-    cfg.subfolderByGame = value(QStringLiteral("storage"), QStringLiteral("subfolderByGame"), false).toBool();
+    // A folder picked for one game needs no folder of the game inside.
+    cfg.subfolderByGame = subfolderByGame() && currentOutputDirectory() == outputDirectory();
     const QString capMethod = captureMethod().toLower();
     if (capMethod == QStringLiteral("game_capture")) {
         cfg.method = CaptureMethod::GameCaptureSignedHook;
@@ -891,7 +922,8 @@ CaptureConfig ConfigManager::toCaptureConfig() const
         } else {
             track.role = AudioTrackRole::Game;
         }
-        track.enabled = game.value(role).toBool(track.enabled);
+        track.enabled = game.value(track.role == AudioTrackRole::Game ? QStringLiteral("gameSound") : role).toBool(track.enabled);
+        track.gainDb = std::clamp(game.value(role + QStringLiteral("Gain")).toDouble(track.gainDb), -24.0, 12.0);
     }
 
     return cfg;

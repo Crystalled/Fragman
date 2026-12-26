@@ -95,7 +95,7 @@ void AppCore::setupLibrarySubsystem()
         QFileInfo(thumbDir).dir().filePath(QStringLiteral("waveforms")), this);
 
     if (m_options.scanLibraryOnStartup && m_config && m_database->isOpen()) {
-        m_database->scanDirectory(m_config->outputDirectory(), m_config->subfolderByGame());
+        scanLibraryFolders();
         m_database->pruneMissingFiles();
     }
     m_libraryModel->reload();
@@ -322,12 +322,21 @@ bool AppCore::captureRegionScreenshot()
     return true;
 }
 
+void AppCore::scanLibraryFolders()
+{
+    m_database->scanDirectory(m_config->outputDirectory(), m_config->subfolderByGame());
+    for (const QString& folder : m_config->gameFolders()) {
+        // May hold files of the user as well, which the storage limit must never reach.
+        m_database->scanDirectory(folder, false, true);
+    }
+}
+
 void AppCore::rescanLibrary()
 {
     if (!m_database || !m_database->isOpen() || !m_config) {
         return;
     }
-    m_database->scanDirectory(m_config->outputDirectory(), m_config->subfolderByGame());
+    scanLibraryFolders();
     m_database->pruneMissingFiles();
     applyReplayGames();
     if (m_libraryModel) {

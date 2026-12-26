@@ -562,6 +562,19 @@ void AppCore::browseOutputDirectory()
                       [this](const QString& path) { setOutputDirectory(path); });
 }
 
+void AppCore::browseGameFolder(const QString& game)
+{
+    if (!m_config) {
+        return;
+    }
+    file_picker::open(this, m_mainWindow, {tr("Kayıt Klasörü Seç"), m_config->outputDirectory(), {}, {}},
+                      [this, game](const QString& path) {
+                          if (!path.trimmed().isEmpty()) {
+                              m_config->setGameSetting(game, QStringLiteral("folder"), QDir::cleanPath(path.trimmed()));
+                          }
+                      });
+}
+
 void AppCore::setQuotaEnabled(bool enabled)
 {
     if (!m_config) {

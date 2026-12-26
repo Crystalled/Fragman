@@ -214,14 +214,14 @@ Item {
             return qsTr("Sohbet")
         if (role === "mic")
             return qsTr("Mikrofon")
-        return qsTr("Sistem")
+        return qsTr("Diğer sesler")
     }
 
     function trackDescription(role) {
         if (role === "game")
             return qsTr("Aktif oyunun veya tam ekran uygulamanın sesi.")
         if (role === "chat")
-            return qsTr("Discord ve diğer sesli sohbet uygulamalarının sesi.")
+            return qsTr("Sesli sohbet uygulamalarındaki konuşmalar.")
         if (role === "mic")
             return qsTr("Seçili mikrofon girişi.")
         return qsTr("Tarayıcı, müzik ve diğer masaüstü sesleri.")
@@ -335,8 +335,8 @@ Item {
 
     readonly property var fontOptions: {
         var candidates = Qt.platform.os === "windows"
-            ? ["Barlow", "Segoe UI", "Segoe UI Variable", "Inter", "Bahnschrift", "Calibri", "Trebuchet MS", "Consolas", "Cascadia Mono"]
-            : ["Barlow", "Inter", "Noto Sans", "DejaVu Sans", "Liberation Sans", "Cantarell", "Adwaita Sans", "JetBrains Mono", "Hack"]
+            ? ["Barlow", "Segoe UI", "Segoe UI Variable", "Inter", "Bahnschrift"]
+            : ["Barlow", "Inter", "Noto Sans", "Cantarell", "Adwaita Sans"]
         var installed = Qt.fontFamilies()
         var current = configManager.fontFamily
         var names = candidates.filter(function(name) { return name === current || installed.indexOf(name) >= 0 })
@@ -439,6 +439,70 @@ Item {
                 text: panel.heading
                 font: appCore.titleFont(24)
                 color: Theme.ink
+            }
+        }
+    }
+
+    // A volume between -24 and +12 dB with a button that takes it back.
+    component GainControl: RowLayout {
+        id: gainControl
+
+        property real gainDb: 0
+        property bool changed: Math.round(gainSlider.value) !== 0
+        property string resetTip: qsTr("0 dB'ye sıfırla")
+
+        signal chosen(real gainDb)
+        signal resetRequested()
+
+        spacing: 12
+
+        DarkSlider {
+            id: gainSlider
+
+            Layout.preferredWidth: 136
+            from: -24
+            to: 12
+            stepSize: 1
+            notchPosition: 24.0 / 36.0
+
+            Binding {
+                target: gainSlider
+                property: "value"
+                value: gainControl.gainDb
+                when: !gainSlider.pressed
+                restoreMode: Binding.RestoreNone
+            }
+
+            onPressedChanged: if (!pressed) gainControl.chosen(Math.round(value))
+            onMoved: if (!pressed) gainControl.chosen(Math.round(value))
+        }
+
+        Rectangle {
+            implicitHeight: 26
+            implicitWidth: Math.max(60, gainText.implicitWidth + 16)
+            radius: Theme.pillRadius
+            color: gainResetMouse.containsMouse ? Theme.surfaceRaised : Theme.surfaceHover
+
+            DarkToolTip {
+                targetHovered: gainResetMouse.containsMouse
+                preferAbove: true
+                text: gainControl.resetTip
+            }
+
+            Text {
+                id: gainText
+                anchors.centerIn: parent
+                text: view.formatGainDb(gainSlider.value)
+                font: appCore.monoFont(11, false, 0.0, true)
+                color: gainControl.changed ? Theme.primary : Theme.mute
+            }
+
+            MouseArea {
+                id: gainResetMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: gainControl.resetRequested()
             }
         }
     }
@@ -981,7 +1045,7 @@ Item {
 
                 SettingRow {
                     titleText: qsTr("HDR yakalama")
-                    descriptionText: qsTr("Ekranın HDR modu açıksa klipler HDR kaydedilir. HDR klipler Discord gibi yerlerde soluk görünebilir; paylaşacaksan kapalı tut.")
+                    descriptionText: qsTr("Ekranın HDR modu açıksa klipler HDR kaydedilir. HDR desteklemeyen uygulamalarda renkler soluk görünebilir.")
 
                     ToggleSwitch {
                         checked: configManager.hdrEnabled
@@ -994,7 +1058,7 @@ Item {
                 RowDivider {}
 
                 SettingRow {
-                    titleText: qsTr("Oyun performans modu")
+                    titleText: qsTr("Yüksek performans modu")
                     descriptionText: qsTr("Oyun FPS'ini korumak için yakalamanın ekran kartı kullanımını en aza indirir.")
 
                     ToggleSwitch {
@@ -1104,63 +1168,10 @@ Item {
                                     }
                                 }
 
-                                DarkSlider {
-                                    id: gainSlider
-
-                                    Layout.preferredWidth: 136
-                                    from: -24
-                                    to: 12
-                                    stepSize: 1
-                                    notchPosition: 24.0 / 36.0
-
-                                    Binding {
-                                        target: gainSlider
-                                        property: "value"
-                                        value: trackDelegate.modelData.gainDb
-                                        when: !gainSlider.pressed
-                                        restoreMode: Binding.RestoreNone
-                                    }
-
-                                    onPressedChanged: {
-                                        if (!pressed) {
-                                            appCore.setAudioTrackGainDb(trackDelegate.modelData.index, Math.round(value))
-                                        }
-                                    }
-                                    onMoved: {
-                                        if (!pressed) {
-                                            appCore.setAudioTrackGainDb(trackDelegate.modelData.index, Math.round(value))
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    id: gainResetPill
-                                    implicitHeight: 26
-                                    implicitWidth: Math.max(60, gainText.implicitWidth + 16)
-                                    radius: Theme.pillRadius
-                                    color: gainResetMouse.containsMouse ? Theme.surfaceRaised : Theme.surfaceHover
-
-                                    DarkToolTip {
-                                        targetHovered: gainResetMouse.containsMouse
-                                        preferAbove: true
-                                        text: qsTr("0 dB'ye sıfırla")
-                                    }
-
-                                    Text {
-                                        id: gainText
-                                        anchors.centerIn: parent
-                                        text: view.formatGainDb(gainSlider.value)
-                                        font: appCore.monoFont(11, false, 0.0, true)
-                                        color: Math.round(gainSlider.value) === 0 ? Theme.mute : Theme.primary
-                                    }
-
-                                    MouseArea {
-                                        id: gainResetMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: appCore.setAudioTrackGainDb(trackDelegate.modelData.index, 0)
-                                    }
+                                GainControl {
+                                    gainDb: trackDelegate.modelData.gainDb
+                                    onChosen: function(gainDb) { appCore.setAudioTrackGainDb(trackDelegate.modelData.index, gainDb) }
+                                    onResetRequested: appCore.setAudioTrackGainDb(trackDelegate.modelData.index, 0)
                                 }
                             }
                         }
@@ -1228,11 +1239,21 @@ Item {
                             parts.push(view.labelOf(view.outputResolutionOptions, gamePanel.settings.outputResolution))
                         if (gamePanel.settings.fps !== undefined)
                             parts.push(qsTr("%1 fps").arg(gamePanel.settings.fps))
-                        for (const role of ["chat", "mic", "system"]) {
-                            if (gamePanel.settings[role] !== undefined)
-                                parts.push(view.trackTitle(role) + ": " + view.labelOf(view.switchOptions, gamePanel.settings[role]))
+                        for (const role of ["game", "chat", "system", "mic"]) {
+                            const on = gamePanel.settings[gamePanel.switchKey(role)]
+                            if (on !== undefined)
+                                parts.push(view.trackTitle(role) + ": " + view.labelOf(view.switchOptions, on))
+                            if (on !== false && gamePanel.settings[role + "Gain"] !== undefined)
+                                parts.push(view.trackTitle(role) + ": " + view.formatGainDb(gamePanel.settings[role + "Gain"]))
                         }
+                        if (gamePanel.settings.folder !== undefined)
+                            parts.push(gamePanel.settings.folder)
                         return parts.length > 0 ? parts.join(" · ") : qsTr("Genel ayarlar kullanılıyor")
+                    }
+
+                    // "game" holds the name of the game.
+                    function switchKey(role) {
+                        return role === "game" ? "gameSound" : role
                     }
 
                     function valueOf(key) {
@@ -1309,42 +1330,84 @@ Item {
                         RowDivider {}
 
                         SettingRow {
-                            titleText: view.trackTitle("chat")
+                            titleText: qsTr("Kayıt konumu")
+                            descriptionText: gamePanel.settings.folder || qsTr("Genel kayıt klasörü kullanılıyor.")
 
-                            SegmentedControl {
-                                controlRadius: view.controlRadius
-                                horizontalPad: 20
-                                options: view.withGeneral(view.switchOptions)
-                                currentValue: gamePanel.valueOf("chat")
-                                onSelected: function(value) { gamePanel.store("chat", value) }
+                            ActionBtn {
+                                visible: gamePanel.settings.folder !== undefined
+                                text: qsTr("Genel klasöre dön")
+                                onClicked: gamePanel.store("folder", "")
+                            }
+
+                            ActionBtn {
+                                objectName: "gameFolder"
+                                text: qsTr("Değiştir")
+                                onClicked: appCore.browseGameFolder(gamePanel.settings.game)
                             }
                         }
 
-                        RowDivider {}
+                        Repeater {
+                            model: ["game", "chat", "system", "mic"]
 
-                        SettingRow {
-                            titleText: view.trackTitle("mic")
+                            delegate: ColumnLayout {
+                                id: gameTrack
 
-                            SegmentedControl {
-                                controlRadius: view.controlRadius
-                                horizontalPad: 20
-                                options: view.withGeneral(view.switchOptions)
-                                currentValue: gamePanel.valueOf("mic")
-                                onSelected: function(value) { gamePanel.store("mic", value) }
-                            }
-                        }
+                                required property string modelData
+                                readonly property string switchKey: gamePanel.switchKey(gameTrack.modelData)
+                                readonly property string gainKey: gameTrack.modelData + "Gain"
+                                readonly property var general: configManager.audioTracks.find(track => track.role === gameTrack.modelData)
+                                                               || ({ enabled: false, gainDb: 0 })
+                                readonly property bool on: gamePanel.settings[gameTrack.switchKey] === undefined
+                                    ? gameTrack.general.enabled : gamePanel.settings[gameTrack.switchKey]
 
-                        RowDivider {}
+                                Layout.fillWidth: true
+                                spacing: 0
 
-                        SettingRow {
-                            titleText: view.trackTitle("system")
+                                RowDivider {}
 
-                            SegmentedControl {
-                                controlRadius: view.controlRadius
-                                horizontalPad: 20
-                                options: view.withGeneral(view.switchOptions)
-                                currentValue: gamePanel.valueOf("system")
-                                onSelected: function(value) { gamePanel.store("system", value) }
+                                SettingRow {
+                                    titleText: view.trackTitle(gameTrack.modelData)
+                                    descriptionText: view.trackDescription(gameTrack.modelData)
+
+                                    SegmentedControl {
+                                        controlRadius: view.controlRadius
+                                        horizontalPad: 20
+                                        options: view.withGeneral(view.switchOptions)
+                                        currentValue: gamePanel.valueOf(gameTrack.switchKey)
+                                        onSelected: function(value) { gamePanel.store(gameTrack.switchKey, value) }
+                                    }
+                                }
+
+                                RowLayout {
+                                    visible: gameTrack.on
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: 24
+                                    Layout.rightMargin: 24
+                                    Layout.bottomMargin: 14
+                                    spacing: 12
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: gainOfGame.changed ? qsTr("Ses düzeyi, bu oyuna özel") : qsTr("Ses düzeyi, genel ayar")
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 14
+                                        color: Theme.mute
+                                        elide: Text.ElideRight
+                                    }
+
+                                    GainControl {
+                                        id: gainOfGame
+                                        objectName: "gameGain_" + gameTrack.modelData
+                                        changed: gamePanel.settings[gameTrack.gainKey] !== undefined
+                                        gainDb: changed ? gamePanel.settings[gameTrack.gainKey] : gameTrack.general.gainDb
+                                        resetTip: qsTr("Genel ayara dön")
+                                        onChosen: function(gainDb) {
+                                            if (changed || gainDb !== Math.round(gameTrack.general.gainDb))
+                                                gamePanel.store(gameTrack.gainKey, gainDb)
+                                        }
+                                        onResetRequested: gamePanel.store(gameTrack.gainKey, "")
+                                    }
+                                }
                             }
                         }
                     }
@@ -1703,7 +1766,7 @@ Item {
                     titleText: qsTr("Bildirim sesi")
                     descriptionText: configManager.osdSound === "file"
                         ? qsTr("Seçili ses: %1").arg(view.fileNameFromPath(configManager.osdSoundPath))
-                        : qsTr("Seçince bir kez çalar.")
+                        : qsTr("Seçilen ses çalınır, yeniden dinlemek için tekrar tıklanabilir.")
 
                     ActionBtn {
                         visible: configManager.osdSound === "file"
@@ -1717,6 +1780,7 @@ Item {
                         options: view.osdSoundOptions
                         currentValue: configManager.osdSound
                         onSelected: function(val) { appCore.setOsdSound(val) }
+                        onChosenAgain: appCore.playOsdSound()
                     }
                 }
 
@@ -2018,7 +2082,7 @@ Item {
 
             Panel {
                 SettingRow {
-                    titleText: qsTr("Sistemle başlat")
+                    titleText: qsTr("Açılışta başlat")
                     descriptionText: qsTr("Bilgisayar açıldığında uygulamayı arka planda hazır başlatır.")
 
                     ToggleSwitch {
@@ -2046,7 +2110,7 @@ Item {
                 RowDivider {}
 
                 SettingRow {
-                    titleText: qsTr("Tepside başlat")
+                    titleText: qsTr("Arka planda başlat")
                     descriptionText: qsTr("Uygulama açılışında pencere göstermeden doğrudan sistem tepsisinde başlar.")
 
                     ToggleSwitch {
@@ -2300,8 +2364,8 @@ Item {
                 Text {
                     anchors.right: parent.right
                     text: configManager.targetClipSizeMb > 0
-                        ? qsTr("%1 saniyelik klip, en fazla").arg(configManager.replayDurationSec)
-                        : qsTr("%1 saniyelik klip, yaklaşık").arg(configManager.replayDurationSec)
+                        ? qsTr("%1 saniyelik klip için en fazla").arg(configManager.replayDurationSec)
+                        : qsTr("yaklaşık %1 saniyelik klip").arg(configManager.replayDurationSec)
                     font.family: Theme.fontSans
                     font.pixelSize: 15
                     color: Theme.mute

@@ -24,6 +24,7 @@ class ConfigManager : public QObject {
     Q_PROPERTY(bool autoUpdate READ autoUpdate NOTIFY generalChanged)
     Q_PROPERTY(bool confirmBeforeDelete READ confirmBeforeDelete NOTIFY generalChanged)
     Q_PROPERTY(bool showNews READ showNews NOTIFY generalChanged)
+    Q_PROPERTY(bool librarySourcesShown READ librarySourcesShown WRITE setLibrarySourcesShown NOTIFY generalChanged)
     Q_PROPERTY(QString startPage READ startPage NOTIFY generalChanged)
     Q_PROPERTY(int libraryCardSize READ libraryCardSize NOTIFY generalChanged)
     Q_PROPERTY(bool exportUseGpuFast READ exportUseGpuFast NOTIFY generalChanged)
@@ -90,6 +91,8 @@ public:
     bool autoUpdate() const;
     bool confirmBeforeDelete() const;
     bool showNews() const;
+    bool librarySourcesShown() const;
+    void setLibrarySourcesShown(bool shown);
     QString startPage() const;
     int libraryCardSize() const;
     bool exportUseGpuFast() const;
@@ -127,6 +130,9 @@ public:
 
     bool hideDesktop() const;
     int currentReplaySec() const;
+    // Where clips and recordings go right now; the general folder when the one of the game is out of reach.
+    QString currentOutputDirectory() const;
+    QStringList gameFolders() const;
     QString activeGame() const { return m_activeGame; }
     QVariantList gameSettings() const;
     bool hasGameSettings() const;

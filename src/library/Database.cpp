@@ -894,7 +894,7 @@ void Database::adoptTrash(const QString& outputDir, bool subfolderByGame)
     }
 }
 
-int Database::scanDirectory(const QString& outputDir, bool subfolderByGame)
+int Database::scanDirectory(const QString& outputDir, bool subfolderByGame, bool onlyOwnFiles)
 {
     if (outputDir.isEmpty()) {
         return 0;
@@ -937,7 +937,9 @@ int Database::scanDirectory(const QString& outputDir, bool subfolderByGame)
 
     QList<MediaItem> pendingItems;
     QList<QPair<qint64, qint64>> resized;
-    QDirIterator it(outputDir, filters, QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
+    QDirIterator it(outputDir, filters, QDir::Files | QDir::Readable,
+                    onlyOwnFiles ? QDirIterator::NoIteratorFlags : QDirIterator::Subdirectories);
+    static const QRegularExpression ownName(QStringLiteral("_\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}"));
     while (it.hasNext()) {
         const QString filePath = it.next();
         if (filePath.contains(QStringLiteral("/.thumbs/")) ||
@@ -947,6 +949,9 @@ int Database::scanDirectory(const QString& outputDir, bool subfolderByGame)
         }
 
         const QFileInfo info(filePath);
+        if (onlyOwnFiles && !ownName.match(info.completeBaseName()).hasMatch()) {
+            continue;
+        }
         const QString absPath = info.absoluteFilePath();
         const qint64 fileSize = info.size();
         if (fileSize <= 0) {
@@ -1177,6 +1182,19 @@ bool Database::deleteBookmark(qint64 bookmarkId)
     const bool ok = (sqlite3_step(stmt) == SQLITE_DONE) && (sqlite3_changes(m_db) > 0);
     sqlite3_finalize(stmt);
     return ok;
+}
+
+int Database::clearBookmarks(qint64 mediaId)
+{
+    QMutexLocker locker(&m_mutex);
+    sqlite3_stmt* stmt = nullptr;
+    if (!m_db || sqlite3_prepare_v2(m_db, "DELETE FROM bookmarks WHERE media_id = ?1;", -1, &stmt, nullptr) != SQLITE_OK) {
+        return 0;
+    }
+    sqlite3_bind_int64(stmt, 1, mediaId);
+    const int removed = sqlite3_step(stmt) == SQLITE_DONE ? sqlite3_changes(m_db) : 0;
+    sqlite3_finalize(stmt);
+    return removed;
 }
 
 QList<BookmarkItem> Database::bookmarksForMedia(qint64 mediaId) const
