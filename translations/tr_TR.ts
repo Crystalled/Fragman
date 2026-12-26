@@ -461,12 +461,6 @@
         <translation>Mikrofon</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/EditorView.qml" line="48"/>
-        <location filename="../src/ui/views/EditorView.qml" line="51"/>
-        <source>Sistem sesi</source>
-        <translation>Sistem sesi</translation>
-    </message>
-    <message>
         <location filename="../src/ui/views/EditorView.qml" line="651"/>
         <source>Tam ekrandan çık</source>
         <translation>Tam ekrandan çık</translation>
@@ -581,6 +575,12 @@
         <location filename="../src/ui/views/EditorView.qml" line="799"/>
         <source>İptal</source>
         <translation>İptal</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/views/EditorView.qml" line="48"/>
+        <location filename="../src/ui/views/EditorView.qml" line="51"/>
+        <source>Diğer sesler</source>
+        <translation>Diğer sesler</translation>
     </message>
     <message>
         <location filename="../src/ui/views/EditorView.qml" line="1101"/>
@@ -791,152 +791,158 @@
 <context>
     <name>HomeView</name>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="190"/>
+        <location filename="../src/ui/views/HomeView.qml" line="201"/>
         <source>Kayıt kullanılamıyor</source>
         <translation>Kayıt kullanılamıyor</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="191"/>
+        <location filename="../src/ui/views/HomeView.qml" line="202"/>
         <source>Anlık tekrar açık</source>
         <translation>Anlık tekrar açık</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="191"/>
+        <location filename="../src/ui/views/HomeView.qml" line="202"/>
         <source>Anlık tekrar kapalı</source>
         <translation>Anlık tekrar kapalı</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="200"/>
+        <location filename="../src/ui/views/HomeView.qml" line="211"/>
         <source>Son %1 saniye hazır. Oyundayken %2 ile kaydet.</source>
         <translation>Son %1 saniye hazır. Oyundayken %2 ile kaydet.</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="231"/>
+        <location filename="../src/ui/views/HomeView.qml" line="242"/>
         <source>Kaydı durdur</source>
         <translation>Kaydı durdur</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="231"/>
+        <location filename="../src/ui/views/HomeView.qml" line="242"/>
         <source>Kaydı başlat</source>
         <translation>Kaydı başlat</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="237"/>
+        <location filename="../src/ui/views/HomeView.qml" line="248"/>
         <source>Tekrarı kapat</source>
         <translation>Tekrarı kapat</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="237"/>
+        <location filename="../src/ui/views/HomeView.qml" line="248"/>
         <source>Tekrarı aç</source>
         <translation>Tekrarı aç</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="243"/>
+        <location filename="../src/ui/views/HomeView.qml" line="254"/>
         <source>Son %1 sn’yi kaydet</source>
         <translation>Son %1 sn’yi kaydet</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="270"/>
+        <location filename="../src/ui/views/HomeView.qml" line="281"/>
         <source>Henüz klip yok</source>
         <translation>Henüz klip yok</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="271"/>
+        <location filename="../src/ui/views/HomeView.qml" line="282"/>
         <source>Son oturum</source>
         <translation>Son oturum</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="68"/>
+        <location filename="../src/ui/views/HomeView.qml" line="79"/>
         <source>%1 klip</source>
         <translation>%1 klip</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="68"/>
+        <location filename="../src/ui/views/HomeView.qml" line="79"/>
         <source>1 klip</source>
         <translation>1 klip</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="202"/>
+        <location filename="../src/ui/views/HomeView.qml" line="213"/>
         <source>Son %1 saniye hazır. Kaydetmek için ayarlardan bir kısayol seç.</source>
         <translation>Son %1 saniye hazır. Kaydetmek için ayarlardan bir kısayol seç.</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="291"/>
+        <location filename="../src/ui/views/HomeView.qml" line="302"/>
         <source>Oyundayken %1 tuşlarına bas, son %2 saniye buraya gelir.</source>
         <translation>Oyundayken %1 tuşlarına bas, son %2 saniye buraya gelir.</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="293"/>
+        <location filename="../src/ui/views/HomeView.qml" line="304"/>
         <source>Klip kaydetmek için ayarlardan bir kısayol seç.</source>
         <translation>Klip kaydetmek için ayarlardan bir kısayol seç.</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="352"/>
-        <location filename="../src/ui/views/HomeView.qml" line="439"/>
+        <location filename="../src/ui/views/HomeView.qml" line="363"/>
+        <location filename="../src/ui/views/HomeView.qml" line="462"/>
         <source>Favorilerden çıkar</source>
         <translation>Favorilerden çıkar</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="352"/>
-        <location filename="../src/ui/views/HomeView.qml" line="439"/>
+        <location filename="../src/ui/views/HomeView.qml" line="363"/>
+        <location filename="../src/ui/views/HomeView.qml" line="462"/>
         <source>Favorilere ekle</source>
         <translation>Favorilere ekle</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="358"/>
-        <location filename="../src/ui/views/HomeView.qml" line="359"/>
-        <location filename="../src/ui/views/HomeView.qml" line="433"/>
+        <location filename="../src/ui/views/HomeView.qml" line="369"/>
+        <location filename="../src/ui/views/HomeView.qml" line="450"/>
+        <source>Masaüstüne kaydet</source>
+        <translation>Masaüstüne kaydet</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/views/HomeView.qml" line="375"/>
+        <location filename="../src/ui/views/HomeView.qml" line="376"/>
+        <location filename="../src/ui/views/HomeView.qml" line="456"/>
         <source>Kırp</source>
         <translation>Kırp</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="366"/>
+        <location filename="../src/ui/views/HomeView.qml" line="383"/>
         <source>Kopyalandı</source>
         <translation>Kopyalandı</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="366"/>
-        <location filename="../src/ui/views/HomeView.qml" line="427"/>
+        <location filename="../src/ui/views/HomeView.qml" line="383"/>
+        <location filename="../src/ui/views/HomeView.qml" line="444"/>
         <source>Klibi kopyala</source>
         <translation>Klibi kopyala</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="451"/>
+        <location filename="../src/ui/views/HomeView.qml" line="474"/>
         <source>%1 klip daha</source>
         <translation>%1 klip daha</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="451"/>
+        <location filename="../src/ui/views/HomeView.qml" line="474"/>
         <source>1 klip daha</source>
         <translation>1 klip daha</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="468"/>
+        <location filename="../src/ui/views/HomeView.qml" line="491"/>
         <source>Oturumlar</source>
         <translation>Oturumlar</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="525"/>
+        <location filename="../src/ui/views/HomeView.qml" line="548"/>
         <source>Depolama</source>
         <translation>Depolama</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="527"/>
+        <location filename="../src/ui/views/HomeView.qml" line="550"/>
         <source>%1 boş</source>
         <translation>%1 boş</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="533"/>
+        <location filename="../src/ui/views/HomeView.qml" line="556"/>
         <source>Klipler ve görüntüler %1</source>
         <translation>Klipler ve görüntüler %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="558"/>
+        <location filename="../src/ui/views/HomeView.qml" line="581"/>
         <source>Son görüntüler</source>
         <translation>Son görüntüler</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/HomeView.qml" line="564"/>
+        <location filename="../src/ui/views/HomeView.qml" line="587"/>
         <source>Tümünü gör</source>
         <translation>Tümünü gör</translation>
     </message>
@@ -2466,12 +2472,12 @@
         <translation>Mikrofon</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2367"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2403"/>
         <source>%1 saniyelik klip için en fazla</source>
         <translation>%1 saniyelik klip için en fazla</translation>
     </message>
     <message>
-        <location filename="../src/ui/views/SettingsView.qml" line="2368"/>
+        <location filename="../src/ui/views/SettingsView.qml" line="2404"/>
         <source>yaklaşık %1 saniyelik klip</source>
         <translation>yaklaşık %1 saniyelik klip</translation>
     </message>
@@ -3096,21 +3102,26 @@
     <name>fragman::AppCore</name>
     <message>
         <location filename="../src/core/AppCoreCapture.cpp" line="442"/>
-        <location filename="../src/core/AppCoreOsd.cpp" line="290"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="293"/>
         <source>Yer imi eklendi</source>
         <translation>Yer imi eklendi</translation>
     </message>
     <message>
         <location filename="../src/core/AppCoreLibrary.cpp" line="86"/>
-        <location filename="../src/core/AppCoreOsd.cpp" line="291"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="294"/>
         <source>Dışa aktarma tamamlandı</source>
         <translation>Dışa aktarma tamamlandı</translation>
     </message>
     <message>
         <location filename="../src/core/AppCoreLibrary.cpp" line="91"/>
-        <location filename="../src/core/AppCoreOsd.cpp" line="293"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="296"/>
         <source>Dışa aktarma hatası</source>
         <translation>Dışa aktarma hatası</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="98"/>
+        <source>Masaüstüne kaydedilemedi</source>
+        <translation>Masaüstüne kaydedilemedi</translation>
     </message>
     <message>
         <location filename="../src/core/AppCoreWindow.cpp" line="334"/>
@@ -3163,13 +3174,13 @@
         <translation>Donanım kodlayıcısı bulunamadı; işlemciyle kodlama önerilir.</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="285"/>
-        <location filename="../src/core/AppCoreOsd.cpp" line="288"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="289"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="291"/>
         <source>Ekran görüntüsü kaydedildi</source>
         <translation>Ekran görüntüsü kaydedildi</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreLibrary.cpp" line="314"/>
+        <location filename="../src/core/AppCoreLibrary.cpp" line="318"/>
         <source>Seçili alan kaydedildi</source>
         <translation>Seçili alan kaydedildi</translation>
     </message>
@@ -3183,14 +3194,14 @@
         <location filename="../src/core/AppCoreCapture.cpp" line="553"/>
         <location filename="../src/core/AppCoreCapture.cpp" line="610"/>
         <location filename="../src/core/AppCoreCapture.cpp" line="1232"/>
-        <location filename="../src/core/AppCoreOsd.cpp" line="294"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="297"/>
         <source>Anlık Tekrar kapalı</source>
         <translation>Anlık Tekrar kapalı</translation>
     </message>
     <message>
         <location filename="../src/core/AppCoreCapture.cpp" line="568"/>
         <location filename="../src/core/AppCoreCapture.cpp" line="1207"/>
-        <location filename="../src/core/AppCoreOsd.cpp" line="274"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="276"/>
         <source>Anlık Tekrar açık</source>
         <translation>Anlık Tekrar açık</translation>
     </message>
@@ -3232,7 +3243,7 @@
         <translation>Kayıt başlatılamadı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreOsd.cpp" line="265"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="267"/>
         <source>Ses dosyaları</source>
         <translation>Ses dosyaları</translation>
     </message>
@@ -3259,7 +3270,7 @@
     </message>
     <message>
         <location filename="../src/core/AppCoreCapture.cpp" line="662"/>
-        <location filename="../src/core/AppCoreOsd.cpp" line="287"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="290"/>
         <source>Klip kaydedildi</source>
         <translation>Klip kaydedildi</translation>
     </message>
@@ -3366,7 +3377,7 @@
     </message>
     <message>
         <location filename="../src/core/AppCoreCapture.cpp" line="792"/>
-        <location filename="../src/core/AppCoreOsd.cpp" line="289"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="292"/>
         <source>Kayıt başladı</source>
         <translation>Kayıt başladı</translation>
     </message>
@@ -3377,30 +3388,30 @@
         <translation>Kayıt Klasörü Seç</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreOsd.cpp" line="265"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="267"/>
         <source>Bildirim Sesi Seç (.wav)</source>
         <translation>Bildirim Sesi Seç (.wav)</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreOsd.cpp" line="275"/>
-        <location filename="../src/core/AppCoreOsd.cpp" line="287"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="277"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="290"/>
         <source>Son %1 sn</source>
         <translation>Son %1 sn</translation>
     </message>
     <message>
         <location filename="../src/core/AppCoreCapture.cpp" line="330"/>
-        <location filename="../src/core/AppCoreOsd.cpp" line="292"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="295"/>
         <source>Disk alanı azalıyor</source>
         <translation>Disk alanı azalıyor</translation>
     </message>
     <message>
         <location filename="../src/core/AppCoreCapture.cpp" line="331"/>
-        <location filename="../src/core/AppCoreOsd.cpp" line="292"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="295"/>
         <source>%1 GB boş alan kaldı</source>
         <translation>%1 GB boş alan kaldı</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreOsd.cpp" line="293"/>
+        <location filename="../src/core/AppCoreOsd.cpp" line="296"/>
         <source>Kodlayıcı başlatılamadı</source>
         <translation>Kodlayıcı başlatılamadı</translation>
     </message>

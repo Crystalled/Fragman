@@ -23,6 +23,7 @@
 #include <QImage>
 #include <QProcess>
 #include <QSaveFile>
+#include <QStandardPaths>
 #include <QUrl>
 
 #include <algorithm>
@@ -113,6 +114,7 @@ ClipMedia::ClipMedia(Database* db, ExportQueue* exports, LibraryModel* library, 
 {
     m_pool.setMaxThreadCount(1);
     m_posterPool.setMaxThreadCount(1);
+    m_savePool.setMaxThreadCount(1);
     if (!m_exports) {
         return;
     }
@@ -138,6 +140,7 @@ ClipMedia::ClipMedia(Database* db, ExportQueue* exports, LibraryModel* library, 
 
 ClipMedia::~ClipMedia()
 {
+    m_savePool.waitForDone();
     m_stopping = true;
     m_pool.clear();
     m_posterPool.clear();
@@ -338,6 +341,32 @@ void ClipMedia::copyMedia(qint64 mediaId)
     }
     m_library->copyFileToClipboard(item->filePath, item->mediaType);
     emit copied(mediaId);
+}
+
+void ClipMedia::saveCopy(qint64 mediaId, const QString& folder)
+{
+    const std::optional<MediaItem> item = m_db ? m_db->getById(mediaId) : std::nullopt;
+    const QDir target(folder.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DesktopLocation) : folder);
+    if (!item || !QFileInfo::exists(item->filePath) || !target.exists()) {
+        emit copySaveFailed(mediaId);
+        return;
+    }
+    // Recordings can be many gigabytes.
+    m_savePool.start([this, mediaId, target, source = item->filePath]() {
+        const QFileInfo info(source);
+        QString path = target.filePath(info.fileName());
+        for (int n = 2; QFileInfo::exists(path); ++n) {
+            path = target.filePath(QStringLiteral("%1 (%2).%3").arg(info.completeBaseName()).arg(n).arg(info.suffix()));
+        }
+        const bool saved = QFile::copy(source, path);
+        QMetaObject::invokeMethod(this, [this, mediaId, saved]() {
+            if (saved) {
+                emit copySaved(mediaId);
+            } else {
+                emit copySaveFailed(mediaId);
+            }
+        }, Qt::QueuedConnection);
+    });
 }
 
 void ClipMedia::copyRange(qint64 mediaId, qint64 startMs, qint64 endMs, int targetSizeMb)

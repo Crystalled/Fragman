@@ -45,10 +45,10 @@ Item {
         case "Game Audio": return qsTr("Oyun sesi")
         case "Chat Audio": return qsTr("Sohbet sesi")
         case "Microphone": return qsTr("Mikrofon")
-        case "System Audio": return qsTr("Sistem sesi")
+        case "System Audio": return qsTr("Diğer sesler")
         }
         if (title.startsWith("System Audio "))
-            return qsTr("Sistem sesi") + title.slice(12)
+            return qsTr("Diğer sesler") + title.slice(12)
         return title.length > 0 ? title : qsTr("Ses izi %1").arg(index + 1)
     }
 

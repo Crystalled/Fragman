@@ -94,6 +94,10 @@ void AppCore::setupLibrarySubsystem()
         m_database.get(), m_exportQueue.get(), m_libraryModel.get(),
         QFileInfo(thumbDir).dir().filePath(QStringLiteral("waveforms")), this);
 
+    connect(m_clipMedia.get(), &ClipMedia::copySaveFailed, this, [this](qint64) {
+        showOsdNotification(tr("Masaüstüne kaydedilemedi"), QString(), QStringLiteral("error"));
+    });
+
     if (m_options.scanLibraryOnStartup && m_config && m_database->isOpen()) {
         scanLibraryFolders();
         m_database->pruneMissingFiles();

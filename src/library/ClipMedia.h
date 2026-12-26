@@ -46,6 +46,8 @@ public:
     Q_INVOKABLE void loadPoster(qint64 mediaId);
     Q_INVOKABLE void copyRange(qint64 mediaId, qint64 startMs, qint64 endMs, int targetSizeMb = 0);
     Q_INVOKABLE void copyMedia(qint64 mediaId);
+    // Puts a copy on the desktop, or in the given folder.
+    Q_INVOKABLE void saveCopy(qint64 mediaId, const QString& folder = {});
     // Starts dragging the files out of the window, onto the desktop or into another program.
     Q_INVOKABLE void dragOut(const QVariantList& mediaIds);
     Q_INVOKABLE void copyText(const QString& text) const;
@@ -59,6 +61,8 @@ signals:
     void copyStateChanged();
     void copied(qint64 mediaId);
     void copyFailed(qint64 mediaId);
+    void copySaved(qint64 mediaId);
+    void copySaveFailed(qint64 mediaId);
 
 private:
     void applyWaveform(qint64 mediaId, const QByteArray& levels);
@@ -70,6 +74,7 @@ private:
     QString m_cacheDir;
     QThreadPool m_pool;
     QThreadPool m_posterPool;
+    QThreadPool m_savePool;
     std::atomic<bool> m_stopping{false};
     qint64 m_waveformId = 0;
     QList<qreal> m_waveform;

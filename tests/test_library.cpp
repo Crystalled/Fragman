@@ -196,6 +196,15 @@ void TestLibrary::testEraseForGood()
     LibraryModel library(&db);
     library.reload();
 
+    // A copy elsewhere never replaces what is already there.
+    ClipMedia media(&db, nullptr, &library, dir.filePath(QStringLiteral("cache")));
+    QSignalSpy saved(&media, &ClipMedia::copySaved);
+    QTemporaryDir desktop;
+    media.saveCopy(ids[3], desktop.path());
+    media.saveCopy(ids[3], desktop.path());
+    QTRY_COMPARE_WITH_TIMEOUT(saved.count(), 2, 5000);
+    QCOMPARE(QDir(desktop.path()).entryList(QDir::Files).size(), 2);
+
     QVERIFY(library.eraseItem(ids[0]));
     library.toggleSelection(ids[1]);
     library.toggleSelection(ids[2]);

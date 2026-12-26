@@ -11,6 +11,7 @@ Item {
     property bool viewerOpen: false
     property int sessionIndex: 0
     property real copiedId: 0
+    property real savedId: 0
     readonly property int sideMargin: 28
     readonly property real innerWidth: Math.max(100, view.width - view.sideMargin * 2)
     // The pictures only grow with the height, a low window leaves room for the side column earlier.
@@ -44,12 +45,22 @@ Item {
             view.copiedId = mediaId
             copiedTimer.restart()
         }
+        function onCopySaved(mediaId) {
+            view.savedId = mediaId
+            savedTimer.restart()
+        }
     }
 
     Timer {
         id: copiedTimer
         interval: 1800
         onTriggered: view.copiedId = 0
+    }
+
+    Timer {
+        id: savedTimer
+        interval: 1800
+        onTriggered: view.savedId = 0
     }
 
     component Heading: Text {
@@ -347,10 +358,16 @@ Item {
                         spacing: 8
 
                         StageButton {
-                            visible: hero.width >= 400
+                            visible: hero.width >= 440
                             glyph: view.latest && view.latest.favorite ? "starFilled" : "star"
                             tip: view.latest && view.latest.favorite ? qsTr("Favorilerden çıkar") : qsTr("Favorilere ekle")
                             onClicked: libraryModel.toggleFavorite(view.latest.mediaId)
+                        }
+                        StageButton {
+                            objectName: "homeSaveButton"
+                            glyph: view.latest && view.savedId === view.latest.mediaId ? "check" : "save"
+                            tip: qsTr("Masaüstüne kaydet")
+                            onClicked: clipMedia.saveCopy(view.latest.mediaId)
                         }
                         StageButton {
                             objectName: "homeTrimButton"
@@ -426,6 +443,12 @@ Item {
                                         glyph: clipRow.copied ? "check" : "copy"
                                         tip: qsTr("Klibi kopyala")
                                         onClicked: clipMedia.copyMedia(clipRow.modelData.mediaId)
+                                    }
+                                    StageButton {
+                                        implicitHeight: 32
+                                        glyph: view.savedId === clipRow.modelData.mediaId ? "check" : "save"
+                                        tip: qsTr("Masaüstüne kaydet")
+                                        onClicked: clipMedia.saveCopy(clipRow.modelData.mediaId)
                                     }
                                     StageButton {
                                         implicitHeight: 32
