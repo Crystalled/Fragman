@@ -84,6 +84,7 @@ QJsonObject ConfigManager::defaultConfigObject()
         {QStringLiteral("autoUpdate"), true},
         {QStringLiteral("confirmBeforeDelete"), true},
         {QStringLiteral("showNews"), true},
+        {QStringLiteral("keysVersion"), 2},
         {QStringLiteral("librarySourcesShown"), true},
         {QStringLiteral("startPage"), QStringLiteral("home")},
         {QStringLiteral("libraryCardSize"), 1},
@@ -134,7 +135,7 @@ QJsonObject ConfigManager::defaultConfigObject()
         QJsonObject{
             {QStringLiteral("track"), 4},
             {QStringLiteral("role"), QStringLiteral("system")},
-            {QStringLiteral("enabled"), false},
+            {QStringLiteral("enabled"), true},
             {QStringLiteral("gainDb"), 0.0},
             {QStringLiteral("sourceId"), QString()},
         },
@@ -172,11 +173,11 @@ QJsonObject ConfigManager::defaultConfigObject()
     };
 
     QJsonObject hotkeys{
-        {QStringLiteral("saveReplay"), QStringLiteral("Alt+F10")},
-        {QStringLiteral("toggleReplay"), QStringLiteral("Alt+F9")},
-        {QStringLiteral("toggleRecording"), QStringLiteral("Alt+F8")},
+        {QStringLiteral("saveReplay"), QStringLiteral("Alt+Insert")},
+        {QStringLiteral("toggleReplay"), QStringLiteral("Alt+PageUp")},
+        {QStringLiteral("toggleRecording"), QStringLiteral("Alt+PageDown")},
         {QStringLiteral("captureFullscreen"), QStringLiteral("Ctrl+Shift+Print")},
-        {QStringLiteral("captureRegion"), QStringLiteral("Ctrl+Shift+S")},
+        {QStringLiteral("captureRegion"), QStringLiteral("Alt+Shift+S")},
         {QStringLiteral("addBookmark"), QStringLiteral("Alt+B")},
     };
 
@@ -273,6 +274,11 @@ bool ConfigManager::load()
         appearance.value(QStringLiteral("fontFamily")).toString() == QStringLiteral("Inter")) {
         appearance.insert(QStringLiteral("fontFamily"), QStringLiteral("Barlow"));
         m_root.insert(QStringLiteral("appearance"), appearance);
+    }
+    QJsonObject general = m_root.value(QStringLiteral("general")).toObject();
+    if (!loaded.value(QStringLiteral("general")).toObject().contains(QStringLiteral("keysVersion"))) {
+        general.insert(QStringLiteral("keysVersion"), 1);
+        m_root.insert(QStringLiteral("general"), general);
     }
     m_root.insert(QStringLiteral("schemaVersion"), kSchemaVersion);
 

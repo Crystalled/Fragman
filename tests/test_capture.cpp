@@ -348,9 +348,10 @@ void TestCapture::testDynamicResolutionsAndHybridMp4Specs()
     QVERIFY(kbps20 > kbps10 && kbps20 <= 3000);
     QVERIFY(kbps50 > kbps20 && kbps50 <= 8000);
 
+    QCOMPARE(WindowsObsBackend::computeAudioTrackMask(cfg), 0x0FU);
+    cfg.audioTracks[3].enabled = false;
     QCOMPARE(WindowsObsBackend::computeAudioTrackMask(cfg), 0x07U);
     cfg.audioTracks[3].enabled = true;
-    QCOMPARE(WindowsObsBackend::computeAudioTrackMask(cfg), 0x0FU);
 
     const auto replaySpec = WindowsObsBackend::buildReplaySpec(cfg, 45, 768);
     QCOMPARE(QString::fromStdString(replaySpec.obsOutputId), QStringLiteral("replay_buffer"));
@@ -399,7 +400,7 @@ void TestCapture::testHotkeyManagerParsingConflictsAndPersistence()
         HotkeyManager hm(&cfg);
         QVERIFY(hm.initialize(false));
         QCOMPARE(hm.conflictCount(), 0);
-        QCOMPARE(hm.bindingSequence(HotkeyManager::HotkeyAction::CaptureRegion), QStringLiteral("Ctrl+Shift+S"));
+        QCOMPARE(hm.bindingSequence(HotkeyManager::HotkeyAction::CaptureRegion), QStringLiteral("Alt+Shift+S"));
 
         QVERIFY(hm.setBinding(HotkeyManager::HotkeyAction::SaveReplay, QStringLiteral("ctrl+XButton1")));
         QCOMPARE(hm.bindingSequence(HotkeyManager::HotkeyAction::SaveReplay), QStringLiteral("Ctrl+Mouse4"));
@@ -477,7 +478,7 @@ void TestCapture::testHotkeyManagerParsingConflictsAndPersistence()
         QVERIFY(!hm.isCapturing());
         QCOMPARE(hm.bindingSequence(HotkeyManager::HotkeyAction::CaptureFullscreen), QStringLiteral("Print"));
 
-        QVERIFY(hm.setBinding(HotkeyManager::HotkeyAction::AddBookmark, QStringLiteral("shift+ctrl+s")));
+        QVERIFY(hm.setBinding(HotkeyManager::HotkeyAction::AddBookmark, QStringLiteral("shift+alt+s")));
         QVERIFY(hm.hasConflict(HotkeyManager::HotkeyAction::CaptureRegion));
         QVERIFY(hm.hasConflict(HotkeyManager::HotkeyAction::AddBookmark));
         QCOMPARE(hm.conflictCount(), 2);
@@ -486,7 +487,7 @@ void TestCapture::testHotkeyManagerParsingConflictsAndPersistence()
         QCOMPARE(hm.conflictCount(), 0);
 
         // The long save sits next to the normal one, and clearing it survives a restart.
-        QCOMPARE(hm.bindingSequence(HotkeyManager::HotkeyAction::SaveLongReplay), QStringLiteral("Alt+Shift+F10"));
+        QCOMPARE(hm.bindingSequence(HotkeyManager::HotkeyAction::SaveLongReplay), QStringLiteral("Alt+Shift+Insert"));
         QVERIFY(cfg.toCaptureConfig().longReplay);
         hm.beginCapture(HotkeyManager::HotkeyAction::SaveLongReplay);
         QVERIFY(hm.clearBinding(HotkeyManager::HotkeyAction::SaveLongReplay));
@@ -498,6 +499,80 @@ void TestCapture::testHotkeyManagerParsingConflictsAndPersistence()
         QSignalSpy spy(&hm, &HotkeyManager::actionTriggered);
         hm.triggerAction(HotkeyManager::HotkeyAction::SaveReplay);
         QCOMPARE(spy.count(), 1);
+    }
+
+    {
+        using Action = HotkeyManager::HotkeyAction;
+        ConfigManager cfg(tempDir.filePath(QStringLiteral("reset.json")));
+        QVERIFY(cfg.load());
+        HotkeyManager hm(&cfg);
+        QVERIFY(hm.initialize(false));
+        for (int i = 0; i < HotkeyManager::kActionCount; ++i) {
+            QVERIFY(!hm.isCustomized(static_cast<Action>(i)));
+        }
+        // Two actions that traded their keys, and one without any.
+        QVERIFY(hm.setBinding(Action::ToggleReplay, QStringLiteral("Alt+PageDown")));
+        QVERIFY(hm.setBinding(Action::ToggleRecording, QStringLiteral("Alt+PageUp")));
+        QVERIFY(hm.clearBinding(Action::AddBookmark));
+        QVERIFY(hm.setBinding(Action::SaveReplay, QStringLiteral("Insert")));
+        QVERIFY(hm.isCustomized(Action::AddBookmark));
+
+        QVERIFY(hm.resetBinding(Action::AddBookmark));
+        QCOMPARE(hm.bindingSequence(Action::AddBookmark), QStringLiteral("Alt+B"));
+        QVERIFY(!hm.isCustomized(Action::AddBookmark));
+        QVERIFY(hm.isCustomized(Action::ToggleReplay));
+        QVERIFY(hm.resetBinding(Action::SaveLongReplay));
+        QCOMPARE(hm.bindingSequence(Action::SaveLongReplay), QStringLiteral("Alt+Shift+Insert"));
+
+        QSignalSpy changes(&hm, &HotkeyManager::bindingsChanged);
+        hm.resetBindings();
+        QCOMPARE(changes.count(), 1);
+        QCOMPARE(hm.conflictCount(), 0);
+        for (int i = 0; i < HotkeyManager::kActionCount; ++i) {
+            const auto action = static_cast<Action>(i);
+            QCOMPARE(hm.bindingSequence(action), HotkeyManager::defaultSequence(action));
+            QVERIFY(!hm.isCustomized(action));
+        }
+        QCOMPARE(cfg.value(QStringLiteral("hotkeys"), QStringLiteral("toggleReplay"), QString()).toString(), QStringLiteral("Alt+PageUp"));
+    }
+
+    // Defaults of 0.2.1 move to the new keys, keys that were chosen stay.
+    {
+        using Action = HotkeyManager::HotkeyAction;
+        const auto writeConfig = [&tempDir](const QString& name, const QByteArray& json) {
+            const QString path = tempDir.filePath(name);
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(json) == json.size() ? path : QString();
+        };
+        ConfigManager old(writeConfig(QStringLiteral("old.json"), R"({"hotkeys":{"saveReplay":"Alt+F10","saveLongReplay":"Alt+Shift+F10",
+            "toggleReplay":"Alt+F9","toggleRecording":"Alt+F8","captureFullscreen":"Ctrl+Shift+Print","captureRegion":"Ctrl+Shift+S",
+            "editScreenshot":"Ctrl+Shift+E","addBookmark":"Alt+B"}})"));
+        QVERIFY(old.load());
+        HotkeyManager moved(&old);
+        QVERIFY(moved.initialize(false));
+        for (int i = 0; i < HotkeyManager::kActionCount; ++i) {
+            const auto action = static_cast<Action>(i);
+            QCOMPARE(moved.bindingSequence(action), HotkeyManager::defaultSequence(action));
+            QCOMPARE(old.value(QStringLiteral("hotkeys"), HotkeyManager::configKeyForAction(action)).toString(),
+                     HotkeyManager::defaultSequence(action));
+        }
+        // An old default that is chosen again is kept.
+        QVERIFY(moved.setBinding(Action::SaveReplay, QStringLiteral("Alt+F10")));
+        moved.loadFromConfig();
+        QCOMPARE(moved.bindingSequence(Action::SaveReplay), QStringLiteral("Alt+F10"));
+
+        ConfigManager own(writeConfig(QStringLiteral("own.json"), R"({"hotkeys":{"saveReplay":"Insert","saveLongReplay":"Shift+Insert",
+            "toggleReplay":"Alt+F9","toggleRecording":"Alt+PageUp","captureRegion":"","addBookmark":"Period"}})"));
+        QVERIFY(own.load());
+        HotkeyManager kept(&own);
+        QVERIFY(kept.initialize(false));
+        QCOMPARE(kept.bindingSequence(Action::SaveReplay), QStringLiteral("Insert"));
+        QCOMPARE(kept.bindingSequence(Action::SaveLongReplay), QStringLiteral("Alt+Shift+Insert"));
+        QCOMPARE(kept.bindingSequence(Action::ToggleReplay), QStringLiteral("Alt+F9"));
+        QCOMPARE(kept.bindingSequence(Action::ToggleRecording), QStringLiteral("Alt+PageUp"));
+        QVERIFY(kept.bindingSequence(Action::CaptureRegion).isEmpty());
+        QCOMPARE(kept.bindingSequence(Action::AddBookmark), QStringLiteral("Period"));
+        QCOMPARE(kept.conflictCount(), 0);
     }
 
     {

@@ -148,6 +148,8 @@ var
 begin
   if CurUninstallStep <> usUninstall then
     Exit;
+  CloseApp('{#AppExe}');
+  RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}');
   if not LoadStringsFromFile(ExpandConstant('{app}\files.txt'), Lines) then
     Exit;
   for I := 0 to GetArrayLength(Lines) - 1 do

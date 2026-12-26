@@ -246,6 +246,8 @@ public:
     Q_INVOKABLE void beginHotkeyCapture(int action);
     Q_INVOKABLE void cancelHotkeyCapture();
     Q_INVOKABLE void clearHotkey(int action);
+    Q_INVOKABLE void resetHotkey(int action);
+    Q_INVOKABLE void resetHotkeys();
     Q_INVOKABLE void rememberWindowPlacement();
     Q_INVOKABLE bool openSystemShortcutConfig();
 

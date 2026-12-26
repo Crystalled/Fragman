@@ -527,7 +527,16 @@ void TestCore::testWindowKeys()
     QVERIFY(again.load());
     QVERIFY(!again.isNew());
     QCOMPARE(WindowKeys(&again).keys().value(QStringLiteral("play")).toStringList(), QStringList{QStringLiteral("Ctrl+P")});
-    keys.reset();
+    keys.reset(QStringLiteral("play"));
+    QCOMPARE(keyOf("play"), QStringList{QStringLiteral("Space")});
+    QVERIFY(keyOf("mute").isEmpty());
+    QVERIFY(keys.groups().at(0).toMap().value(QStringLiteral("customized")).toBool());
+    keys.resetGroup(0);
+    QCOMPARE(keyOf("mute"), QStringList{QStringLiteral("M")});
+    QVERIFY(!keys.groups().at(0).toMap().value(QStringLiteral("customized")).toBool());
+    QCOMPARE(keyOf("faster"), QStringList{QStringLiteral("S")});
+    keys.resetGroup(1);
+    QVERIFY(conflicts().isEmpty());
     QVERIFY(!keys.customized());
 }
 

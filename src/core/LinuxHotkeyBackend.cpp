@@ -459,7 +459,7 @@ void LinuxHotkeyBackend::shutdown()
 }
 
 void LinuxHotkeyBackend::updateBindings(
-    const QList<HotkeyManager::HotkeyBinding>& bindings, [[maybe_unused]] HotkeyManager::HotkeyAction chosen)
+    const QList<HotkeyManager::HotkeyBinding>& bindings, [[maybe_unused]] const QList<HotkeyManager::HotkeyAction>& chosen)
 {
     [[maybe_unused]] const QList<HotkeyManager::HotkeyBinding> previous = std::exchange(m_pendingBindings, bindings);
 
@@ -686,14 +686,14 @@ void LinuxHotkeyBackend::syncPortalBindings(QMap<HotkeyManager::HotkeyAction, QS
 }
 
 void LinuxHotkeyBackend::setKdeKeys(
-    const QList<HotkeyManager::HotkeyBinding>& previous, HotkeyManager::HotkeyAction chosen)
+    const QList<HotkeyManager::HotkeyBinding>& previous, const QList<HotkeyManager::HotkeyAction>& chosen)
 {
     QMap<HotkeyManager::HotkeyAction, int> wanted;
     for (const HotkeyManager::HotkeyBinding& next : std::as_const(m_pendingBindings)) {
         for (const HotkeyManager::HotkeyBinding& old : previous) {
             // KDE may have dropped the key that is chosen again here.
             if (old.action == next.action &&
-                (next.action == chosen || old.sequence != next.sequence || old.conflicted != next.conflicted)) {
+                (chosen.contains(next.action) || old.sequence != next.sequence || old.conflicted != next.conflicted)) {
                 const int key = qtKeyFor(next);
                 if (kdeKey(next.action).value_or(-1) != key) {
                     wanted.insert(next.action, key);

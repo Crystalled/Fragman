@@ -32,7 +32,7 @@ QString AppCore::saveReplayShortcut() const
 {
     QString sequence = m_hotkeyManager
         ? m_hotkeyManager->displaySequence(HotkeyManager::HotkeyAction::SaveReplay)
-        : QStringLiteral("Alt+F10");
+        : HotkeyManager::defaultSequence(HotkeyManager::HotkeyAction::SaveReplay);
 #ifndef _WIN32
     sequence.replace(QStringLiteral("Win+"), QStringLiteral("Meta+"));
 #endif
@@ -672,6 +672,20 @@ void AppCore::clearHotkey(int action)
 {
     if (m_hotkeyManager && action >= 0 && action < HotkeyManager::kActionCount) {
         m_hotkeyManager->clearBinding(static_cast<HotkeyManager::HotkeyAction>(action));
+    }
+}
+
+void AppCore::resetHotkey(int action)
+{
+    if (m_hotkeyManager && action >= 0 && action < HotkeyManager::kActionCount) {
+        m_hotkeyManager->resetBinding(static_cast<HotkeyManager::HotkeyAction>(action));
+    }
+}
+
+void AppCore::resetHotkeys()
+{
+    if (m_hotkeyManager) {
+        m_hotkeyManager->resetBindings();
     }
 }
 

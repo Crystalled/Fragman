@@ -1,6 +1,7 @@
 #include "capture/ICaptureBackend.h"
 #include "core/AppCore.h"
 #include "core/ConfigManager.h"
+#include "core/HotkeyManager.h"
 #include "core/NativeOsdOverlay.h"
 #include "editor/ExportQueue.h"
 #include "editor/MediaEditorController.h"
@@ -931,6 +932,47 @@ void TestExport::testAppCoreSettingsOsdAndPreviews()
         QCOMPARE(window->property("activeTab").toInt(), 4);
         QVERIFY(find(QStringLiteral("homeStatus")));
         QVERIFY(find(QStringLiteral("homeHero")));
+        for (const bool newest : {true, false}) {
+            const QString gonePath = QDir(capRoot).filePath(QStringLiteral("gone_%1.mp4").arg(newest));
+            QVERIFY(QFile::copy(realClipPath, gonePath));
+            MediaItem gone = clip;
+            gone.filePath = gonePath;
+            gone.fileName = QFileInfo(gonePath).fileName();
+            gone.createdAtMs = clip.createdAtMs + (newest ? 60000 : -180000);
+            const qint64 goneId = core.database()->upsertMedia(gone);
+            core.libraryModel()->reload();
+            const QString button = newest ? QStringLiteral("homeDeleteButton") : QStringLiteral("homeRowDeleteButton");
+            QTRY_VERIFY(find(button));
+            QTest::qWait(100);
+            click(find(button));
+            QTRY_VERIFY(find(QStringLiteral("confirmButton")));
+            QTest::qWait(250);
+            click(find(QStringLiteral("confirmButton")));
+            QTRY_VERIFY(core.database()->getById(goneId)->deletedAtMs > 0);
+            QVERIFY(core.libraryModel()->eraseItem(goneId));
+            QTRY_VERIFY(!find(QStringLiteral("confirmButton")));
+        }
+
+        // Settings: every key and every group of keys goes back to what it was.
+        const int bookmark = static_cast<int>(HotkeyManager::HotkeyAction::AddBookmark);
+        const auto bookmarkKeys = [&]() { return core.hotkeyManager()->bindingSequence(HotkeyManager::HotkeyAction::AddBookmark); };
+        window->setProperty("activeTab", 2);
+        QTRY_VERIFY(find(QStringLiteral("settingsCategory_keys")));
+        click(find(QStringLiteral("settingsCategory_keys")));
+        QTRY_VERIFY(find(QStringLiteral("hotkeyReset_addBookmark")));
+        QVERIFY(!find(QStringLiteral("hotkeyReset_addBookmark"))->isEnabled());
+        QVERIFY(!find(QStringLiteral("groupReset")));
+        for (const QString& button : {QStringLiteral("hotkeyReset_addBookmark"), QStringLiteral("groupReset")}) {
+            QVERIFY(core.updateHotkey(bookmark, QStringLiteral("Alt+N")));
+            QTRY_VERIFY(find(button) && find(button)->isEnabled());
+            QTest::qWait(100);
+            click(find(button));
+            QTRY_COMPARE(bookmarkKeys(), QStringLiteral("Alt+B"));
+            QTRY_VERIFY(!find(QStringLiteral("groupReset")));
+        }
+        window->setProperty("activeTab", 4);
+        QTRY_VERIFY(find(QStringLiteral("homeHero")));
+        QTest::qWait(200);
         click(find(QStringLiteral("homeHero")), {20, 20});
         QTRY_VERIFY(find(QStringLiteral("focusPicture")));
         QCOMPARE(editor->mediaId(), clipId);
