@@ -13,11 +13,19 @@ Button {
     // Opened by a click, so it stays until the next one.
     property bool pinned: false
     property var levels: [0, 0, 0, 0]
+    readonly property string micName: {
+        const track = configManager.audioTracks.find(track => track.role === "mic")
+        const chosen = track ? track.sourceId || "" : ""
+        const mic = (appCore.availableAudioSources || []).find(
+            source => source.isInput && (chosen.length > 0 && chosen !== "default" ? source.id === chosen : source.isDefault))
+        // Windows writes "Microphone (name of the device)".
+        return mic ? mic.name.replace(/^.*?\((.+)\)$/, "$1") : ""
+    }
     readonly property var rows: [
         { role: "game", label: qsTr("Oyun"), hint: qsTr("Yalnızca oyunlar") },
-        { role: "chat", label: qsTr("Sohbet"), hint: qsTr("Discord ve benzerleri") },
+        { role: "chat", label: qsTr("Sohbet"), hint: qsTr("Sesli sohbet uygulamaları") },
         { role: "system", label: qsTr("Diğer sesler"), hint: qsTr("Tarayıcı, müzik ve diğerleri") },
-        { role: "mic", label: qsTr("Mikrofon"), hint: "" }
+        { role: "mic", label: qsTr("Mikrofon"), hint: control.micName }
     ].map(row => Object.assign(row, { track: configManager.audioTracks.findIndex(track => track.role === row.role) }))
         .filter(row => row.track >= 0)
 
@@ -185,7 +193,7 @@ Button {
                     }
 
                     Text {
-                        visible: !row.on || row.sorted
+                        visible: !row.on || row.sorted || row.modelData.role === "mic"
                         anchors.left: name.right
                         anchors.leftMargin: 9
                         anchors.right: toggle.left
