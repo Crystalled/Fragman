@@ -20,7 +20,7 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName", "Fragman\0"
-            VALUE "FileDescription", "Fragman Clip Recorder\0"
+            VALUE "FileDescription", "Fragman\0"
             VALUE "FileVersion", "@PROJECT_VERSION@.0\0"
             VALUE "InternalName", "Fragman\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Fragman\0"
