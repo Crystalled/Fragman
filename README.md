@@ -17,23 +17,26 @@ Open source game clip recorder for Windows and Linux: instant replay, recording,
 
 </div>
 
-## Why Fragman
-
-- **Nothing to sign up for.** No account, no uploads, no ads. Clips are normal video files in your own folder.
-- **Quick from moment to message.** Save with a shortcut, drag the ends on the waveform and paste the result into a chat. A 10, 20 or 50 MB limit keeps it small enough to send.
-- **Sound you can still change.** Game, voice chat, microphone and everything else are recorded on separate tracks. On Windows each app is sorted into its track automatically, so a call does not end up in the game sound.
-- **Light while you play.** Your graphics card does the encoding, and closing the window frees the interface's memory.
-
 ## Features
 
-- **Instant replay** keeps the last moments of your game and saves them with a shortcut.
-- **Recording** uses your GPU: NVENC, AMF and Quick Sync on Windows, VAAPI on Linux.
-- **Screenshots** of the full screen or a selected region, with drawing before you save or copy.
-- **Editor** for trimming, cropping, drawing, bookmarks, a volume for each track, and export to MP4, WebP or GIF.
-- **Library** with sessions, games, search, favorites, a trash and a storage quota.
-- **Settings per game** for clip length, quality, volumes and save folder.
-- **Automatic updates** on Windows and for the AppImage download only what changed and install on the next start. You can turn them off.
-- **English and Turkish** interface.
+- Saves the last moments of your game with one shortcut
+- Records video and takes screenshots
+- Keeps game, voice chat and microphone on separate audio tracks
+- Trims and merges clips, and copies them under 10, 20 or 50 MB
+- Clips can be dragged into other apps
+- Separate settings for each game
+- Deleted clips stay in the trash for 30 days
+- No account, no ads, clips stay on your computer
+
+| Shortcut | Action |
+| --- | --- |
+| `Alt+Insert` | Save a clip |
+| `Alt+Shift+Insert` | Save a clip twice as long |
+| `Alt+PageUp` | Turn instant replay on or off |
+| `Alt+PageDown` | Start or stop recording |
+| `Alt+Shift+S` | Capture a selected region |
+
+All of them can be changed in the settings.
 
 | Home | Clips |
 | --- | --- |
