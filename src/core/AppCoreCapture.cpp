@@ -649,7 +649,6 @@ bool AppCore::saveClip(bool longReplay)
         return false;
     }
     m_savedReplays.last().path = libraryPath(m_captureBackend->lastOutputPath());
-#ifdef __linux__
     if (!m_options.customBackend) {
         if (m_pendingReplaySaves == 0) {
             m_replaySavesCompletedSeen = before.replaySavesCompleted;
@@ -660,20 +659,13 @@ bool AppCore::saveClip(bool longReplay)
         m_replaySaveTimer->start();
         return true;
     }
-#else
-    Q_UNUSED(before);
-#endif
     announceReplaySaved();
     return true;
 }
 
 void AppCore::announceReplaySaved()
 {
-#ifdef __linux__
     const int settleMs = m_options.customBackend ? 1200 : 0;
-#else
-    constexpr int settleMs = 1200;
-#endif
     QTimer::singleShot(settleMs, this, [this]() {
         rescanLibrary();
         enforceStorageQuota();

@@ -100,6 +100,8 @@ private:
     bool armReplayLocked(int seconds, int maxRamMb);
     bool startReplayOutputsLocked(int seconds, int maxRamMb);
     void stopReplayOutputsLocked();
+    void updateReplaySaveStateLocked() const;
+    void finishPendingReplaySaveLocked();
     // What a buffer that was started at 'sinceMs' for 'seconds' holds by now.
     static std::int64_t heldMs(std::int64_t sinceMs, std::int64_t seconds);
     std::int64_t oldReplayMsLocked() const;
@@ -133,10 +135,13 @@ private:
     std::int64_t m_oldReplayArmedAtMs = 0;
     int m_oldReplaySec = 0;
     std::int64_t m_replaySavedAtMs = 0;
+    mutable std::int64_t m_replaySavePendingSinceMs = 0;
+    mutable std::uint64_t m_replaySavesSeen = 0;
+    mutable std::uint64_t m_replaySaveFailuresSeen = 0;
     std::atomic<bool> m_recordingActive{false};
     CaptureMethod m_activeMethod = CaptureMethod::DxgiOrWgcMonitor;
     CaptureHealth m_health = CaptureHealth::Idle;
-    std::string m_lastError;
+    mutable std::string m_lastError;
     std::string m_activeEncoderId;
     std::string m_activeVideoSourceId;
     std::atomic<bool> m_pictureHidden{false};

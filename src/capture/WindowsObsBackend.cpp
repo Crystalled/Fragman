@@ -235,6 +235,32 @@ void resolveMonitorSelection(
 std::atomic<bool> g_obsEncoderFaultDetected{false};
 std::atomic<bool> g_obsAmfTextureOomDetected{false};
 std::atomic<bool> g_obsDriverWedged{false};
+std::atomic<std::uint64_t> g_replaySavesCompleted{0};
+std::atomic<std::uint64_t> g_replaySavesFailed{0};
+
+void onReplaySaved(void* output, calldata_t*)
+{
+    std::string path;
+    calldata_t cd{};
+    if (proc_handler_t* ph = obs_output_get_proc_handler(static_cast<obs_output_t*>(output));
+        ph && proc_handler_call(ph, "get_last_replay", &cd)) {
+        const char* value = calldata_string(&cd, "path");
+        path = value ? value : "";
+    }
+    calldata_free(&cd);
+
+    std::error_code ec;
+    const std::filesystem::path file = pathFromUtf8(path);
+    const std::uintmax_t size = path.empty() ? 0 : std::filesystem::file_size(file, ec);
+    if (!path.empty() && (ec || size == 0)) {
+        if (!ec) {
+            std::filesystem::remove(file, ec);
+        }
+        g_replaySavesFailed.fetch_add(1, std::memory_order_acq_rel);
+        return;
+    }
+    g_replaySavesCompleted.fetch_add(1, std::memory_order_acq_rel);
+}
 
 void shutdownObsAtProcessExit()
 {
@@ -266,6 +292,12 @@ void obsDiagnosticLogHandler(int lvl, const char* msg, va_list args, void*)
                text.find("MFX_ERR_DEVICE_LOST") != std::string_view::npos ||
                text.find("MFX_ERR_DEVICE_FAILED") != std::string_view::npos) {
         g_obsEncoderFaultDetected.store(true, std::memory_order_release);
+    }
+    if (lvl <= LOG_WARNING && text.find("_replay'") != std::string_view::npos &&
+        (text.find("Failed to create process pipe") != std::string_view::npos ||
+         text.find("Failed to create muxer thread") != std::string_view::npos ||
+         text.find("Could not write") != std::string_view::npos)) {
+        g_replaySavesFailed.fetch_add(1, std::memory_order_acq_rel);
     }
     if (lvl <= LOG_ERROR || text.find("WASAPI:") != std::string_view::npos ||
         text.find("[duplicator-monitor-capture") != std::string_view::npos || text.find("winrt-capture") != std::string_view::npos ||
@@ -618,6 +650,10 @@ bool WindowsObsBackend::initialize(const CaptureConfig& cfg)
     m_hdrWanted = cfg.hdrEnabled;
     m_activeMethod = cfg.method;
     m_health = CaptureHealth::Idle;
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
+    m_replaySavesSeen = g_replaySavesCompleted.load(std::memory_order_acquire);
+    m_replaySaveFailuresSeen = g_replaySavesFailed.load(std::memory_order_acquire);
+#endif
     m_lastError.clear();
 
 #if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
@@ -1765,6 +1801,11 @@ bool WindowsObsBackend::startReplayOutputsLocked(int seconds, int maxRamMb)
             obs_output_release(m_longReplayOutput);
             m_longReplayOutput = nullptr;
         }
+        for (obs_output_t* output : {m_replayOutput, m_longReplayOutput}) {
+            if (output) {
+                signal_handler_connect(obs_output_get_signal_handler(output), "saved", &onReplaySaved, output);
+            }
+        }
         m_replayArmedAtMs = steadyNowMs();
         m_replaySec = rSpec.maxTimeSec;
         return true;
@@ -1819,6 +1860,7 @@ bool WindowsObsBackend::adjustReplay(const CaptureConfig& cfg)
     if (!obs_output_active(m_replayOutput) || !obs_common::onlyReplayDiffers(running, cfg)) {
         return false;
     }
+    finishPendingReplaySaveLocked();
     const bool sameLength = cfg.replayDurationSec == running.replayDurationSec &&
         cfg.longReplay == running.longReplay && cfg.replayMaxRamMb == running.replayMaxRamMb;
     if (!sameLength) {
@@ -1895,6 +1937,7 @@ bool WindowsObsBackend::armReplayLocked(int seconds, int maxRamMb)
     }
 
     m_replayArmed = true;
+    m_replaySavePendingSinceMs = 0;
     m_health = CaptureHealth::Healthy;
     return true;
 #else
@@ -1950,6 +1993,7 @@ void WindowsObsBackend::disarmReplay()
     }
     m_replayArmed = false;
 #if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
+    finishPendingReplaySaveLocked();
     stopReplayOutputsLocked();
 #endif
     releasePipelineIfIdle();
@@ -1990,6 +2034,7 @@ bool WindowsObsBackend::saveReplayFrom(bool longReplay)
         return false;
     }
 #if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
+    updateReplaySaveStateLocked();
     std::vector<obs_output_t*> buffers;
     std::vector<std::int64_t> held;
     const auto add = [&](obs_output_t* output, std::int64_t sinceMs, std::int64_t seconds) {
@@ -2011,7 +2056,10 @@ bool WindowsObsBackend::saveReplayFrom(bool longReplay)
     calldata_t cd{};
     const bool ok = proc_handler_call(ph, "save", &cd);
     calldata_free(&cd);
-    m_replaySavedAtMs = steadyNowMs();
+    if (ok) {
+        m_replaySavePendingSinceMs = steadyNowMs();
+        m_replaySavedAtMs = m_replaySavePendingSinceMs;
+    }
     return ok;
 #else
     return false;
@@ -2411,6 +2459,47 @@ std::uint64_t WindowsObsBackend::currentLiveFrameCountLocked() const
     return liveFrames;
 }
 
+void WindowsObsBackend::updateReplaySaveStateLocked() const
+{
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
+    constexpr std::int64_t kReplaySaveTimeoutMs = 30000;
+    const std::uint64_t completed = g_replaySavesCompleted.load(std::memory_order_acquire);
+    if (completed != m_replaySavesSeen) {
+        m_replaySavesSeen = completed;
+        m_replaySavePendingSinceMs = 0;
+    }
+    if (m_replaySavePendingSinceMs > 0 &&
+        steadyNowMs() - m_replaySavePendingSinceMs > kReplaySaveTimeoutMs) {
+        g_replaySavesFailed.fetch_add(1, std::memory_order_acq_rel);
+    }
+    const std::uint64_t failed = g_replaySavesFailed.load(std::memory_order_acquire);
+    if (failed != m_replaySaveFailuresSeen) {
+        m_replaySaveFailuresSeen = failed;
+        m_replaySavePendingSinceMs = 0;
+        m_lastError = "Replay clip could not be written to " + m_config.outputDirectory;
+        spdlog::error("WindowsObsBackend: {}", m_lastError);
+    }
+#endif
+}
+
+// Stopping a buffer right after a save would lose the clip.
+void WindowsObsBackend::finishPendingReplaySaveLocked()
+{
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
+    constexpr std::int64_t kMaxWaitMs = 3000;
+    const std::int64_t start = steadyNowMs();
+    updateReplaySaveStateLocked();
+    while (m_replayOutput && m_replaySavePendingSinceMs > 0 && steadyNowMs() - start < kMaxWaitMs) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        updateReplaySaveStateLocked();
+    }
+    if (m_replaySavePendingSinceMs > 0) {
+        g_replaySavesFailed.fetch_add(1, std::memory_order_acq_rel);
+        updateReplaySaveStateLocked();
+    }
+#endif
+}
+
 CaptureHealthSnapshot WindowsObsBackend::healthSnapshot() const
 {
     std::unique_lock<std::timed_mutex> lock(m_mutex, std::try_to_lock);
@@ -2420,9 +2509,16 @@ CaptureHealthSnapshot WindowsObsBackend::healthSnapshot() const
         busySnap.replayActive = m_replayArmed.load();
         busySnap.recordingActive = m_recordingActive.load();
         busySnap.frameCounter = m_lastKnownFrameCounter.load(std::memory_order_relaxed);
+#if defined(_WIN32) && defined(FRAGMAN_HAS_LIBOBS)
+        busySnap.replaySavesCompleted = g_replaySavesCompleted.load(std::memory_order_acquire);
+        busySnap.replaySavesFailed = g_replaySavesFailed.load(std::memory_order_acquire);
+#endif
         return busySnap;
     }
+    updateReplaySaveStateLocked();
     CaptureHealthSnapshot snap;
+    snap.replaySavesCompleted = m_replaySavesSeen;
+    snap.replaySavesFailed = m_replaySaveFailuresSeen;
     snap.state = m_health;
     snap.replayActive = m_replayArmed;
     snap.replayAgeMs = m_replayArmed ? std::max(oldReplayMsLocked(), steadyNowMs() - m_replayArmedAtMs) : -1;
@@ -2511,6 +2607,7 @@ bool WindowsObsBackend::recoverPipeline()
         m_forceMonitorWgc = true;
     }
 
+    finishPendingReplaySaveLocked();
     m_replayArmed = false;
     m_recordingActive = false;
     if (!destroyActiveObsObjectsBounded(4000)) {

@@ -555,7 +555,7 @@ void obsDiagnosticLogHandler(int lvl, const char* msg, va_list args, void*)
         (text.find("VAAPI") != std::string_view::npos && text.find("failed") != std::string_view::npos)) {
         g_obsEncoderFaultDetected.store(true, std::memory_order_release);
     }
-    if (lvl <= LOG_WARNING && text.find("fragman_replay") != std::string_view::npos &&
+    if (lvl <= LOG_WARNING && text.find("_replay'") != std::string_view::npos &&
         (text.find("Failed to create process pipe") != std::string_view::npos ||
          text.find("Failed to create muxer thread") != std::string_view::npos ||
          text.find("Could not write") != std::string_view::npos)) {
