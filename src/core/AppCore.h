@@ -440,6 +440,8 @@ private:
         QString audioPrograms;
     };
     QList<SavedReplay> m_savedReplays;
+    // Length of the clip saved last if the buffer was not full yet, otherwise 0.
+    int m_shortReplaySec = 0;
     bool m_gameActive = false;
     int m_pendingReplaySaves = 0;
     qint64 m_recordingSinceMs = 0;

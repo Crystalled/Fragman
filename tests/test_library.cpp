@@ -792,6 +792,8 @@ void TestLibrary::testChildEnvironmentStripsAppImagePaths()
 void TestLibrary::testGameNames()
 {
     QCOMPARE(game_names::fromProcess(QStringLiteral("LeagueClientUx")), QStringLiteral("League of Legends"));
+    QVERIFY(game_names::isLobby(QStringLiteral("LeagueClientUx.exe")));
+    QVERIFY(!game_names::isLobby(QStringLiteral("League of Legends.exe")));
     QCOMPARE(game_names::fromProcess(QStringLiteral("VALORANT-Win64-Shipping.exe")), QStringLiteral("VALORANT"));
     QCOMPARE(game_names::fromProcess(QStringLiteral("steamwebhelper")), QString());
     QCOMPARE(game_names::fromProcess(QStringLiteral("Fragman")), QString());

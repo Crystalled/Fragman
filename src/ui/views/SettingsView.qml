@@ -125,8 +125,8 @@ Item {
     ]
 
     readonly property var gameDurationOptions: [
-        { value: 15, label: qsTr("15 sn") },
         { value: 30, label: qsTr("30 sn") },
+        { value: 45, label: qsTr("45 sn") },
         { value: 60, label: qsTr("60 sn") },
         { value: 120, label: qsTr("120 sn") }
     ]
@@ -743,7 +743,10 @@ Item {
 
                 SettingRow {
                     titleText: qsTr("Klip süresi")
-                    descriptionText: qsTr("Kısayola basıldığında geriye dönük kaydedilecek süre (5–600 sn).")
+                    descriptionText: configManager.currentReplaySec !== configManager.replayDurationSec
+                        ? qsTr("Şu an %1 için ayarlanan süre kullanılıyor: %2 sn. Oyunlar bölümünden değiştirilebilir.")
+                            .arg(configManager.activeGame).arg(configManager.currentReplaySec)
+                        : qsTr("Kısayola basıldığında geriye dönük kaydedilecek süre (5–600 sn).")
 
                     SegmentedControl {
                         controlRadius: view.controlRadius

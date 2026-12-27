@@ -117,8 +117,12 @@ void AppCore::setReplayDurationSec(int seconds)
     if (m_config->replayDurationSec() == clamped) {
         return;
     }
+    const int before = m_config->currentReplaySec();
     m_config->setValue(QStringLiteral("capture"), QStringLiteral("replayDurationSec"), clamped);
-    syncActiveCaptureConfig(true);
+    // Starting again empties the buffer, which is for nothing while a game uses a length of its own.
+    if (m_config->currentReplaySec() != before) {
+        syncActiveCaptureConfig(true);
+    }
     updateTrayMenuTexts();
     emit captureStateChanged();
 }
