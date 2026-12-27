@@ -17,23 +17,26 @@ Windows ve Linux için açık kaynak oyun klibi kaydedici: anlık tekrar, kayıt
 
 </div>
 
-## Neden Fragman
-
-- **Üyelik yok.** Hesap, yükleme ve reklam yok. Klipleriniz kendi klasörünüzde duran normal video dosyalarıdır.
-- **Andan mesaja kısa yol.** Kısayolla kaydedin, dalga formunun uçlarını çekin, sonucu sohbete yapıştırın. 10, 20 veya 50 MB sınırıyla gönderilebilecek boyutta kalır.
-- **Sonradan ayarlanabilen ses.** Oyun, sesli sohbet, mikrofon ve diğer sesler ayrı kanallara kaydedilir. Windows'ta her uygulama kendi kanalına otomatik ayrılır; sohbet, oyun sesine karışmaz.
-- **Oynarken hafif.** Kodlamayı ekran kartı yapar; pencereyi kapatınca arayüzün belleği boşalır.
-
 ## Özellikler
 
-- **Anlık tekrar**, oyunun son anlarını hazırda tutar ve bir kısayolla kaydeder.
-- **Kayıt** ekran kartınızı kullanır: Windows'ta NVENC, AMF ve Quick Sync, Linux'ta VAAPI.
-- **Ekran görüntüsü** tam ekrandan veya seçtiğiniz bölgeden alınır, kaydetmeden ya da kopyalamadan önce üzerine çizim yapılabilir.
-- **Düzenleyici** ile süreyi ve kareyi kırpın, çizim ve yer imi ekleyin, her kanalın sesini ayarlayın; MP4, WebP veya GIF olarak dışa aktarın.
-- **Kütüphane** oturumlar, oyunlar, arama, favoriler, çöp kutusu ve depolama kotası sunar.
-- **Oyuna özel ayarlar** klip süresi, kalite, ses düzeyleri ve kayıt konumu için ayrı ayrı yapılır.
-- **Otomatik güncelleme** Windows'ta ve AppImage'da yalnızca değişen kısımları indirir ve bir sonraki açılışta kurar. İsterseniz kapatabilirsiniz.
-- **Türkçe ve İngilizce** arayüz.
+- Oyunun son anlarını tek kısayolla kaydeder
+- Video kaydı ve ekran görüntüsü alır
+- Oyun, sesli sohbet ve mikrofon ayrı ses kanallarında durur
+- Klipleri kırpar, birleştirir, 10, 20 veya 50 MB'a sığdırıp kopyalar
+- Klipler diğer uygulamalara sürüklenebilir
+- Her oyun için ayrı ayar yapılabilir
+- Silinenler 30 gün çöp kutusunda kalır
+- Hesap ve reklam yok, klipler bilgisayarınızda kalır
+
+| Kısayol | İşlem |
+| --- | --- |
+| `Alt+Insert` | Klibi kaydet |
+| `Alt+Shift+Insert` | İki kat uzun klip kaydet |
+| `Alt+PageUp` | Anlık tekrarı aç veya kapat |
+| `Alt+PageDown` | Video kaydını başlat veya durdur |
+| `Alt+Shift+S` | Seçili alanın görüntüsünü al |
+
+Hepsi ayarlardan değiştirilebilir.
 
 | Ana sayfa | Klipler |
 | --- | --- |
