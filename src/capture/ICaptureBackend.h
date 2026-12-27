@@ -53,6 +53,8 @@ struct AudioTrackConfig {
     bool enabled = true;
     std::string deviceOrProcessId;
     double gainDb = 0.0;
+
+    bool operator==(const AudioTrackConfig&) const = default;
 };
 
 struct CaptureConfig {
@@ -83,6 +85,8 @@ struct CaptureConfig {
         AudioTrackConfig{2, AudioTrackRole::Microphone, true, {}, 0.0},
         AudioTrackConfig{3, AudioTrackRole::System, true, {}, 0.0},
     }};
+
+    bool operator==(const CaptureConfig&) const = default;
 };
 
 struct AudioSourceInfo {
@@ -163,6 +167,8 @@ struct EncoderCapabilities {
 struct CaptureHealthSnapshot {
     CaptureHealth state = CaptureHealth::Idle;
     bool replayActive = false;
+    // Length of the video that can be saved, or longer once the buffer is full. -1 when unknown.
+    std::int64_t replayAgeMs = -1;
     bool recordingActive = false;
     std::uint64_t frameCounter = 0;
     std::uint64_t droppedFrames = 0;
@@ -186,6 +192,11 @@ public:
     virtual void shutdown() = 0;
     virtual bool armReplay(int seconds, int maxRamMb) = 0;
     virtual void disarmReplay() = 0;
+    // Takes over a new clip length or output folder without losing what is buffered. False when that is not
+    // possible and the replay buffer has to start again.
+    virtual bool adjustReplay(const CaptureConfig&) { return false; }
+    // Frees the buffer adjustReplay kept once the new one holds enough. Called every now and then.
+    virtual void dropOldReplay() {}
     // Used for the name and the folder of what is saved from now on, empty outside games.
     virtual void setGameName(const std::string&) {}
     // File of the latest replay or recording.

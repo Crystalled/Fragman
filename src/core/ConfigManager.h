@@ -63,6 +63,7 @@ class ConfigManager : public QObject {
     Q_PROPERTY(int replayDurationSec READ replayDurationSec NOTIFY captureChanged)
     // What is in use right now: the settings of the running game, otherwise the general ones.
     Q_PROPERTY(int currentReplaySec READ currentReplaySec NOTIFY captureChanged)
+    Q_PROPERTY(QString activeGame READ activeGame NOTIFY captureChanged)
     Q_PROPERTY(QVariantList gameSettings READ gameSettings NOTIFY gameSettingsChanged)
     Q_PROPERTY(int replayMaxRamMb READ replayMaxRamMb NOTIFY captureChanged)
     Q_PROPERTY(bool lowVramOptimization READ lowVramOptimization NOTIFY captureChanged)

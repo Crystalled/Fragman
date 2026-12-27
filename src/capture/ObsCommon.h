@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace fragman {
 
@@ -36,10 +37,14 @@ struct ObsVideoPipelineSpec {
     bool oneToOneCanvas = true;
 };
 
+inline constexpr int kKeyframeIntervalSec = 2;
+
 struct ObsReplayOutputSpec {
     std::string obsOutputId = "replay_buffer";
     std::string containerFormat = "hybrid_mp4";
     int maxTimeSec = 60;
+    // libobs drops whole groups of pictures, so it is told to keep one more than asked for.
+    int extraTimeSec = 0;
     int maxRamMb = 1024;
     std::uint32_t audioTrackMask = 0x07;
 };
@@ -61,6 +66,10 @@ int computeTargetVideoBitrateKbps(
 std::uint32_t computeAudioTrackMask(const CaptureConfig& cfg);
 ObsReplayOutputSpec buildReplaySpec(const CaptureConfig& cfg, int seconds, int maxRamMb);
 ObsRecordingOutputSpec buildRecordingSpec(const CaptureConfig& cfg);
+// True when 'wanted' only differs from 'running' in settings that need another replay buffer but no new encoder.
+bool onlyReplayDiffers(const CaptureConfig& running, const CaptureConfig& wanted);
+// Index of the shortest buffer that holds the wanted time, or of the longest one when none does.
+std::size_t bestReplay(const std::vector<std::int64_t>& heldMs, std::int64_t wantedMs);
 const char* x264Preset(bool lowLoad);
 const char* x264Options(const ObsVideoPipelineSpec& video);
 std::string sanitizeFilenameComponent(std::string_view raw);

@@ -211,9 +211,45 @@ ObsReplayOutputSpec buildReplaySpec(
     spec.obsOutputId = "replay_buffer";
     spec.containerFormat = cfg.useHybridMp4 ? "hybrid_mp4" : "matroska";
     spec.maxTimeSec = std::clamp(seconds > 0 ? seconds : cfg.replayDurationSec, 5, 600);
+    // A clip with a size limit must not get longer than the bitrate was calculated for.
+    spec.extraTimeSec = cfg.targetClipSizeMb > 0 ? 0 : kKeyframeIntervalSec;
     spec.maxRamMb = std::clamp(maxRamMb > 0 ? maxRamMb : cfg.replayMaxRamMb, 64, 16384);
     spec.audioTrackMask = computeAudioTrackMask(cfg);
     return spec;
+}
+
+bool onlyReplayDiffers(const CaptureConfig& running, const CaptureConfig& wanted)
+{
+    // With a size limit the bitrate depends on the length.
+    if (wanted.targetClipSizeMb > 0 && running.replayDurationSec != wanted.replayDurationSec) {
+        return false;
+    }
+    CaptureConfig other = running;
+    other.outputDirectory = wanted.outputDirectory;
+    other.filenameTemplate = wanted.filenameTemplate;
+    other.subfolderByGame = wanted.subfolderByGame;
+    other.replayDurationSec = wanted.replayDurationSec;
+    other.longReplay = wanted.longReplay;
+    other.replayMaxRamMb = wanted.replayMaxRamMb;
+    if (other == running) {
+        return false;
+    }
+    other.pipewireRestoreToken = wanted.pipewireRestoreToken;
+    for (std::size_t i = 0; i < other.audioTracks.size(); ++i) {
+        other.audioTracks[i].gainDb = wanted.audioTracks[i].gainDb;
+    }
+    return other == wanted;
+}
+
+std::size_t bestReplay(const std::vector<std::int64_t>& heldMs, std::int64_t wantedMs)
+{
+    std::size_t best = 0;
+    for (std::size_t i = 1; i < heldMs.size(); ++i) {
+        if (heldMs[best] < wantedMs ? heldMs[i] > heldMs[best] : heldMs[i] >= wantedMs && heldMs[i] < heldMs[best]) {
+            best = i;
+        }
+    }
+    return best;
 }
 
 ObsRecordingOutputSpec buildRecordingSpec(const CaptureConfig& cfg)

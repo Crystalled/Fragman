@@ -125,6 +125,11 @@ QString fromKnownProcess(const QString& processName)
     return knownProcesses().value(baseName(processName).toLower());
 }
 
+bool isLobby(const QString& processName)
+{
+    return baseName(processName).startsWith(QStringLiteral("leagueclient"), Qt::CaseInsensitive);
+}
+
 QString fromProcess(const QString& processName)
 {
     const QString base = baseName(processName);
