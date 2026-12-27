@@ -1511,102 +1511,52 @@
 <context>
     <name>NewsPanel</name>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="22"/>
-        <source>Yeni özellikler</source>
-        <translation>New features</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="15"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="24"/>
         <source>Değişiklikler</source>
         <translation>Changes</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="30"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="15"/>
         <source>Düzeltilen sorunlar</source>
         <translation>Fixed issues</translation>
     </message>
     <message>
         <location filename="../src/ui/components/NewsPanel.qml" line="17"/>
+        <source>Kliplerin ayarlanan süreden kısa kaydedilmesi</source>
+        <translation>Clips coming out shorter than the set length</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/NewsPanel.qml" line="18"/>
+        <source>Kaydedilemeyen kliplerin kaydedilmiş gibi bildirilmesi</source>
+        <translation>Clips reported as saved when they could not be written</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/NewsPanel.qml" line="19"/>
+        <source>Silme ve geri yükleme hatalarında uyarı çıkmaması</source>
+        <translation>No message when deleting or restoring fails</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/NewsPanel.qml" line="20"/>
+        <source>E-posta uygulaması olmayan bilgisayarlarda sorun bildirilememesi</source>
+        <translation>Problem reports on computers without a mail app</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/NewsPanel.qml" line="26"/>
         <source>Yeni varsayılan kısayollar</source>
         <translation>New default shortcuts</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="17"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="26"/>
         <source>NVIDIA ve AMD uygulamalarının tuşlarıyla çakışmaz. Kaydetme Alt+Insert, anlık tekrar Alt+PageUp, video kaydı Alt+PageDown, seçili alan Alt+Shift+S, düzenleyerek yakalama Alt+Shift+E oldu. Değiştirilmiş kısayollar aynı kaldı.</source>
         <translation>They stay clear of the keys of the NVIDIA and AMD apps. Save is now Alt+Insert, instant replay Alt+PageUp, recording Alt+PageDown, region Alt+Shift+S, capture and edit Alt+Shift+E. Shortcuts you changed stay as they are.</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="18"/>
-        <source>İşlemciyle kayıt</source>
-        <translation>Recording with the CPU</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="18"/>
-        <source>Daha az bellek, az çekirdekli bilgisayarlarda daha az işlemci gücü kullanır.</source>
-        <translation>Needs less memory, and less processing power on computers with few cores.</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="24"/>
-        <source>Ana sayfadan silme</source>
-        <translation>Delete from the home page</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="24"/>
-        <source>Klipler ana sayfadan da silinebilir.</source>
-        <translation>Clips can be deleted from the home page as well.</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="25"/>
-        <source>Varsayılana dönme</source>
-        <translation>Back to default</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="25"/>
-        <source>Kısayollar tek tek veya grup olarak varsayılana döndürülebilir.</source>
-        <translation>Set shortcuts back to default one by one or as a group.</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="26"/>
-        <source>Sürücü uyarısı</source>
-        <translation>Driver warning</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="26"/>
-        <source>NVIDIA sürücüsü kayıt için çok eskiyse ayarlarda belirtilir.</source>
-        <translation>The settings say when the NVIDIA driver is too old to record with.</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="32"/>
-        <source>Yavaş bilgisayarlarda çok kısa veya boş kaydedilen klipler</source>
-        <translation>Very short or empty clips on slower computers</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="33"/>
-        <source>Değiştirilen kısayolların görünmemesi veya çalışmaması</source>
-        <translation>Changed shortcuts not showing or not working</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="34"/>
-        <source>Seçili alan yerine tüm ekranın yakalanması</source>
-        <translation>The whole screen captured instead of the selected region</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="35"/>
-        <source>Ölçekli ekranların olduğundan büyük kaydedilmesi</source>
-        <translation>Scaled screens recorded larger than they are</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="36"/>
-        <source>Başarısız kayıt ve ekran görüntülerinde bildirim çıkmaması</source>
-        <translation>Failed recordings and screenshots passing without a message</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="51"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="41"/>
         <source>Yenilikler</source>
         <translation>What’s new</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="154"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="144"/>
         <source>Tamam</source>
         <translation>OK</translation>
     </message>
@@ -3171,13 +3121,13 @@
         <translation>Last %1s</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="334"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="335"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="314"/>
         <source>Disk alanı azalıyor</source>
         <translation>Disk space is running low</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="335"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="336"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="314"/>
         <source>%1 GB boş alan kaldı</source>
         <translation>%1 GB free space left</translation>
@@ -3198,7 +3148,7 @@
         <translation>Finish the recording or export first.</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="683"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="676"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="309"/>
         <source>Klip kaydedildi</source>
         <translation>Clip saved</translation>
@@ -3290,33 +3240,33 @@
         <translation>Update and restart</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="633"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="808"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="634"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="801"/>
         <source>Diskte yer kalmadı</source>
         <translation>The disk is full</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="684"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="677"/>
         <source>Anlık tekrar yeni başladı, klip yaklaşık %1 sn</source>
         <translation>Instant replay had just started, the clip is about %1 s</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="685"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="678"/>
         <source>%1 konumuna kaydedildi</source>
         <translation>Saved to %1</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="794"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="787"/>
         <source>Disk doldu, kayıt durdu</source>
         <translation>Disk full, recording stopped</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="794"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="787"/>
         <source>Buraya kadarki kısım kaydedildi</source>
         <translation>Everything up to now is saved</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="799"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="792"/>
         <source>Video kaydedildi</source>
         <translation>Recording saved</translation>
     </message>
@@ -3404,14 +3354,14 @@
         <translation>System hardware detected</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="819"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="812"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="311"/>
         <source>Kayıt başladı</source>
         <translation>Recording started</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="586"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="1241"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="587"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="1240"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="295"/>
         <source>Anlık Tekrar açık</source>
         <translation>Instant Replay is on</translation>
@@ -3422,57 +3372,57 @@
         <translation>Region screenshot saved</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="551"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="624"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="552"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="625"/>
         <source>Anlık Tekrar hazırlanıyor</source>
         <translation>Preparing Instant Replay</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="545"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="591"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="743"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="1249"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="546"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="592"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="736"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="1248"/>
         <source>Anlık Tekrar başlatılamadı</source>
         <translation>Instant Replay failed to start</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="624"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="628"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="633"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="647"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="705"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="711"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="625"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="629"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="634"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="648"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="698"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="704"/>
         <source>Klip kaydedilemedi</source>
         <translation>Clip could not be saved</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="767"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="808"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="822"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="760"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="801"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="815"/>
         <source>Kayıt başlatılamadı</source>
         <translation>Recording failed to start</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="481"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="796"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="482"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="789"/>
         <source>Kayıt yarıda kesildi</source>
         <translation>Recording was interrupted</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="732"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="725"/>
         <source>Kayıt klasörünü ve boş alanı kontrol edin</source>
         <translation>Check the recording folder and free disk space</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="571"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="628"/>
-        <location filename="../src/core/AppCoreCapture.cpp" line="1270"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="572"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="629"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="1269"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="316"/>
         <source>Anlık Tekrar kapalı</source>
         <translation>Instant Replay is off</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="459"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="460"/>
         <location filename="../src/core/AppCoreOsd.cpp" line="312"/>
         <source>Yer imi eklendi</source>
         <translation>Bookmark added</translation>
@@ -3483,7 +3433,7 @@
         <translation>Clip copied to clipboard</translation>
     </message>
     <message>
-        <location filename="../src/core/AppCoreCapture.cpp" line="772"/>
+        <location filename="../src/core/AppCoreCapture.cpp" line="765"/>
         <source>Kayıt hazırlanıyor</source>
         <translation>Recording is getting ready</translation>
     </message>

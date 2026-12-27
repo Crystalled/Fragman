@@ -12,28 +12,18 @@ StagePanel {
     readonly property bool onWindows: Qt.platform.os === "windows"
     readonly property var news: [
         {
-            title: qsTr("Değişiklikler"),
-            entries: [
-                { title: qsTr("Yeni varsayılan kısayollar"), text: qsTr("NVIDIA ve AMD uygulamalarının tuşlarıyla çakışmaz. Kaydetme Alt+Insert, anlık tekrar Alt+PageUp, video kaydı Alt+PageDown, seçili alan Alt+Shift+S, düzenleyerek yakalama Alt+Shift+E oldu. Değiştirilmiş kısayollar aynı kaldı.") },
-                { title: qsTr("İşlemciyle kayıt"), text: qsTr("Daha az bellek, az çekirdekli bilgisayarlarda daha az işlemci gücü kullanır.") }
-            ]
-        },
-        {
-            title: qsTr("Yeni özellikler"),
-            entries: [
-                { title: qsTr("Ana sayfadan silme"), text: qsTr("Klipler ana sayfadan da silinebilir.") },
-                { title: qsTr("Varsayılana dönme"), text: qsTr("Kısayollar tek tek veya grup olarak varsayılana döndürülebilir.") },
-                { title: qsTr("Sürücü uyarısı"), text: qsTr("NVIDIA sürücüsü kayıt için çok eskiyse ayarlarda belirtilir.") }
-            ]
-        },
-        {
             title: qsTr("Düzeltilen sorunlar"),
             entries: [
-                { title: qsTr("Yavaş bilgisayarlarda çok kısa veya boş kaydedilen klipler"), hidden: !panel.onWindows },
-                { title: qsTr("Değiştirilen kısayolların görünmemesi veya çalışmaması"), hidden: panel.onWindows },
-                { title: qsTr("Seçili alan yerine tüm ekranın yakalanması"), hidden: panel.onWindows },
-                { title: qsTr("Ölçekli ekranların olduğundan büyük kaydedilmesi"), hidden: panel.onWindows },
-                { title: qsTr("Başarısız kayıt ve ekran görüntülerinde bildirim çıkmaması") }
+                { title: qsTr("Kliplerin ayarlanan süreden kısa kaydedilmesi") },
+                { title: qsTr("Kaydedilemeyen kliplerin kaydedilmiş gibi bildirilmesi"), hidden: !panel.onWindows },
+                { title: qsTr("Silme ve geri yükleme hatalarında uyarı çıkmaması") },
+                { title: qsTr("E-posta uygulaması olmayan bilgisayarlarda sorun bildirilememesi") }
+            ]
+        },
+        {
+            title: qsTr("Değişiklikler"),
+            entries: [
+                { title: qsTr("Yeni varsayılan kısayollar"), text: qsTr("NVIDIA ve AMD uygulamalarının tuşlarıyla çakışmaz. Kaydetme Alt+Insert, anlık tekrar Alt+PageUp, video kaydı Alt+PageDown, seçili alan Alt+Shift+S, düzenleyerek yakalama Alt+Shift+E oldu. Değiştirilmiş kısayollar aynı kaldı.") }
             ]
         }
     ]
@@ -118,7 +108,7 @@ StagePanel {
 
                                         required property var modelData
 
-                                        width: parent.width
+                                        width: parent ? parent.width : 0
                                         spacing: 1
 
                                         Text {
