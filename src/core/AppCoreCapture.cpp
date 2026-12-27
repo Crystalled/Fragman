@@ -281,6 +281,7 @@ void AppCore::watchGame()
         m_captureBackend->hdrSwitched()) {
         syncActiveCaptureConfig(true);
     }
+    m_captureBackend->dropOldReplay();
     qint64 keepFrom = now - m_config->currentReplaySec() * 2000LL;
     if (m_captureBackend->isRecording()) {
         keepFrom = std::min(keepFrom, m_recordingSinceMs);
@@ -887,6 +888,9 @@ void AppCore::syncActiveCaptureConfig(bool rearmReplayIfActive)
             persistPipewireRestoreToken();
             return;
         }
+        if (m_captureBackend->adjustReplay(cfg)) {
+            return;
+        }
         m_captureBackend->initialize(cfg);
         m_captureBackend->disarmReplay();
         if (m_captureBackend->armReplay(m_config->currentReplaySec(), m_config->replayMaxRamMb())) {
@@ -977,7 +981,10 @@ void AppCore::syncActiveCaptureConfig(bool rearmReplayIfActive)
 
                     bool didRearm = false;
                     bool rearmOk = false;
-                    if (shouldRearmReplay) {
+                    if (jobNeedsRearm && backend->adjustReplay(jobCfg)) {
+                        didRearm = true;
+                        rearmOk = true;
+                    } else if (shouldRearmReplay) {
                         backend->disarmReplay();
                         backend->initialize(jobCfg);
 

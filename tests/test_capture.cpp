@@ -355,6 +355,28 @@ void TestCapture::testDynamicResolutionsAndHybridMp4Specs()
     cfg.audioTracks[3].enabled = true;
 
     const auto replaySpec = WindowsObsBackend::buildReplaySpec(cfg, 45, 768);
+    {
+        const CaptureConfig running;
+        CaptureConfig wanted = running;
+        QVERIFY(!obs_common::onlyReplayDiffers(running, wanted));
+        wanted.replayDurationSec = 120;
+        wanted.outputDirectory = "/tmp/Other";
+        wanted.audioTracks[2].gainDb = -6.0;
+        QVERIFY(obs_common::onlyReplayDiffers(running, wanted));
+        wanted.targetClipSizeMb = 50;
+        QVERIFY(!obs_common::onlyReplayDiffers(running, wanted));
+        CaptureConfig limited = running;
+        limited.targetClipSizeMb = 50;
+        QVERIFY(!obs_common::onlyReplayDiffers(limited, wanted));
+        wanted.targetClipSizeMb = 0;
+        wanted.fps = 30;
+        QVERIFY(!obs_common::onlyReplayDiffers(running, wanted));
+
+        QCOMPARE(obs_common::bestReplay({60000, 120000}, 60000), std::size_t(0));
+        QCOMPARE(obs_common::bestReplay({4000, 4000, 30000, 60000}, 60000), std::size_t(3));
+        QCOMPARE(obs_common::bestReplay({4000, 4000, 30000, 45000}, 30000), std::size_t(2));
+        QCOMPARE(obs_common::bestReplay({4000, 4000, 30000}, 60000), std::size_t(2));
+    }
     QCOMPARE(replaySpec.extraTimeSec, cfg.targetClipSizeMb > 0 ? 0 : 2);
     QCOMPARE(QString::fromStdString(replaySpec.obsOutputId), QStringLiteral("replay_buffer"));
     QCOMPARE(QString::fromStdString(replaySpec.containerFormat), QStringLiteral("hybrid_mp4"));

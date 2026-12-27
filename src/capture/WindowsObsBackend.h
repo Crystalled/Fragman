@@ -47,6 +47,8 @@ public:
 
     bool armReplay(int seconds, int maxRamMb) override;
     void disarmReplay() override;
+    bool adjustReplay(const CaptureConfig& cfg) override;
+    void dropOldReplay() override;
     void setGameName(const std::string& game) override;
     std::string lastOutputPath() const override;
     bool saveReplay() override;
@@ -96,6 +98,12 @@ public:
 
 private:
     bool armReplayLocked(int seconds, int maxRamMb);
+    bool startReplayOutputsLocked(int seconds, int maxRamMb);
+    void stopReplayOutputsLocked();
+    // What a buffer that was started at 'sinceMs' for 'seconds' holds by now.
+    static std::int64_t heldMs(std::int64_t sinceMs, std::int64_t seconds);
+    std::int64_t oldReplayMsLocked() const;
+    bool saveReplayFrom(bool longReplay);
     bool startRecordingLocked();
     bool ensureActivePipeline();
     std::vector<std::string> buildEncoderCandidateListLocked(const SelectedEncoderSpec& encSpec) const;
@@ -121,6 +129,10 @@ private:
     std::atomic<bool> m_libobsLoaded{false};
     std::atomic<bool> m_replayArmed{false};
     std::int64_t m_replayArmedAtMs = 0;
+    int m_replaySec = 0;
+    std::int64_t m_oldReplayArmedAtMs = 0;
+    int m_oldReplaySec = 0;
+    std::int64_t m_replaySavedAtMs = 0;
     std::atomic<bool> m_recordingActive{false};
     CaptureMethod m_activeMethod = CaptureMethod::DxgiOrWgcMonitor;
     CaptureHealth m_health = CaptureHealth::Idle;
@@ -156,6 +168,9 @@ private:
     obs_output* m_replayOutput = nullptr;
     // Same encoded frames as m_replayOutput, twice as long.
     obs_output* m_longReplayOutput = nullptr;
+    // The buffers from before the length was changed, until the new ones hold as much.
+    obs_output* m_oldReplayOutput = nullptr;
+    obs_output* m_oldLongReplayOutput = nullptr;
     obs_output* m_recordOutput = nullptr;
 };
 
