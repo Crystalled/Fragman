@@ -358,6 +358,7 @@ Item {
     }
 
     component Label: Text {
+        textFormat: Text.PlainText
         height: 36
         verticalAlignment: Text.AlignVCenter
         font.family: Theme.fontSans
@@ -388,6 +389,7 @@ Item {
         }
 
         contentItem: Text {
+            textFormat: Text.PlainText
             text: chip.text
             font.family: Theme.fontSans
             font.pixelSize: 15
@@ -456,6 +458,7 @@ Item {
 
         Text {
             id: tabLabel
+            textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
             text: tab.label
             font: appCore.titleFont(view.width < 1080 ? 25 : 29)
@@ -743,6 +746,7 @@ Item {
                         spacing: -2
 
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             horizontalAlignment: Text.AlignRight
                             text: {
@@ -757,6 +761,7 @@ Item {
                             elide: Text.ElideRight
                         }
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             horizontalAlignment: Text.AlignRight
                             text: {
@@ -878,6 +883,7 @@ Item {
 
                         Text {
                             id: markTime
+                            textFormat: Text.PlainText
                             x: 12
                             anchors.verticalCenter: parent.verticalCenter
                             text: trimBar.timeText(markChip.modelData.timestampMs)
@@ -1272,6 +1278,7 @@ Item {
                         }
                     }
                     Text {
+                        textFormat: Text.PlainText
                         Layout.alignment: Qt.AlignHCenter
                         text: trimBar.timeText(editorController.currentPlaybackMs) + " / " + trimBar.timeText(editorController.durationMs)
                         font.family: Theme.fontSans

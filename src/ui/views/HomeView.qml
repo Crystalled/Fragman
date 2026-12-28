@@ -72,11 +72,13 @@ Item {
     }
 
     component Heading: Text {
+        textFormat: Text.PlainText
         font: appCore.titleFont(28)
         color: Theme.ink
     }
 
     component Note: Text {
+        textFormat: Text.PlainText
         font.family: Theme.fontSans
         font.pixelSize: 14
         color: Theme.faint
@@ -131,6 +133,7 @@ Item {
 
             Text {
                 id: durationText
+                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 text: picture.item ? picture.item.duration || "" : ""
                 font: appCore.titleFont(picture.badgeSize)
@@ -204,6 +207,7 @@ Item {
                             color: view.armed ? Theme.primary : Theme.surfacePressed
                         }
                         Text {
+                            textFormat: Text.PlainText
                             objectName: "homeStatus"
                             text: !appCore.backendAvailable
                                 ? qsTr("Kayıt kullanılamıyor")
@@ -213,6 +217,7 @@ Item {
                         }
                     }
                     Text {
+                        textFormat: Text.PlainText
                         visible: view.armed
                         width: parent.width
                         text: appCore.saveReplayShortcut.length > 0
@@ -352,6 +357,7 @@ Item {
                     height: 42
 
                     Text {
+                        textFormat: Text.PlainText
                         anchors.verticalCenter: parent.verticalCenter
                         width: heroActions.x - 12
                         text: view.latest ? view.latest.title : ""
@@ -436,6 +442,7 @@ Item {
                                 spacing: 2
 
                                 Text {
+                                    textFormat: Text.PlainText
                                     width: parent.width
                                     text: clipRow.modelData.title
                                     font.family: Theme.fontSans
@@ -536,6 +543,7 @@ Item {
                                     width: parent.width
 
                                     Text {
+                                        textFormat: Text.PlainText
                                         width: parent.width
                                         text: [sessionEntry.modelData.day, sessionEntry.modelData.game]
                                             .filter(part => part.length > 0).join(" · ")
@@ -570,6 +578,7 @@ Item {
 
                         Note { text: qsTr("Depolama") }
                         Text {
+                            textFormat: Text.PlainText
                             text: qsTr("%1 boş").arg(appCore.captureDriveFreeText)
                             font: appCore.titleFont(26)
                             color: Theme.ink

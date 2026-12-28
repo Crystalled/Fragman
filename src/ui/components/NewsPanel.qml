@@ -43,6 +43,7 @@ StagePanel {
                 color: Theme.ink
             }
             Text {
+                textFormat: Text.PlainText
                 text: updater.currentVersion
                 font: appCore.titleFont(34, true)
                 color: Theme.dim
@@ -88,6 +89,7 @@ StagePanel {
                             spacing: 20
 
                             Text {
+                                textFormat: Text.PlainText
                                 width: 176
                                 text: group.modelData.title
                                 wrapMode: Text.WordWrap
@@ -112,6 +114,7 @@ StagePanel {
                                         spacing: 1
 
                                         Text {
+                                            textFormat: Text.PlainText
                                             width: parent.width
                                             text: entry.modelData.title
                                             wrapMode: Text.WordWrap
@@ -121,6 +124,7 @@ StagePanel {
                                             color: Theme.ink
                                         }
                                         Text {
+                                            textFormat: Text.PlainText
                                             visible: text.length > 0
                                             width: parent.width
                                             text: entry.modelData.text || ""

@@ -154,6 +154,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
 
             Text {
+                textFormat: Text.PlainText
                 width: Math.min(implicitWidth, 290 * osdOverlay.sf)
                 text: appCore.osdTitle
                 font: appCore.titleFont(Math.round((detail.visible ? 21 : 23) * osdOverlay.sf))
@@ -163,6 +164,7 @@ Item {
 
             Text {
                 id: detail
+                textFormat: Text.PlainText
                 visible: text.length > 0
                 width: Math.min(implicitWidth, 290 * osdOverlay.sf)
                 text: appCore.osdDetail

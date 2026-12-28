@@ -60,6 +60,7 @@ Popup {
 
         Text {
             id: tipText
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             text: tip.text
             font.family: Theme.fontSans

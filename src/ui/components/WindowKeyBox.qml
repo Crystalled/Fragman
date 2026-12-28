@@ -33,6 +33,7 @@ Rectangle {
 
     Text {
         id: keyText
+        textFormat: Text.PlainText
         anchors.centerIn: parent
         text: box.capturing ? qsTr("Tuşa basın, Esc kaldırır") : box.keys || qsTr("Yok")
         font: appCore.monoFont(12, false, 0.0, true)

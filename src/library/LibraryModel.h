@@ -64,6 +64,7 @@ public:
     // Deleted items are erased after this many days.
     static constexpr int kTrashDays = 30;
 
+    ~LibraryModel() override;
     explicit LibraryModel(Database* db, Thumbnailer* thumbnailer = nullptr, QObject* parent = nullptr);
 
     void follow(LibraryModel* source);
@@ -121,6 +122,9 @@ public:
     // Past the trash.
     Q_INVOKABLE bool eraseItem(qint64 mediaId, bool quiet = false);
     Q_INVOKABLE int eraseSelected();
+    // For a file that is still open: tries again for a while, even when the page is gone.
+    Q_INVOKABLE void removeSoon(qint64 mediaId, bool forGood);
+    Q_INVOKABLE bool isLeaving(qint64 mediaId) const;
     Q_INVOKABLE bool restoreItem(qint64 mediaId);
     Q_INVOKABLE int restoreSelected();
     Q_INVOKABLE int emptyTrash();
@@ -143,6 +147,7 @@ signals:
     // Another program may be using the file.
     void removeFailed();
     void restoreFailed();
+    void leavingDone(qint64 mediaId);
 
 private:
     void reloadItems(bool forceReset);
@@ -155,12 +160,19 @@ private:
     bool removeItem(const MediaItem& item, bool removeMediaFile, bool forGood = false);
     bool removeOne(qint64 mediaId, bool removeMediaFile, bool forGood, bool quiet);
     int removeSelected(bool removeMediaFiles, bool forGood);
+    void removeLeaving();
     bool putBack(qint64 mediaId) const;
     bool showsTrash() const;
     static void openWithDesktop(const QString& localPath);
     static QString formatBytes(qint64 bytes);
     static QString formatDuration(qint64 durationMs);
     static QString formatTimestamp(qint64 epochMs);
+
+    struct Leaving {
+        qint64 mediaId = 0;
+        bool forGood = false;
+        int attempts = 0;
+    };
 
     Database* m_db = nullptr;
     Thumbnailer* m_thumbnailer = nullptr;
@@ -176,6 +188,8 @@ private:
     int m_layoutRevision = 0;
     bool m_layoutPending = false;
     QTimer m_revisionTimer;
+    QTimer m_leavingTimer;
+    QList<Leaving> m_leaving;
     QSet<QString> m_seenThumbnails;
     int m_totalCount = 0;
     bool m_orphansChecked = false;

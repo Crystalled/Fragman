@@ -139,6 +139,7 @@ Item {
 
         Text {
             id: timeLabel
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             text: area.pressed && area.part === "slide"
                 ? bar.timeText(bar.startMs) + " – " + bar.timeText(bar.endMs)

@@ -34,6 +34,7 @@ StagePanel {
     height: Math.min(implicitHeight, parent ? parent.height - 60 : 700)
 
     component Note: Text {
+        textFormat: Text.PlainText
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         font.family: Theme.fontSans

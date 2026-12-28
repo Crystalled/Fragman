@@ -23,6 +23,7 @@ ComboBox {
     }
 
     contentItem: Text {
+        textFormat: Text.PlainText
         text: combo.displayText
         font.family: Theme.fontSans
         font.pixelSize: 14
@@ -141,6 +142,7 @@ ComboBox {
 
         contentItem: Item {
             Text {
+                textFormat: Text.PlainText
                 anchors.left: parent.left
                 anchors.right: tick.visible ? tick.left : parent.right
                 anchors.rightMargin: tick.visible ? 8 : 0

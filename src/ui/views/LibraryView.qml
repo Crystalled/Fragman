@@ -10,6 +10,7 @@ Item {
 
     property bool screenshots: false
     property bool viewerOpen: false
+    property bool shortcutsActive: true
     property real currentId: 0
     readonly property var library: view.screenshots ? shotModel : clipModel
     readonly property bool compact: view.width < 1000
@@ -151,7 +152,7 @@ Item {
 
     Shortcut {
         sequences: windowKeys.keys.search
-        enabled: !view.viewerOpen
+        enabled: view.shortcutsActive && !view.viewerOpen
         onActivated: {
             searchInput.forceActiveFocus()
             searchInput.selectAll()
@@ -159,22 +160,22 @@ Item {
     }
     Shortcut {
         sequences: windowKeys.keys.selectAll
-        enabled: !view.viewerOpen && !searchInput.activeFocus
+        enabled: view.shortcutsActive && !view.viewerOpen && !searchInput.activeFocus
         onActivated: view.library.selectAll()
     }
     Shortcut {
         sequences: windowKeys.keys.remove
-        enabled: !view.viewerOpen && !searchInput.activeFocus
+        enabled: view.shortcutsActive && !view.viewerOpen && !searchInput.activeFocus
         onActivated: view.remove(false)
     }
     Shortcut {
         sequences: windowKeys.keys.erase
-        enabled: !view.viewerOpen && !searchInput.activeFocus
+        enabled: view.shortcutsActive && !view.viewerOpen && !searchInput.activeFocus
         onActivated: view.remove(true)
     }
     Shortcut {
         sequences: ["Escape"]
-        enabled: !view.viewerOpen && view.library.hasSelection
+        enabled: view.shortcutsActive && !view.viewerOpen && view.library.hasSelection
         onActivated: view.library.clearSelection()
     }
 
@@ -219,6 +220,7 @@ Item {
 
         Text {
             id: entryText
+            textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, parent.width - countText.implicitWidth - 10)
             text: entry.label
@@ -239,6 +241,7 @@ Item {
 
         Text {
             id: countText
+            textFormat: Text.PlainText
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             text: entry.count
@@ -343,6 +346,7 @@ Item {
             Keys.onSpacePressed: sourceHeader.toggle()
 
             Text {
+                textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: view.screenshots ? qsTr("Uygulamalar") : qsTr("Oyunlar")
                 font.family: Theme.fontSans
@@ -392,12 +396,14 @@ Item {
         }
 
         Text {
+            textFormat: Text.PlainText
             Layout.topMargin: 14
             text: view.library.formattedScopeSize
             font: appCore.titleFont(26)
             color: Theme.ink
         }
         Text {
+            textFormat: Text.PlainText
             text: {
                 if (view.trash)
                     return qsTr("çöp kutusunda")
@@ -513,6 +519,7 @@ Item {
         spacing: 16
 
         Text {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             text: qsTr("Silinenler %1 gün saklanır, ardından kalıcı olarak kaldırılır.").arg(view.library.trashDays)
             font.family: Theme.fontSans
@@ -713,6 +720,7 @@ Item {
         spacing: 14
 
         Text {
+            textFormat: Text.PlainText
             anchors.horizontalCenter: parent.horizontalCenter
             text: {
                 if (!emptyNote.nothingYet)
@@ -726,6 +734,7 @@ Item {
         }
 
         Text {
+            textFormat: Text.PlainText
             visible: emptyNote.nothingYet
             anchors.horizontalCenter: parent.horizontalCenter
             text: view.trash
@@ -771,6 +780,7 @@ Item {
             spacing: 8
 
             Text {
+                textFormat: Text.PlainText
                 Layout.leftMargin: 6
                 Layout.rightMargin: 10
                 text: qsTr("%1 öğe seçildi").arg(view.library.selectedCount)

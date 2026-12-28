@@ -314,6 +314,8 @@ ApplicationWindow {
         }
     }
 
+    readonly property bool pageKeys: !appCore.hotkeyCaptureActive && !commandPalette.visible
+
     component TopTab: Item {
         id: topTab
 
@@ -331,6 +333,7 @@ ApplicationWindow {
 
         Text {
             id: tabLabel
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             text: topTab.text
             font.family: Theme.fontSans
@@ -393,6 +396,7 @@ ApplicationWindow {
 
             sourceComponent: LibraryView {
                 viewerOpen: root.viewerOpen
+                shortcutsActive: root.pageKeys
                 onOpenRequested: function(mediaId) { root.openViewer(mediaId) }
                 onEditRequested: function(mediaId) { root.openInEditor(mediaId) }
             }
@@ -407,6 +411,7 @@ ApplicationWindow {
             sourceComponent: LibraryView {
                 screenshots: true
                 viewerOpen: root.viewerOpen
+                shortcutsActive: root.pageKeys
                 onOpenRequested: function(mediaId) { root.openViewer(mediaId) }
                 onEditRequested: function(mediaId) { root.openInEditor(mediaId) }
             }
@@ -422,7 +427,7 @@ ApplicationWindow {
                 volume: configManager.playerVolume
                 onVolumePicked: function(volume) { configManager.playerVolume = Math.round(volume) }
                 fullscreen: root.editorFullscreen
-                shortcutsActive: !appCore.hotkeyCaptureActive && !commandPalette.visible
+                shortcutsActive: root.pageKeys
                 copyLimitMb: root.copyLimitMb
                 onCloseRequested: root.closeViewer()
                 onEditRequested: function(mediaId) { root.openInEditor(mediaId) }
@@ -539,6 +544,7 @@ ApplicationWindow {
             }
 
             Text {
+                textFormat: Text.PlainText
                 visible: root.activeTab === 3
                 Layout.maximumWidth: 460
                 text: editorController.title
@@ -583,6 +589,7 @@ ApplicationWindow {
                     }
 
                     Text {
+                        textFormat: Text.PlainText
                         anchors.verticalCenter: parent.verticalCenter
                         text: appCore.recordingActive ? qsTr("Durdur") : qsTr("Kayıt")
                         font.family: Theme.fontSans
@@ -632,6 +639,7 @@ ApplicationWindow {
                     }
 
                     Text {
+                        textFormat: Text.PlainText
                         anchors.verticalCenter: parent.verticalCenter
                         text: appCore.replayArmed
                             ? qsTr("Son %1 sn hazır").arg(configManager.currentReplaySec)
@@ -643,6 +651,7 @@ ApplicationWindow {
                     }
 
                     Text {
+                        textFormat: Text.PlainText
                         visible: appCore.replayArmed && text.length > 0
                         anchors.verticalCenter: parent.verticalCenter
                         text: appCore.saveReplayShortcut

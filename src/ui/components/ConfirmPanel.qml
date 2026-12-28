@@ -32,6 +32,7 @@ StagePanel {
         spacing: 16
 
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             text: panel.permanent
                 ? (panel.count === 1 ? qsTr("1 öğe kalıcı olarak silinsin mi?") : qsTr("%1 öğe kalıcı olarak silinsin mi?").arg(panel.count))
@@ -42,6 +43,7 @@ StagePanel {
         }
 
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             text: panel.permanent
                 ? qsTr("Dosyalar diskten kaldırılır, bu işlem geri alınamaz.")

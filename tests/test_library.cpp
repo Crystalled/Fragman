@@ -234,6 +234,30 @@ void TestLibrary::testEraseForGood()
     QCOMPARE(db.totalCount(), 1);
     QCOMPARE(QDir(dir.path()).entryList({QStringLiteral("*.mp4")}, QDir::Files).size(), 1);
 
+    // One after another, and the page may be closed right away.
+    for (int i = 4; i < 7; ++i) {
+        QFile out(dir.filePath(QStringLiteral("VALORANT_2026-01-02_10-00-0%1.mp4").arg(i)));
+        QVERIFY(out.open(QIODevice::WriteOnly) && out.write("clip") > 0);
+    }
+    QCOMPARE(db.scanDirectory(dir.path(), false), 3);
+    ids.clear();
+    for (const MediaItem& item : db.queryMedia()) {
+        ids.append(item.id);
+    }
+    {
+        LibraryModel page(&db);
+        page.reload();
+        QSignalSpy done(&page, &LibraryModel::leavingDone);
+        page.removeSoon(ids[0], true);
+        page.removeSoon(ids[1], false);
+        QVERIFY(page.isLeaving(ids[0]) && page.isLeaving(ids[1]) && !page.isLeaving(ids[2]));
+        QTRY_COMPARE(done.count(), 2);
+        QCOMPARE(db.totalCount(), 2);
+        QCOMPARE(db.trashedMedia().size(), 1);
+        page.removeSoon(ids[2], true);
+    }
+    QVERIFY(!db.getById(ids[2]));
+
 #ifndef _WIN32
     const QString link = dir.filePath(QStringLiteral("link.mp4"));
     QVERIFY(QFile::link(dir.filePath(QStringLiteral("nowhere.mp4")), link));
@@ -1054,6 +1078,9 @@ void TestLibrary::testBackdropIsSmallAndOpaque()
     const QImage blurred = BackdropProvider::blurred(makeArtwork(1920, 1080, Qt::red, Qt::blue));
     QCOMPARE(blurred.size(), QSize(192, 108));
     QCOMPARE(qAlpha(blurred.pixel(0, 0)), 255);
+    const QImage stripe = BackdropProvider::blurred(makeArtwork(2, 20000, Qt::red, Qt::blue));
+    QVERIFY(!stripe.isNull());
+    QVERIFY(stripe.height() <= 1000);
 }
 
 QTEST_MAIN(TestLibrary)

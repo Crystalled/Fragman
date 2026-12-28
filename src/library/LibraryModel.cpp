@@ -32,6 +32,8 @@ namespace {
 
 constexpr int kMaxIncrementalChanges = 64;
 // Thumbnails arrive one by one, the lists take them in batches.
+constexpr int kLeavingRetryMs = 200;
+constexpr int kLeavingAttempts = 10;
 constexpr int kBackgroundRevisionMs = 50;
 
 bool sameShape(const MediaItem& a, const MediaItem& b)
@@ -53,6 +55,15 @@ bool isTrimmed(const MediaItem& item)
     return item.mediaType != QStringLiteral("screenshot") && item.filePath.contains(QStringLiteral("/Exports/"));
 }
 
+}
+
+LibraryModel::~LibraryModel()
+{
+    for (const Leaving& entry : std::as_const(m_leaving)) {
+        if (const auto item = m_db && m_db->isOpen() ? m_db->getById(entry.mediaId) : std::nullopt) {
+            removeItem(*item, true, entry.forGood);
+        }
+    }
 }
 
 LibraryModel::LibraryModel(Database* db, Thumbnailer* thumbnailer, QObject* parent)
@@ -77,6 +88,8 @@ LibraryModel::LibraryModel(Database* db, Thumbnailer* thumbnailer, QObject* pare
                     scheduleRevision();
                 }
             });
+    m_leavingTimer.setInterval(kLeavingRetryMs);
+    connect(&m_leavingTimer, &QTimer::timeout, this, &LibraryModel::removeLeaving);
     if (m_thumbnailer) {
         connect(m_thumbnailer, &Thumbnailer::videoInfoReady, this, &LibraryModel::onVideoInfoReady);
         connect(m_thumbnailer, &Thumbnailer::thumbnailReady, this, &LibraryModel::onThumbnailReady);
@@ -967,6 +980,40 @@ bool LibraryModel::removeOne(qint64 mediaId, bool removeMediaFile, bool forGood,
         emit removeFailed();
     }
     return removed;
+}
+
+void LibraryModel::removeSoon(qint64 mediaId, bool forGood)
+{
+    if (mediaId <= 0 || isLeaving(mediaId)) {
+        return;
+    }
+    m_leaving.append({mediaId, forGood, 0});
+    if (!m_leavingTimer.isActive()) {
+        m_leavingTimer.start();
+    }
+}
+
+bool LibraryModel::isLeaving(qint64 mediaId) const
+{
+    return std::any_of(m_leaving.begin(), m_leaving.end(),
+                       [mediaId](const Leaving& entry) { return entry.mediaId == mediaId; });
+}
+
+void LibraryModel::removeLeaving()
+{
+    const QList<Leaving> entries = std::exchange(m_leaving, {});
+    for (Leaving entry : entries) {
+        const bool last = ++entry.attempts >= kLeavingAttempts;
+        if (!removeOne(entry.mediaId, true, entry.forGood, !last) && !last &&
+            m_db && m_db->isOpen() && m_db->getById(entry.mediaId)) {
+            m_leaving.append(entry);
+            continue;
+        }
+        emit leavingDone(entry.mediaId);
+    }
+    if (m_leaving.isEmpty()) {
+        m_leavingTimer.stop();
+    }
 }
 
 int LibraryModel::removeSelected(bool removeMediaFiles, bool forGood)

@@ -67,6 +67,7 @@ Rectangle {
 
                 Text {
                     id: labelText
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     text: segItem.modelData.label
                     font.family: Theme.fontSans

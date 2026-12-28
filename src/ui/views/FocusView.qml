@@ -142,18 +142,23 @@ Item {
             view.removeCurrent(false)
     }
 
+    function neighbour(step) {
+        let row = view.row + step
+        while (view.strip.isLeaving(view.strip.idAt(row)))
+            row += step
+        return view.strip.idAt(row)
+    }
+
+    // The player lets go of the file a moment after the next one opens.
     function removeCurrent(permanent) {
         const id = editorController.mediaId
-        const next = view.strip.idAt(view.row + 1) || view.strip.idAt(view.row - 1)
+        const next = view.neighbour(1) || view.neighbour(-1)
         view.closing = !(next > 0)
         if (view.closing)
             editorController.closeMedia()
         else
             editorController.openMedia(next)
-        deleteTimer.mediaId = id
-        deleteTimer.permanent = permanent
-        deleteTimer.attempts = 0
-        deleteTimer.restart()
+        view.strip.removeSoon(id, permanent)
     }
 
     Component.onCompleted: clipMedia.loadWaveform(view.screenshots ? 0 : editorController.mediaId)
@@ -200,22 +205,10 @@ Item {
         }
     }
 
-    // The player lets go of the file a moment after the next one opens.
-    Timer {
-        id: deleteTimer
-        property real mediaId: 0
-        property int attempts: 0
-        property bool permanent: false
-        interval: 200
-        onTriggered: {
-            deleteTimer.attempts += 1
-            const last = deleteTimer.attempts >= 10
-            const gone = deleteTimer.permanent
-                ? view.strip.eraseItem(deleteTimer.mediaId, !last)
-                : view.strip.deleteItem(deleteTimer.mediaId, true, !last)
-            if (!gone && !last)
-                deleteTimer.restart()
-            else if (view.closing)
+    Connections {
+        target: view.strip
+        function onLeavingDone() {
+            if (view.closing)
                 view.closeRequested()
         }
     }
@@ -517,6 +510,7 @@ Item {
                 anchors.fill: parent
                 active: view.marking
                 sourceComponent: MarkupLayer {
+                    shortcutsActive: view.shortcutsActive
                     onSaveRequested: function(strokes) {
                         const saved = editorController.saveMarkup(strokes).length > 0
                         view.marking = false
@@ -610,6 +604,7 @@ Item {
                 }
 
                 Text {
+                    textFormat: Text.PlainText
                     visible: !view.screenshots
                     Layout.leftMargin: 6
                     Layout.rightMargin: 10
@@ -629,6 +624,7 @@ Item {
 
                     Text {
                         id: titleText
+                        textFormat: Text.PlainText
                         visible: !view.editingTitle
                         width: Math.min(implicitWidth, parent.width)
                         text: editorController.title
@@ -644,6 +640,7 @@ Item {
                     }
 
                     Text {
+                        textFormat: Text.PlainText
                         visible: !view.editingTitle && width > 110
                         anchors.left: titleText.right
                         anchors.leftMargin: 12

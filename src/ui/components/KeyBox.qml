@@ -284,6 +284,7 @@ Rectangle {
 
     Text {
         id: keyText
+        textFormat: Text.PlainText
         anchors.centerIn: parent
         text: box.capturing
             ? (appCore.hotkeyCapturePreview.length > 0

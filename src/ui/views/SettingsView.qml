@@ -445,6 +445,7 @@ Item {
 
                 Text {
                     id: headingText
+                    textFormat: Text.PlainText
                     text: panel.heading
                     font: appCore.titleFont(24)
                     color: Theme.ink
@@ -511,6 +512,7 @@ Item {
 
             Text {
                 id: gainText
+                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 text: view.formatGainDb(gainSlider.value)
                 font: appCore.monoFont(11, false, 0.0, true)
@@ -580,6 +582,7 @@ Item {
                 spacing: 2
 
                 Text {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: setRow.titleText
                     wrapMode: Text.WordWrap
@@ -590,6 +593,7 @@ Item {
                 }
 
                 Text {
+                    textFormat: Text.PlainText
                     visible: text.length > 0
                     Layout.fillWidth: true
                     text: setRow.descriptionText
@@ -1006,6 +1010,7 @@ Item {
                                 }
 
                                 Text {
+                                    textFormat: Text.PlainText
                                     text: appCore.recommendedEncodingLabel
                                     font: appCore.monoFont(12, false, 0.0, true)
                                     color: Theme.primary
@@ -1013,6 +1018,7 @@ Item {
                             }
 
                             Text {
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 text: appCore.detectedHardwareSummary
                                 font.family: Theme.fontSans
@@ -1022,6 +1028,7 @@ Item {
                             }
 
                             Text {
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 text: appCore.recommendedEncodingReason
                                 font.family: Theme.fontSans
@@ -1424,6 +1431,7 @@ Item {
                                     spacing: 12
 
                                     Text {
+                                        textFormat: Text.PlainText
                                         Layout.fillWidth: true
                                         text: gainOfGame.changed ? qsTr("Ses düzeyi, bu oyuna özel") : qsTr("Ses düzeyi, genel ayar")
                                         font.family: Theme.fontSans
@@ -1512,6 +1520,7 @@ Item {
                                 spacing: 12
 
                                 Text {
+                                    textFormat: Text.PlainText
                                     Layout.fillWidth: true
                                     text: hkDelegate.modelData.label
                                     font.family: Theme.fontSans
@@ -1575,6 +1584,7 @@ Item {
                                 spacing: 12
 
                                 Text {
+                                    textFormat: Text.PlainText
                                     Layout.fillWidth: true
                                     text: keyRow.modelData.label
                                     font.family: Theme.fontSans
@@ -1785,6 +1795,7 @@ Item {
 
                             Text {
                                 id: osdOpacityValText
+                                textFormat: Text.PlainText
                                 anchors.centerIn: parent
                                 text: qsTr("%%1").arg(osdOpacitySlider.displayPct)
                                 font: appCore.monoFont(12, false, 0.0, true)
@@ -1996,6 +2007,7 @@ Item {
 
                             Text {
                                 id: quotaValText
+                                textFormat: Text.PlainText
                                 anchors.centerIn: parent
                                 text: quotaSlider.displayGb === 0
                                     ? qsTr("Sınırsız")
@@ -2396,6 +2408,7 @@ Item {
 
                 Text {
                     id: catText
+                    textFormat: Text.PlainText
                     text: catItem.modelData.label
                     font: appCore.titleFont((catItem.active ? 48 : 32) - (view.narrow ? 7 : 0), !catItem.active)
                     color: catItem.active || catMouse.containsMouse ? Theme.ink : Theme.dim
@@ -2442,11 +2455,13 @@ Item {
                     required property var modelData
 
                     Text {
+                        textFormat: Text.PlainText
                         text: fact.modelData.value
                         font: appCore.titleFont(view.narrow ? 40 : 50)
                         color: Theme.ink
                     }
                     Text {
+                        textFormat: Text.PlainText
                         text: fact.modelData.label
                         font.family: Theme.fontSans
                         font.pixelSize: 15
@@ -2461,12 +2476,14 @@ Item {
                 visible: (view.category === "video" || view.category === "replay") && view.clipSizeText.length > 0
 
                 Text {
+                    textFormat: Text.PlainText
                     anchors.right: parent.right
                     text: view.clipSizeText
                     font: appCore.titleFont(view.narrow ? 40 : 50)
                     color: Theme.primary
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.right: parent.right
                     text: configManager.targetClipSizeMb > 0
                         ? qsTr("%1 saniyelik klip için en fazla").arg(configManager.replayDurationSec)

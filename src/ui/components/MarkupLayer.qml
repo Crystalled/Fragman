@@ -15,6 +15,8 @@ Item {
     property real barOffset: 14
     readonly property bool ready: layer.copyable || layer.strokes.length > 0
 
+    property bool shortcutsActive: true
+
     signal saveRequested(var strokes)
     signal copyRequested(var strokes)
     signal cancelled()
@@ -26,20 +28,22 @@ Item {
 
     Shortcut {
         sequences: windowKeys.keys.undo
+        enabled: layer.shortcutsActive
         onActivated: layer.undo()
     }
     Shortcut {
         sequences: ["Escape"]
+        enabled: layer.shortcutsActive
         onActivated: layer.cancelled()
     }
     Shortcut {
         sequences: windowKeys.keys.save
-        enabled: layer.ready
+        enabled: layer.ready && layer.shortcutsActive
         onActivated: layer.saveRequested(layer.strokes)
     }
     Shortcut {
         sequences: windowKeys.keys.copy
-        enabled: layer.copyable
+        enabled: layer.copyable && layer.shortcutsActive
         onActivated: layer.copyRequested(layer.strokes)
     }
 

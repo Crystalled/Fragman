@@ -59,6 +59,7 @@ Item {
 
             Text {
                 id: durationText
+                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 text: card.item.duration || ""
                 font: appCore.titleFont(16)
@@ -191,6 +192,7 @@ Item {
         width: parent.width
 
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             text: card.item.title || ""
             font.family: Theme.fontSans
@@ -200,6 +202,7 @@ Item {
             elide: Text.ElideRight
         }
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             text: card.item.details || ""
             font.family: Theme.fontSans

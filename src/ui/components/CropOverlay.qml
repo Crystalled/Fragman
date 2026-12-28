@@ -127,6 +127,7 @@ Item {
 
         Text {
             id: sizeLabel
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             text: editorController.cropDimensionsText
             font.family: Theme.fontSans

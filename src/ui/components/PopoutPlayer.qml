@@ -146,6 +146,7 @@ Window {
             spacing: 8
 
             Text {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignBottom
                 text: win.clipTitle
@@ -154,6 +155,7 @@ Window {
                 elide: Text.ElideRight
             }
             Text {
+                textFormat: Text.PlainText
                 rightPadding: 8
                 text: bar.timeText(player.position * 1000) + " / " + bar.timeText(player.duration * 1000)
                 font.family: Theme.fontSans

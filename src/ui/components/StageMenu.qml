@@ -38,6 +38,7 @@ Menu {
         rightPadding: 14
 
         contentItem: Text {
+            textFormat: Text.PlainText
             text: entry.text
             font.family: Theme.fontSans
             font.pixelSize: 14

@@ -153,6 +153,7 @@ Item {
         MouseArea {
             anchors.fill: parent
             onClicked: palette.close()
+            onWheel: function(wheel) { wheel.accepted = true }
         }
     }
 
@@ -171,6 +172,7 @@ Item {
         MouseArea {
             anchors.fill: parent
             onClicked: {}
+            onWheel: function(wheel) { wheel.accepted = true }
         }
 
         ColumnLayout {
@@ -334,6 +336,7 @@ Item {
                                     spacing: 2
 
                                     Text {
+                                        textFormat: Text.PlainText
                                         Layout.fillWidth: true
                                         text: cmdDelegate.modelData.label
                                         font.family: Theme.fontSans
@@ -344,6 +347,7 @@ Item {
                                     }
 
                                     Text {
+                                        textFormat: Text.PlainText
                                         Layout.fillWidth: true
                                         text: cmdDelegate.modelData.hint
                                         font.family: Theme.fontSans
@@ -362,6 +366,7 @@ Item {
 
                                     Text {
                                         id: scText
+                                        textFormat: Text.PlainText
                                         anchors.centerIn: parent
                                         text: cmdDelegate.modelData.shortcut
                                         font: appCore.monoFont(11)

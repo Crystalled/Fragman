@@ -37,6 +37,7 @@ StagePanel {
             spacing: 1
 
             Text {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: choice.title
                 font.family: Theme.fontSans
@@ -45,6 +46,7 @@ StagePanel {
                 color: Theme.ink
             }
             Text {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: choice.note
                 wrapMode: Text.WrapAtWordBoundaryOrAnywhere

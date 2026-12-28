@@ -76,7 +76,12 @@ QImage BackdropProvider::blurred(const QImage& source)
     if (source.isNull()) {
         return {};
     }
-    QImage image = source.scaled(192, 108, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation)
+    // Filling the small frame would blow up a picture that is a mere stripe.
+    const QSize whole = source.size();
+    const QSize part(qMin(whole.width(), whole.height() * 4), qMin(whole.height(), whole.width() * 4));
+    const QImage visible = part == whole ? source : source.copy(QRect(
+        QPoint((whole.width() - part.width()) / 2, (whole.height() - part.height()) / 2), part));
+    QImage image = visible.scaled(192, 108, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation)
                        .convertToFormat(QImage::Format_RGB32);
     QImage scratch(image.size(), QImage::Format_RGB32);
     const int w = image.width();

@@ -45,6 +45,7 @@ Button {
             }
 
             Text {
+                textFormat: Text.PlainText
                 visible: control.text.length > 0
                 anchors.verticalCenter: parent.verticalCenter
                 text: control.text

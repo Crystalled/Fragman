@@ -58,6 +58,7 @@ StagePanel {
 
                 Text {
                     id: number
+                    textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
                     width: 26
                     text: entry.index + 1
@@ -85,6 +86,7 @@ StagePanel {
                     anchors.verticalCenter: parent.verticalCenter
 
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         text: entry.modelData.title
                         font.family: Theme.fontSans
@@ -94,6 +96,7 @@ StagePanel {
                         elide: Text.ElideRight
                     }
                     Text {
+                        textFormat: Text.PlainText
                         text: entry.modelData.duration
                         font.family: Theme.fontSans
                         font.pixelSize: 13
@@ -135,6 +138,7 @@ StagePanel {
             height: 40
 
             Text {
+                textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("Toplam %1 sn").arg(Math.round(panel.totalMs / 1000))
                 font.family: Theme.fontSans

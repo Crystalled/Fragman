@@ -183,6 +183,7 @@ Button {
 
                     Text {
                         id: name
+                        textFormat: Text.PlainText
                         x: 12
                         y: 10
                         text: row.modelData.label
@@ -193,6 +194,7 @@ Button {
                     }
 
                     Text {
+                        textFormat: Text.PlainText
                         visible: !row.on || row.sorted || row.modelData.role === "mic"
                         anchors.left: name.right
                         anchors.leftMargin: 9
