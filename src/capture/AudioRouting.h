@@ -23,6 +23,24 @@ struct ProgramAudio {
 // Empty for programs that are never recorded: this one, and mixers that repeat the sound of the others.
 std::optional<AudioTrackRole> roleForProgram(std::string_view executablePath);
 
+std::string lowered(std::string_view text);
+
+// What a sound server knows about a program that plays.
+struct StreamInfo {
+    std::string name;
+    std::string binary;
+    std::string executable;
+    // Id of the sandbox it runs in, empty outside of one.
+    std::string sandbox;
+};
+
+struct StreamProgram {
+    std::string name;
+    AudioTrackRole role = AudioTrackRole::Game;
+};
+
+std::optional<StreamProgram> programOfStream(const StreamInfo& info);
+
 // Capturing a program also captures everything it started. Drops the entries whose sound another entry already
 // carries, and launchers that would pull the sound of a program from a different track into their own.
 std::vector<ProgramAudio> withoutOverlaps(

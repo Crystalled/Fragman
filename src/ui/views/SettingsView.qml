@@ -230,7 +230,7 @@ Item {
     function audioSourceOptionsForRole(role, currentSourceId) {
         var opts = [{
             value: "",
-            label: role !== "mic" && Qt.platform.os === "windows" ? qsTr("Otomatik (uygulamaya göre ayır)") : qsTr("Varsayılan")
+            label: role !== "mic" ? qsTr("Otomatik (uygulamaya göre ayır)") : qsTr("Varsayılan")
         }]
         var sources = appCore.availableAudioSources || []
         var foundCurrent = (currentSourceId === "")

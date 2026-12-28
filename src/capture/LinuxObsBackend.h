@@ -19,6 +19,10 @@ struct obs_encoder;
 
 namespace fragman {
 
+namespace process_audio {
+class Router;
+}
+
 class KWinWindowTracker;
 
 class LinuxObsBackend final : public ICaptureBackend {
@@ -160,6 +164,8 @@ private:
     obs_encoder* m_videoEncoder = nullptr;
     obs_encoder* m_masterAudioEncoder = nullptr;
     std::array<obs_encoder*, 4> m_audioEncoders{{nullptr, nullptr, nullptr, nullptr}};
+    std::vector<obs_encoder*> m_extraAudioEncoders;
+    std::shared_ptr<process_audio::Router> m_audioRouter;
     obs_output* m_replayOutput = nullptr;
     // Same encoded frames as m_replayOutput, twice as long.
     obs_output* m_longReplayOutput = nullptr;

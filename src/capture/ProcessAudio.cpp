@@ -4,6 +4,7 @@
 
 #include "capture/AudioHistory.h"
 #include "capture/AudioRouting.h"
+#include "capture/ProgramMixes.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -21,8 +22,6 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
-#include <chrono>
-#include <cmath>
 #include <cstring>
 #include <map>
 #include <mutex>
@@ -124,44 +123,8 @@ private:
     IAudioClient* m_client = nullptr;
 };
 
-std::int64_t wallClockMs()
-{
-    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-}
-
-// Tracks of the running capture, shared by the sources of all programs.
-struct SharedMixes {
-    struct Track {
-        audio_routing::MixShare share;
-        std::vector<std::uint32_t> mixes;
-        std::vector<std::string> titles;
-    };
-
-    std::mutex mutex;
-    std::map<AudioTrackRole, Track> tracks;
-    std::uint32_t alwaysMask = 0;
-
-    std::uint32_t heard(AudioTrackRole role, const std::string& path)
-    {
-        const std::int64_t now = wallClockMs();
-        std::lock_guard<std::mutex> lock(mutex);
-        const auto it = tracks.find(role);
-        if (it == tracks.end()) {
-            return alwaysMask;
-        }
-        Track& track = it->second;
-        std::string name = path.substr(path.find_last_of("\\/") + 1);
-        const std::uint32_t mix = track.share.mixFor(name, now);
-        const auto position = std::find(track.mixes.begin(), track.mixes.end(), mix) - track.mixes.begin();
-        if (static_cast<std::size_t>(position) < track.titles.size()) {
-            audio_history::heard(track.titles[static_cast<std::size_t>(position)], path, now);
-        }
-        return alwaysMask | (1U << mix);
-    }
-};
-
 struct ProgramSound {
-    std::shared_ptr<SharedMixes> mixes;
+    std::shared_ptr<ProgramMixes> mixes;
     AudioTrackRole role = AudioTrackRole::Game;
     std::string path;
 };
@@ -174,23 +137,6 @@ struct LoopbackSource {
     HANDLE stopEvent = nullptr;
     std::thread worker;
 };
-
-// Picks the mix before the first sound of a program is handed over, so that nothing lands on the wrong track.
-void noteSound(LoopbackSource* ctx, const std::vector<float>& samples)
-{
-    constexpr float kAudible = 0.001f;
-    constexpr std::uint64_t kEveryNs = 500'000'000ULL;
-    const std::uint64_t now = os_gettime_ns();
-    if (!ctx->program || (ctx->lastHeardNs != 0 && now - ctx->lastHeardNs < kEveryNs) ||
-        std::none_of(samples.begin(), samples.end(), [](float sample) { return std::abs(sample) > kAudible; })) {
-        return;
-    }
-    ctx->lastHeardNs = now;
-    const std::uint32_t mask = ctx->program->mixes->heard(ctx->program->role, ctx->program->path);
-    if (obs_source_get_audio_mixers(ctx->obsSource) != mask) {
-        obs_source_set_audio_mixers(ctx->obsSource, mask);
-    }
-}
 
 void captureThread(LoopbackSource* ctx)
 {
@@ -294,7 +240,10 @@ void captureThread(LoopbackSource* ctx)
                                         std::memcpy(pcmBuf.data(), data, sampleCount * sizeof(float));
                                     }
 
-                                    noteSound(ctx, pcmBuf);
+                                    if (ctx->program) {
+                                        noteSound(ctx->obsSource, *ctx->program->mixes, ctx->program->role,
+                                                  ctx->program->path, ctx->lastHeardNs, pcmBuf.data(), pcmBuf.size());
+                                    }
                                     obs_source_audio outAudio{};
                                     outAudio.data[0] = reinterpret_cast<const uint8_t*>(pcmBuf.data());
                                     outAudio.frames = frames;
@@ -466,11 +415,6 @@ bool isService(DWORD pid, const ProcessTable& table)
     return name != table.names.end() && _stricmp(name->second.c_str(), "services.exe") == 0;
 }
 
-const char* roleName(AudioTrackRole role)
-{
-    return role == AudioTrackRole::Chat ? "chat" : (role == AudioTrackRole::System ? "system" : "game");
-}
-
 }
 
 bool isSupported()
@@ -538,7 +482,7 @@ struct Router::State {
 
     std::mutex mutex;
     std::array<RoutedTrack, 4> tracks;
-    std::shared_ptr<SharedMixes> mixes = std::make_shared<SharedMixes>();
+    std::shared_ptr<ProgramMixes> mixes = std::make_shared<ProgramMixes>();
     std::unordered_set<std::string> claimed;
     std::map<std::uint32_t, Capture> captures;
     HANDLE stopEvent = nullptr;
@@ -608,7 +552,7 @@ struct Router::State {
         if (!source) {
             return;
         }
-        obs_source_set_audio_mixers(source, mixes->alwaysMask);
+        obs_source_set_audio_mixers(source, mixes->alwaysMask());
         obs_source_set_volume(source, track.gain);
         obs_source_set_muted(source, track.muted);
         obs_set_output_source(channel, source);
@@ -645,13 +589,11 @@ Router::Router(const std::array<RoutedTrack, 4>& tracks, std::unordered_set<std:
 {
     m_state->tracks = tracks;
     m_state->claimed = std::move(claimed);
-    m_state->mixes->alwaysMask = alwaysMask;
+    m_state->mixes->setAlwaysMask(alwaysMask);
     std::vector<std::string> titles;
     for (std::size_t i = 0; i < tracks.size(); ++i) {
         if (tracks[i].active) {
-            m_state->mixes->tracks.emplace(
-                static_cast<AudioTrackRole>(i),
-                SharedMixes::Track{audio_routing::MixShare(tracks[i].mixes, keepMs), tracks[i].mixes, tracks[i].titles});
+            m_state->mixes->addTrack(static_cast<AudioTrackRole>(i), tracks[i], keepMs);
             titles.insert(titles.end(), tracks[i].titles.begin(), tracks[i].titles.end());
         }
     }

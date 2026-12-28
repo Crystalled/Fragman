@@ -9,10 +9,10 @@
 #include <unordered_set>
 #include <vector>
 
-// Windows capture of the sound of single programs, or of everything except this one.
+// Capture of the sound of single programs.
 namespace fragman::process_audio {
 
-// Source id of the capture. The "pid" setting selects one program; 0 records everything but this process.
+// Source id of the capture. On Windows the "pid" setting selects one program; 0 records everything but this process.
 inline constexpr const char* kSourceId = "fragman_system_audio_loopback";
 
 bool isSupported();

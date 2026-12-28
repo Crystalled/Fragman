@@ -800,6 +800,33 @@ void TestCapture::testProgramsGoToTheirOwnTrack()
     QVERIFY(!roleForProgram("C:\\Program Files (x86)\\VB\\Voicemeeter\\voicemeeter8x64.exe"));
     QVERIFY(!roleForProgram(""));
 
+    QVERIFY(roleForProgram("/usr/lib/firefox/firefox") == kSystem);
+    QVERIFY(roleForProgram("/opt/zen-browser-bin/zen-bin") == kSystem);
+    QVERIFY(roleForProgram("/usr/bin/some-player") == kSystem);
+    QVERIFY(roleForProgram("/usr/bin/retroarch") == kGame);
+    QVERIFY(roleForProgram("/home/a/.local/share/Steam/steamapps/common/dota 2 beta/game/bin/linuxsteamrt64/dota2") == kGame);
+    QVERIFY(roleForProgram("discord-phoenix") == kChat);
+
+    const auto stream = [](const char* name, const char* binary, const char* executable, const char* sandbox = "") {
+        const auto program = audio_routing::programOfStream({name, binary, executable, sandbox});
+        return program ? std::make_pair(program->name, program->role) : std::make_pair(std::string(), AudioTrackRole::Microphone);
+    };
+    QVERIFY(stream("Discord", "discord-phoenix", "/home/a/Apps/discord-phoenix") == std::make_pair(std::string("Discord"), kChat));
+    QVERIFY(stream("Spotify", "spotify", "/opt/spotify/spotify") == std::make_pair(std::string("Spotify"), kSystem));
+    QVERIFY(stream("eldenring.exe", "wine64-preloader", "/home/a/Proton/files/bin/wine64-preloader") ==
+            std::make_pair(std::string("eldenring.exe"), kGame));
+    QVERIFY(stream("PipeWire ALSA [cs2]", "cs2", "/home/a/steamapps/common/cs2") == std::make_pair(std::string("cs2"), kGame));
+    QVERIFY(stream("SDL Application", "hl2_linux", "") == std::make_pair(std::string("hl2_linux"), kGame));
+    QVERIFY(stream("java", "java", "/usr/lib/jvm/java-21/bin/java") == std::make_pair(std::string("java"), kGame));
+    QVERIFY(stream("VLC media player (LibVLC 3.0.21)", "vlc", "/usr/bin/vlc") ==
+            std::make_pair(std::string("VLC media player"), kSystem));
+    // Another process has the id that the sandbox reported.
+    QVERIFY(stream("Tube", "tube", "/usr/bin/bash", "org.example.Tube") == std::make_pair(std::string("Tube"), kSystem));
+    QVERIFY(stream("Hades", "Hades", "/usr/bin/bash", "com.valvesoftware.Steam") == std::make_pair(std::string("Hades"), kGame));
+    QVERIFY(stream("easyeffects", "easyeffects", "/usr/bin/easyeffects").first.empty());
+    QVERIFY(stream("Fragman", "Fragman", "").first.empty());
+    QVERIFY(stream("", "", "").first.empty());
+
     // 1 explorer started 2 Discord (which plays through 3) and 4 Steam, which started 5 a game with a helper 6.
     const std::unordered_map<std::uint32_t, std::uint32_t> parents{{2, 1}, {3, 2}, {4, 1}, {5, 4}, {6, 5}, {1, 0}};
     const std::vector<ProgramAudio> all{{1, kSystem}, {2, kChat}, {3, kChat}, {4, kSystem}, {5, kGame}, {6, kGame}};

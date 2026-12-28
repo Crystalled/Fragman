@@ -173,8 +173,8 @@ Button {
                     required property var modelData
                     readonly property int track: row.modelData.track
                     readonly property bool on: control.trackOn(row.track)
-                    // Only Windows sorts programs into tracks, and only while no fixed source is chosen.
-                    readonly property bool sorted: Qt.platform.os === "windows" && !configManager.audioTracks[row.track].sourceId
+                    // Programs are sorted into tracks only while no fixed source is chosen.
+                    readonly property bool sorted: !configManager.audioTracks[row.track].sourceId
                     readonly property int bars: 40
                     readonly property int lit: Math.round((control.levels[row.track] || 0) * row.bars)
 

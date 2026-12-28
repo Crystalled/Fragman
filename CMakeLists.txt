@@ -244,6 +244,9 @@ qt_add_library(fragman_core STATIC
     src/capture/AudioRouting.cpp
     src/capture/ProcessAudio.h
     src/capture/ProcessAudio.cpp
+    src/capture/ProcessAudioLinux.cpp
+    src/capture/ProgramMixes.h
+    src/capture/ProgramMixes.cpp
     src/capture/ObsCommon.h
     src/capture/ObsCommon.cpp
     src/capture/WindowsObsBackend.h
