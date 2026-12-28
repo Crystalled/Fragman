@@ -1113,7 +1113,10 @@ void TestExport::testAppCoreSettingsOsdAndPreviews()
             return item.mediaType == QStringLiteral("clip") && item.id != clipId && item.id != extraId;
         });
         QVERIFY(part != afterCopy.cend());
-        QVERIFY(std::abs(part->durationMs - editor->trimmedDurationMs()) < 200);
+        // It starts at the key frame before the cut, the library shows how long it really is.
+        const qint64 partMs = Thumbnailer::probeVideo(part->filePath).durationMs;
+        QVERIFY(partMs > editor->trimmedDurationMs() - 200);
+        QTRY_VERIFY(std::abs(core.database()->getById(part->id)->durationMs - partMs) < 50);
         QVERIFY(core.libraryModel()->deleteItem(part->id, true));
         QCOMPARE(editor->mediaId(), clipId);
 
