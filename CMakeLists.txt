@@ -27,7 +27,7 @@ endif()
 
 # The public half of the Ed25519 key that signs the update manifests, in base64.
 # Without a key the app only tells about new versions.
-set(FRAGMAN_UPDATE_PUBLIC_KEY "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" CACHE STRING
+set(FRAGMAN_UPDATE_PUBLIC_KEY "/m2HRn1ymSYB1vKKU/DlYV0cCw5/hqQImCCVcMjzSRs=" CACHE STRING
     "Key that updates have to be signed with")
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS
