@@ -29,6 +29,7 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDesktopServices>
+#include <QProcess>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
@@ -784,8 +785,26 @@ QString AppCore::reportMailAddress() const { return QString::fromLatin1(problem_
 
 bool AppCore::mailProblemReport(const QString& what) const
 {
-    return QDesktopServices::openUrl(problem_report::mailUrl(
-        reportMailAddress(), what, QCoreApplication::applicationVersion(), systemSummary(), recentLog()));
+    const QUrl url = problem_report::mailUrl(
+        reportMailAddress(), what, QCoreApplication::applicationVersion(), systemSummary(), recentLog());
+#ifdef Q_OS_LINUX
+    // Qt starts xdg-email, which encodes the text a second time and never says that there is no mail program.
+    const QString opener = QStandardPaths::findExecutable(QStringLiteral("xdg-open"));
+    if (!opener.isEmpty()) {
+        QProcess handler;
+        handler.setProcessEnvironment(Thumbnailer::childEnvironment(opener));
+        handler.start(QStringLiteral("xdg-mime"), {QStringLiteral("query"), QStringLiteral("default"), QStringLiteral("x-scheme-handler/mailto")});
+        if (handler.waitForFinished(3000) && handler.exitCode() == 0 && handler.readAllStandardOutput().trimmed().isEmpty()) {
+            return false;
+        }
+        QProcess mail;
+        mail.setProgram(opener);
+        mail.setArguments({QString::fromLatin1(url.toEncoded())});
+        mail.setProcessEnvironment(Thumbnailer::childEnvironment(opener));
+        return mail.startDetached();
+    }
+#endif
+    return QDesktopServices::openUrl(url);
 }
 
 void AppCore::openOutputDirectory() const
