@@ -268,6 +268,21 @@ void TestExport::testRealFfmpegLosslessTargetSizeAndAnimatedExports()
     QSignalSpy failedSpy(&queue, &ExportQueue::jobFailed);
 
     const QString losslessOut = tempDir.filePath(QStringLiteral("out_lossless.mp4"));
+    {
+        // Cancelled before it ran, nothing may wait for it any longer.
+        ClipMedia clips(&db, &queue, &model, tempDir.filePath(QStringLiteral("waves")));
+        clips.copyRange(srcId, 0, 1000, 5);
+        QVERIFY(clips.isCopying());
+        QVERIFY(queue.cancelActiveJob());
+        QTRY_VERIFY(!clips.isCopying());
+        QTRY_VERIFY(!queue.isBusy());
+        // One file cannot go while it is being read.
+        QVERIFY(queue.enqueueLosslessTrim(srcId, 0, 1000) > 0);
+        QVERIFY(!fragman::file_trash::erase(db.getById(srcId)->filePath));
+        QVERIFY(queue.cancelActiveJob());
+        QTRY_VERIFY(!queue.isBusy());
+    }
+
     const int job1 = queue.enqueueLosslessTrim(srcId, 400, 2400, losslessOut);
     QVERIFY(job1 > 0);
     QVERIFY(queue.waitForIdle(30000));

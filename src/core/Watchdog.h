@@ -23,7 +23,8 @@ public:
     ~Watchdog() override;
 
     void start();
-    void stop();
+    // False when a recovery is still stuck in the graphics driver.
+    bool stop();
     bool isRunning() const;
 
     void setIntervalMs(int intervalMs);

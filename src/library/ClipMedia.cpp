@@ -136,16 +136,27 @@ ClipMedia::ClipMedia(Database* db, ExportQueue* exports, LibraryModel* library, 
         emit copyStateChanged();
         emit copyFailed(m_copyMediaId);
     });
+    connect(m_exports, &ExportQueue::jobCancelled, this, [this](int jobId) {
+        if (jobId == m_copyJobId && jobId != 0) {
+            m_copyJobId = 0;
+            emit copyStateChanged();
+        }
+    });
 }
 
 ClipMedia::~ClipMedia()
 {
-    m_savePool.waitForDone();
-    m_stopping = true;
+    for (const auto& cancel : {m_waveformCancel, m_posterCancel}) {
+        if (cancel) {
+            *cancel = true;
+        }
+    }
     m_pool.clear();
     m_posterPool.clear();
     m_pool.waitForDone();
     m_posterPool.waitForDone();
+    // A copy the user asked for is finished.
+    m_savePool.waitForDone();
 }
 
 QList<qreal> ClipMedia::waveform() const { return m_waveform; }
@@ -189,12 +200,15 @@ QByteArray ClipMedia::readWaveform(const QString& sourcePath, const std::atomic<
     QByteArray pending;
     int current = 0;
     int inPeak = 0;
+    constexpr qint64 kLongestMs = 10 * 60 * 1000;
+    QElapsedTimer total;
+    total.start();
     QElapsedTimer idle;
     idle.start();
     while (true) {
         const bool more = process.waitForReadyRead(200);
         const QByteArray chunk = process.readAllStandardOutput();
-        if ((cancelled && *cancelled) || idle.elapsed() > 20000) {
+        if ((cancelled && *cancelled) || idle.elapsed() > 20000 || total.elapsed() > kLongestMs) {
             process.kill();
             process.waitForFinished(1000);
             return {};
@@ -258,6 +272,9 @@ void ClipMedia::loadWaveform(qint64 mediaId)
         emit waveformChanged();
     }
     m_pool.clear();
+    if (m_waveformCancel) {
+        *m_waveformCancel = true;
+    }
     const std::optional<MediaItem> item = m_db ? m_db->getById(mediaId) : std::nullopt;
     if (!item || item->mediaType == QStringLiteral("screenshot")) {
         return;
@@ -271,9 +288,10 @@ void ClipMedia::loadWaveform(qint64 mediaId)
         return;
     }
 
-    m_pool.start([this, mediaId, cachePath, source = item->filePath]() {
-        const QByteArray levels = readWaveform(source, &m_stopping);
-        if (m_stopping || levels.isEmpty()) {
+    m_waveformCancel = std::make_shared<std::atomic<bool>>(false);
+    m_pool.start([this, mediaId, cachePath, source = item->filePath, cancel = m_waveformCancel]() {
+        const QByteArray levels = readWaveform(source, cancel.get());
+        if (*cancel || levels.isEmpty()) {
             return;
         }
         QDir().mkpath(m_cacheDir);
@@ -295,6 +313,9 @@ void ClipMedia::loadPoster(qint64 mediaId)
     m_posterId = mediaId;
     m_posterUrl.clear();
     m_posterPool.clear();
+    if (m_posterCancel) {
+        *m_posterCancel = true;
+    }
     const std::optional<MediaItem> item = m_db && mediaId > 0 ? m_db->getById(mediaId) : std::nullopt;
     if (item && item->mediaType != QStringLiteral("screenshot")) {
         const QString path = QDir(m_cacheDir).filePath(
@@ -302,9 +323,10 @@ void ClipMedia::loadPoster(qint64 mediaId)
         if (QFileInfo(path).size() > 0) {
             m_posterUrl = QUrl::fromLocalFile(path);
         } else {
-            m_posterPool.start([this, mediaId, path, source = item->filePath]() {
-                if (m_stopping
-                    || !Thumbnailer::generateVideoThumbnail(source, path, QString(), kPosterWidth, kPosterHeight)) {
+            m_posterCancel = std::make_shared<std::atomic<bool>>(false);
+            m_posterPool.start([this, mediaId, path, source = item->filePath, cancel = m_posterCancel]() {
+                if (*cancel ||
+                    !Thumbnailer::generateVideoThumbnail(source, path, QString(), kPosterWidth, kPosterHeight, cancel.get())) {
                     return;
                 }
                 trimCache();

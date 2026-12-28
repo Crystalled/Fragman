@@ -13,6 +13,7 @@
 #include <QColor>
 #include <QDir>
 #include <QFile>
+#include <QLockFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -287,6 +288,12 @@ void TestCore::testSingleInstanceLockAndWakeup()
 
     QTRY_VERIFY_WITH_TIMEOUT(first.isWindowOpen(), 3000);
     QCOMPARE(first.engineGeneration(), 1);
+#ifdef Q_OS_UNIX
+    // An older version looks for the lock in the temporary folder.
+    QLockFile former(QDir(QDir::tempPath()).filePath(key + QStringLiteral(".lock")));
+    former.setStaleLockTime(0);
+    QVERIFY(!former.tryLock(0));
+#endif
 
     first.requestUiTeardown();
     QTRY_VERIFY_WITH_TIMEOUT(!first.isWindowOpen(), 3000);

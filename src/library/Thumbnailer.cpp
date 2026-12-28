@@ -412,10 +412,11 @@ bool Thumbnailer::generateVideoThumbnail(
     const QString& destPath,
     const QString& ffmpegPath,
     int targetW,
-    int targetH)
+    int targetH,
+    const std::atomic_bool* cancel)
 {
     const bool hdr = !isImageFile(srcPath) && probeVideo(srcPath).hdr;
-    return runVideoThumbnail(srcPath, destPath, ffmpegPath, targetW, targetH, hdr, nullptr);
+    return runVideoThumbnail(srcPath, destPath, ffmpegPath, targetW, targetH, hdr, cancel);
 }
 
 bool Thumbnailer::runVideoThumbnail(

@@ -231,8 +231,9 @@ void Watchdog::start()
     m_timer.start(m_intervalMs);
 }
 
-void Watchdog::stop()
+bool Watchdog::stop()
 {
+    bool ended = true;
     m_recoverySync->stopping.store(true, std::memory_order_release);
     m_timer.stop();
     if (m_recoveryThread.joinable()) {
@@ -241,12 +242,13 @@ void Watchdog::stop()
             std::unique_lock<std::mutex> ul(m_recoverySync->mutex);
             finished = m_recoverySync->cv.wait_for(
                 ul,
-                std::chrono::milliseconds(6500),
+                std::chrono::seconds(15),
                 [this]() { return m_recoverySync->finished; });
         }
         if (finished) {
             m_recoveryThread.join();
         } else {
+            ended = false;
             m_recoveryThread.detach();
             m_recoverySync = std::make_shared<RecoverySync>();
             m_recoverySync->stopping.store(true, std::memory_order_release);
@@ -256,6 +258,7 @@ void Watchdog::stop()
 #if defined(_WIN32) || (defined(__linux__) && defined(FRAGMAN_HAS_LIBPULSE))
     stopNativeAudioMonitor();
 #endif
+    return ended;
 }
 
 #ifdef _WIN32

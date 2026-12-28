@@ -559,6 +559,11 @@ bool AppCore::toggleReplayArm()
     ++m_replayRearmGeneration;
     bool ok = true;
     if (m_captureBackend->isReplayArmed()) {
+        {
+            // A change of the settings that still waits must not turn it on again.
+            const std::lock_guard<std::mutex> lock(m_reconfigMutex);
+            m_reconfigWantReplay = false;
+        }
         logCaptureTelemetry("stop");
         m_captureBackend->disarmReplay();
         persistPipewireRestoreToken();
@@ -819,8 +824,9 @@ bool AppCore::toggleRecording()
     return ok;
 }
 
-void AppCore::stopCaptureReconfigWorker()
+bool AppCore::stopCaptureReconfigWorker()
 {
+    bool ended = true;
     {
         std::lock_guard<std::mutex> lock(m_reconfigMutex);
         m_reconfigStop = true;
@@ -835,16 +841,18 @@ void AppCore::stopCaptureReconfigWorker()
             std::unique_lock<std::mutex> ul(m_reconfigMutex);
             exited = m_reconfigCv.wait_for(
                 ul,
-                std::chrono::seconds(2),
+                std::chrono::seconds(15),
                 [this]() { return m_reconfigExited; });
         }
         if (exited) {
             m_reconfigThread.join();
         } else {
+            ended = false;
             m_reconfigThread.detach();
         }
     }
     m_reconfigInFlight.store(false, std::memory_order_release);
+    return ended;
 }
 
 void AppCore::persistPipewireRestoreToken()

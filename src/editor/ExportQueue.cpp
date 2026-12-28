@@ -201,11 +201,13 @@ ExportQueue::ExportQueue(
     , m_thumbnailer(thumbnailer)
     , m_config(config)
 {
+    m_probePool.setMaxThreadCount(1);
 }
 
 ExportQueue::~ExportQueue()
 {
     m_shuttingDown = true;
+    m_probePool.waitForDone();
     if (m_process) {
         if (m_process->state() != QProcess::NotRunning) {
             m_process->kill();
@@ -449,9 +451,10 @@ int ExportQueue::enqueueTargetSizeExport(
     const bool muted = audioMuted || volPct <= 0.5 || isSilentMix(mix);
 
     // More than the clip already weighs would only make the file bigger, not better.
-    const qint64 partMs = std::min(effectiveEnd, durMs) - clampedStart;
+    const qint64 fullMs = std::max(durMs, effectiveEnd);
+    const qint64 partMs = std::max<qint64>(100, effectiveEnd - clampedStart);
     const QVariantMap range = sizeRange(
-        srcInfo.size(), srcOpt->durationMs, partMs, static_cast<double>(partMs) / 1000.0 / speed, muted);
+        srcInfo.size(), fullMs, partMs, static_cast<double>(partMs) / 1000.0 / speed, muted);
     targetSizeMb = std::min(targetSizeMb, range.value(QStringLiteral("mostMb")).toDouble());
 
     Job job;
@@ -705,11 +708,14 @@ bool ExportQueue::cancelJob(int jobId)
             job.passLogDir.reset();
             job.sourceHold.reset();
             emit stateChanged();
+            emit jobCancelled(jobId);
             return true;
         }
-        if (job.status == JobStatus::Running && m_runningIndex == i && m_process) {
+        if (job.status == JobStatus::Running && m_runningIndex == i) {
             m_cancelRequested = true;
-            m_process->kill();
+            if (m_process) {
+                m_process->kill();
+            }
             return true;
         }
     }
@@ -753,6 +759,11 @@ int ExportQueue::addJob(Job job)
         }
     });
     const int id = job.id;
+    constexpr int kKeptJobs = 32;
+    while (m_jobs.size() >= kKeptJobs && m_runningIndex != 0 && m_jobs.first().status != JobStatus::Queued) {
+        m_jobs.removeFirst();
+        m_runningIndex = std::max(-1, m_runningIndex - 1);
+    }
     m_jobs.append(std::move(job));
     emit stateChanged();
     startNextJob();
@@ -780,6 +791,14 @@ void ExportQueue::startNextJob()
             return;
         }
     }
+    if (m_process) {
+        m_process->disconnect(this);
+        m_process->deleteLater();
+        m_process = nullptr;
+    }
+    m_stdoutBuffer = {};
+    m_probeOutput = {};
+    m_probeLog = {};
 }
 
 QString ExportQueue::buildVideoFilter(const Job& job, const TargetSizePlan* plan) const
@@ -1024,20 +1043,48 @@ void ExportQueue::launchCurrentPass()
         return;
     }
 
+    // Whoever added the job gets its number first and hears of a failure after that.
+    const int jobId = m_jobs.at(m_runningIndex).id;
     const QString ffmpeg = Thumbnailer::resolveFfmpegExecutable();
     if (ffmpeg.isEmpty()) {
-        failCurrentJob(tr("FFmpeg yürütücüsü bulunamadı."));
+        QMetaObject::invokeMethod(this, [this, jobId]() {
+            if (isBusy() && m_jobs.at(m_runningIndex).id == jobId) {
+                failCurrentJob(tr("FFmpeg yürütücüsü bulunamadı."));
+            }
+        }, Qt::QueuedConnection);
         return;
     }
-
-    Job& job = m_jobs[m_runningIndex];
-    QDir().mkpath(QFileInfo(job.outputPath).absolutePath());
 
     if (m_process) {
         m_process->disconnect(this);
         m_process->deleteLater();
         m_process = nullptr;
     }
+    const Job& job = m_jobs.at(m_runningIndex);
+    if (job.passIndex != 1 || job.mode == ExportMode::Merge) {
+        launchProcess(ffmpeg);
+        return;
+    }
+    m_probePool.start([this, jobId, ffmpeg, source = job.sourcePath]() {
+        const bool hdr = Thumbnailer::probeVideo(source).hdr;
+        QMetaObject::invokeMethod(this, [this, jobId, ffmpeg, hdr]() {
+            if (!isBusy() || m_jobs.at(m_runningIndex).id != jobId) {
+                return;
+            }
+            if (m_cancelRequested) {
+                finishCancelledJob();
+                return;
+            }
+            m_jobs[m_runningIndex].hdr = hdr;
+            launchProcess(ffmpeg);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void ExportQueue::launchProcess(const QString& ffmpeg)
+{
+    const Job& job = m_jobs.at(m_runningIndex);
+    QDir().mkpath(QFileInfo(job.outputPath).absolutePath());
 
     m_stdoutBuffer.clear();
     m_probeOutput.clear();
@@ -1055,15 +1102,12 @@ void ExportQueue::launchCurrentPass()
     connect(m_process, &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus exitStatus) {
         handleProcessFinished(exitCode, static_cast<int>(exitStatus));
     });
-
-    if (job.passIndex == 1 && job.mode != ExportMode::Merge) {
-        job.hdr = Thumbnailer::probeVideo(job.sourcePath).hdr;
-    }
-    const QStringList args = buildArgumentsForCurrentPass(job);
-    m_process->start(ffmpeg, args);
-    if (!m_process->waitForStarted(3000)) {
-        failCurrentJob(tr("FFmpeg başlatılamadı: %1").arg(m_process->errorString()));
-    }
+    connect(m_process, &QProcess::errorOccurred, this, [this, process = m_process](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart && process == m_process) {
+            failCurrentJob(tr("FFmpeg başlatılamadı: %1").arg(process->errorString()));
+        }
+    }, Qt::QueuedConnection);
+    m_process->start(ffmpeg, buildArgumentsForCurrentPass(job));
 }
 
 void ExportQueue::applyLowPriorityToProcess()
@@ -1155,12 +1199,7 @@ void ExportQueue::handleProcessFinished(int exitCode, int exitStatus)
 
     if (m_cancelRequested) {
         removePartialOutput(job);
-        job.status = JobStatus::Cancelled;
-        job.passLogDir.reset();
-        job.sourceHold.reset();
-        m_runningIndex = -1;
-        emit stateChanged();
-        startNextJob();
+        finishCancelledJob();
         return;
     }
 
@@ -1224,6 +1263,19 @@ void ExportQueue::handleProcessFinished(int exitCode, int exitStatus)
     }
 
     finalizeCompletedJob(job);
+}
+
+void ExportQueue::finishCancelledJob()
+{
+    Job& job = m_jobs[m_runningIndex];
+    job.status = JobStatus::Cancelled;
+    job.passLogDir.reset();
+    job.sourceHold.reset();
+    const int jobId = job.id;
+    m_runningIndex = -1;
+    emit stateChanged();
+    emit jobCancelled(jobId);
+    startNextJob();
 }
 
 void ExportQueue::removePartialOutput(const Job& job)

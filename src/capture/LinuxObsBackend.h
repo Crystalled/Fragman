@@ -3,9 +3,12 @@
 #include "capture/ICaptureBackend.h"
 #include "capture/ObsCommon.h"
 
+#include <QObject>
+
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -81,6 +84,7 @@ public:
     static ObsSelectedEncoderSpec selectEncoder(const CaptureConfig& cfg, const EncoderCapabilities& caps);
 
 private:
+    bool initializeLocked(const CaptureConfig& cfg);
     bool armReplayLocked(int seconds, int maxRamMb);
     bool startReplayOutputsLocked(int seconds, int maxRamMb);
     void stopReplayOutputsLocked();
@@ -103,7 +107,7 @@ private:
     void forgetPipewireRestoreTokenLocked();
     void releasePipelineIfIdle();
     void destroyActiveObsObjects();
-    bool destroyActiveObsObjectsBounded(int timeoutMs = 4000);
+    bool destroyActiveObsObjectsBounded(int timeoutMs);
     std::uint64_t currentLiveFrameCountLocked() const;
     void parkIdleVideoLocked();
     void applyDeferredStopsLocked();
@@ -131,7 +135,7 @@ private:
     std::atomic<bool> m_recordingActive{false};
     std::atomic<bool> m_disarmDeferred{false};
     std::atomic<bool> m_stopRecordingDeferred{false};
-    mutable std::int64_t m_replaySavePendingSinceMs = 0;
+    mutable std::deque<std::int64_t> m_replaySavesPending;
     mutable std::uint64_t m_replaySavesSeen = 0;
     mutable std::uint64_t m_replaySaveFailuresSeen = 0;
     bool m_isWayland = false;
@@ -157,6 +161,8 @@ private:
     VideoPipelineSpec m_activeVideoSpec;
 
     std::unique_ptr<KWinWindowTracker> m_windowTracker;
+    std::unique_ptr<QObject> m_screenWatch;
+    void* m_waylandDisplay = nullptr;
 
     obs_source* m_videoSource = nullptr;
     obs_scene* m_videoScene = nullptr;

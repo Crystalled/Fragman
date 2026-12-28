@@ -9,6 +9,7 @@
 #include <QUrl>
 
 #include <atomic>
+#include <memory>
 
 namespace fragman {
 
@@ -75,11 +76,13 @@ private:
     QThreadPool m_pool;
     QThreadPool m_posterPool;
     QThreadPool m_savePool;
-    std::atomic<bool> m_stopping{false};
     qint64 m_waveformId = 0;
     QList<qreal> m_waveform;
     qint64 m_posterId = 0;
     QUrl m_posterUrl;
+    // Set once another clip is shown, so that nothing keeps working for the former one.
+    std::shared_ptr<std::atomic<bool>> m_waveformCancel;
+    std::shared_ptr<std::atomic<bool>> m_posterCancel;
     int m_copyJobId = 0;
     qint64 m_copyMediaId = 0;
     QString m_copyKey;

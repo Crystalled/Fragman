@@ -127,10 +127,10 @@ QRect MediaEditorController::cropPixelRect() const
     if (!m_hasMedia || m_current.width <= 0 || m_current.height <= 0) {
         return {};
     }
-    const int x = std::clamp(static_cast<int>(std::lround(m_cropX * m_current.width)), 0, m_current.width - 2);
-    const int y = std::clamp(static_cast<int>(std::lround(m_cropY * m_current.height)), 0, m_current.height - 2);
-    const int w = std::clamp(static_cast<int>(std::lround(m_cropW * m_current.width)), 2, m_current.width - x);
-    const int h = std::clamp(static_cast<int>(std::lround(m_cropH * m_current.height)), 2, m_current.height - y);
+    const int x = std::clamp(static_cast<int>(std::lround(m_cropX * m_current.width)), 0, std::max(0, m_current.width - 2));
+    const int y = std::clamp(static_cast<int>(std::lround(m_cropY * m_current.height)), 0, std::max(0, m_current.height - 2));
+    const int w = std::clamp(static_cast<int>(std::lround(m_cropW * m_current.width)), 2, std::max(2, m_current.width - x));
+    const int h = std::clamp(static_cast<int>(std::lround(m_cropH * m_current.height)), 2, std::max(2, m_current.height - y));
     return QRect(x, y, w, h);
 }
 
@@ -499,10 +499,13 @@ void MediaEditorController::syncDurationMs(qint64 durationMs)
         return;
     }
     m_current.durationMs = durationMs;
+    if (m_db && m_db->isOpen()) {
+        m_db->updateVideoInfo(m_current.id, durationMs, m_current.width, m_current.height);
+    }
     if (m_trimEndMs <= 0 || std::abs(m_trimEndMs - prevDuration) <= 100) {
         m_trimEndMs = durationMs;
     } else {
-        m_trimEndMs = std::clamp(m_trimEndMs, m_trimStartMs + 200, durationMs);
+        m_trimEndMs = std::clamp(m_trimEndMs, std::min(m_trimStartMs + 200, durationMs), durationMs);
     }
     m_trimStartMs = std::clamp(m_trimStartMs, qint64(0), std::max<qint64>(0, m_trimEndMs - 200));
     emit mediaChanged();
@@ -551,7 +554,7 @@ void MediaEditorController::setTrimRangeMs(qint64 startMs, qint64 endMs)
         return;
     }
 
-    const qint64 span = std::clamp(endMs - startMs, qint64(200), durMs);
+    const qint64 span = std::clamp(endMs - startMs, std::min(qint64(200), durMs), durMs);
     const qint64 maxStart = std::max<qint64>(0, durMs - span);
     const qint64 newStart = std::clamp(startMs, qint64(0), maxStart);
     const qint64 newEnd = newStart + span;
@@ -600,9 +603,21 @@ QString MediaEditorController::saveEditedScreenshot(
     }
 
     QImage edited = src.copy(cropRect);
+    // Anything larger takes gigabytes of memory.
+    constexpr double kMostPixels = 64.0 * 1024 * 1024;
+    constexpr int kLongestSide = 16384;
+    if (targetWidth > 0 && targetHeight > 0) {
+        const double factor = std::min({1.0, std::sqrt(kMostPixels / targetWidth / targetHeight),
+                                        static_cast<double>(kLongestSide) / std::max(targetWidth, targetHeight)});
+        targetWidth = std::max(1, static_cast<int>(targetWidth * factor));
+        targetHeight = std::max(1, static_cast<int>(targetHeight * factor));
+    }
     if (targetWidth > 0 && targetHeight > 0 &&
         (targetWidth != edited.width() || targetHeight != edited.height())) {
         edited = edited.scaled(targetWidth, targetHeight, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
+    if (edited.isNull()) {
+        return {};
     }
     return storeScreenshot(edited, overwriteOriginal, QStringLiteral("edited"));
 }

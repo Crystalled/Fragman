@@ -9,9 +9,11 @@
 #include <cstring>
 #include <QCoreApplication>
 #include <QGuiApplication>
+#include <QObject>
 #include <QRect>
 #include <QScreen>
 #include <QString>
+#include <QThread>
 
 #include <algorithm>
 #include <atomic>
@@ -22,6 +24,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <initializer_list>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -71,6 +74,12 @@ namespace {
 
 constexpr const char* kDefaultVaapiDevice = "/dev/dri/renderD128";
 constexpr std::int64_t kReplaySaveTimeoutMs = 30000;
+// A recording may need a moment to finish its file on a slow disk, a replay buffer has nothing left to write.
+constexpr int kRecordingStopMs = 5000;
+constexpr int kReplayStopMs = 120;
+constexpr int kForcedStopMs = 1500;
+// Longer than everything above together.
+constexpr int kTeardownTimeoutMs = 10000;
 
 QSize screenPixels(const QScreen& screen)
 {
@@ -81,6 +90,35 @@ QSize screenPixels(const QScreen& screen)
         }
     }
     return (QSizeF(screen.geometry().size()) * screen.devicePixelRatio()).toSize();
+}
+
+// Screens come and go on the main thread, the capture is built up on others. Those read the sizes from here.
+struct ScreenSizes {
+    std::mutex mutex;
+    std::vector<QSize> pixels;
+};
+
+ScreenSizes& screenSizes()
+{
+    static ScreenSizes sizes;
+    return sizes;
+}
+
+bool onGuiThread()
+{
+    return QCoreApplication::instance() && QThread::currentThread() == QCoreApplication::instance()->thread();
+}
+
+void rememberScreenSizes(const QScreen* removed = nullptr)
+{
+    std::vector<QSize> pixels;
+    for (const QScreen* screen : QGuiApplication::screens()) {
+        if (screen != removed) {
+            pixels.push_back(screenPixels(*screen));
+        }
+    }
+    const std::lock_guard<std::mutex> lock(screenSizes().mutex);
+    screenSizes().pixels = std::move(pixels);
 }
 
 enum class NixPlatformKind {
@@ -603,27 +641,35 @@ bool isObsSourceRegistered(std::string_view targetId)
     return false;
 }
 
-void stopAndReleaseObsOutput(obs_output_t*& output, bool allowFastForceStop = false)
+// Stops all of them at the same time, so that the wait is that of the slowest.
+void stopAndReleaseObsOutputs(std::initializer_list<obs_output_t**> outputs, int gracefulMs)
 {
-    if (!output) {
-        return;
-    }
-    if (obs_output_active(output)) {
-        obs_output_stop(output);
-        const int gracefulPolls = allowFastForceStop ? 8 : 150;
-        for (int i = 0; i < gracefulPolls && obs_output_active(output); ++i) {
+    const auto anyActive = [&outputs] {
+        return std::any_of(outputs.begin(), outputs.end(), [](obs_output_t** output) { return *output && obs_output_active(*output); });
+    };
+    const auto waitFor = [&anyActive](int timeoutMs) {
+        const std::int64_t start = steadyNowMs();
+        while (anyActive() && steadyNowMs() - start < timeoutMs) {
             std::this_thread::sleep_for(std::chrono::milliseconds(15));
         }
-        if (obs_output_active(output)) {
-            obs_output_force_stop(output);
-            const int forcePolls = allowFastForceStop ? 60 : 100;
-            for (int i = 0; i < forcePolls && obs_output_active(output); ++i) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(15));
-            }
+    };
+    for (obs_output_t** output : outputs) {
+        if (*output && obs_output_active(*output)) {
+            obs_output_stop(*output);
         }
     }
-    obs_output_release(output);
-    output = nullptr;
+    waitFor(gracefulMs);
+    if (anyActive()) {
+        for (obs_output_t** output : outputs) {
+            if (*output && obs_output_active(*output)) {
+                obs_output_force_stop(*output);
+            }
+        }
+        waitFor(kForcedStopMs);
+    }
+    for (obs_output_t** output : outputs) {
+        obs_output_release(std::exchange(*output, nullptr));
+    }
 }
 
 void addTrailingSlash(std::string& path)
@@ -766,20 +812,12 @@ void resolveMonitorSize(int requestedIndex, std::uint32_t& widthOut, std::uint32
 {
     widthOut = 1920;
     heightOut = 1080;
-    auto* guiApp = qobject_cast<QGuiApplication*>(QGuiApplication::instance());
-    if (!guiApp) {
+    const std::lock_guard<std::mutex> lock(screenSizes().mutex);
+    const std::vector<QSize>& screens = screenSizes().pixels;
+    if (screens.empty()) {
         return;
     }
-    const QList<QScreen*> screens = guiApp->screens();
-    if (screens.isEmpty()) {
-        return;
-    }
-    const int idx = std::clamp(requestedIndex, 0, static_cast<int>(screens.size()) - 1);
-    QScreen* scr = screens.at(idx);
-    if (!scr) {
-        return;
-    }
-    const QSize pixels = screenPixels(*scr);
+    const QSize pixels = screens[static_cast<std::size_t>(std::clamp(requestedIndex, 0, static_cast<int>(screens.size()) - 1))];
     widthOut = static_cast<std::uint32_t>(std::max(320, pixels.width()));
     heightOut = static_cast<std::uint32_t>(std::max(240, pixels.height()));
 }
@@ -790,6 +828,28 @@ void resolveMonitorSize(int requestedIndex, std::uint32_t& widthOut, std::uint32
 LinuxObsBackend::LinuxObsBackend()
     : m_windowTracker(std::make_unique<KWinWindowTracker>())
 {
+    auto* guiApp = qobject_cast<QGuiApplication*>(QGuiApplication::instance());
+    if (!guiApp || !onGuiThread()) {
+        return;
+    }
+    m_screenWatch = std::make_unique<QObject>();
+    const auto watch = [this](QScreen* screen) {
+        QObject::connect(screen, &QScreen::geometryChanged, m_screenWatch.get(), [] { rememberScreenSizes(); });
+    };
+    for (QScreen* screen : guiApp->screens()) {
+        watch(screen);
+    }
+    QObject::connect(guiApp, &QGuiApplication::screenAdded, m_screenWatch.get(), [watch](QScreen* screen) {
+        watch(screen);
+        rememberScreenSizes();
+    });
+    QObject::connect(guiApp, &QGuiApplication::screenRemoved, m_screenWatch.get(),
+                     [](QScreen* screen) { rememberScreenSizes(screen); });
+#if defined(FRAGMAN_HAS_QT_WAYLAND)
+    if (auto* wayland = guiApp->nativeInterface<QNativeInterface::QWaylandApplication>()) {
+        m_waylandDisplay = wayland->display();
+    }
+#endif
 }
 
 LinuxObsBackend::~LinuxObsBackend()
@@ -799,11 +859,23 @@ LinuxObsBackend::~LinuxObsBackend()
 
 bool LinuxObsBackend::initialize(const CaptureConfig& cfg)
 {
+    // Both belong to the main thread. A later try on another one uses what is there.
+    if (!m_initialized && onGuiThread() && detectPlatformKind() != NixPlatformKind::Offscreen) {
+        rememberScreenSizes();
+        if (m_windowTracker) {
+            m_windowTracker->initialize();
+        }
+    }
     std::unique_lock<std::timed_mutex> lock(m_mutex, std::chrono::milliseconds(1500));
     if (!lock.owns_lock()) {
         spdlog::warn("LinuxObsBackend::initialize timed out waiting for capture mutex.");
         return false;
     }
+    return initializeLocked(cfg);
+}
+
+bool LinuxObsBackend::initializeLocked(const CaptureConfig& cfg)
+{
     if (m_initialized) {
         if (cfg.monitorIndex != m_config.monitorIndex || cfg.method != m_config.method) {
             m_forceScreenCaptureFallback = false;
@@ -848,10 +920,6 @@ bool LinuxObsBackend::initialize(const CaptureConfig& cfg)
     m_isWayland = (plat == NixPlatformKind::Wayland);
     m_isX11 = (plat == NixPlatformKind::X11);
 
-    if (plat != NixPlatformKind::Offscreen && m_windowTracker) {
-        m_windowTracker->initialize();
-    }
-
 #if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     if (plat == NixPlatformKind::Offscreen) {
         m_libobsLoaded = false;
@@ -864,15 +932,9 @@ bool LinuxObsBackend::initialize(const CaptureConfig& cfg)
 #ifdef FRAGMAN_HAS_OBS_NIX_PLATFORM
         if (m_isWayland) {
             obs_set_nix_platform(OBS_NIX_PLATFORM_WAYLAND);
-#ifdef FRAGMAN_HAS_QT_WAYLAND
-            if (auto* guiApp = qobject_cast<QGuiApplication*>(QGuiApplication::instance())) {
-                if (auto* wlApp = guiApp->nativeInterface<QNativeInterface::QWaylandApplication>()) {
-                    if (void* wlDisplay = wlApp->display()) {
-                        obs_set_nix_platform_display(wlDisplay);
-                    }
-                }
+            if (m_waylandDisplay) {
+                obs_set_nix_platform_display(m_waylandDisplay);
             }
-#endif
         } else if (m_isX11) {
             obs_set_nix_platform(OBS_NIX_PLATFORM_X11_EGL);
         }
@@ -901,9 +963,12 @@ bool LinuxObsBackend::initialize(const CaptureConfig& cfg)
 
 void LinuxObsBackend::shutdown()
 {
-    std::unique_lock<std::timed_mutex> lock(m_mutex, std::chrono::milliseconds(1500));
+    std::unique_lock<std::timed_mutex> lock(m_mutex, std::chrono::milliseconds(kTeardownTimeoutMs));
     if (!lock.owns_lock()) {
         spdlog::warn("LinuxObsBackend::shutdown timed out waiting for capture mutex; skipping teardown.");
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
+        g_obsDriverWedged.store(true, std::memory_order_release);
+#endif
         m_replayArmed = false;
         m_recordingActive = false;
         m_initialized = false;
@@ -914,7 +979,7 @@ void LinuxObsBackend::shutdown()
 #if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
     if (!g_obsDriverWedged.load(std::memory_order_acquire)) {
         finishPendingReplaySaveLocked();
-        destroyActiveObsObjectsBounded(2000);
+        destroyActiveObsObjects();
     }
 #else
     destroyActiveObsObjects();
@@ -1681,7 +1746,7 @@ bool LinuxObsBackend::tryAdvanceFallbackVideoEncoderLocked()
 
 void LinuxObsBackend::destroyActiveObsObjects()
 {
-    destroyActiveObsObjectsBounded(4000);
+    destroyActiveObsObjectsBounded(kTeardownTimeoutMs);
 }
 
 bool LinuxObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
@@ -1740,8 +1805,9 @@ bool LinuxObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
         m_audioSources[i] = nullptr;
     }
 
-    const bool hasAny = objs->replayOut || objs->recordOut || objs->videoEnc || objs->masterAudioEnc ||
-        objs->videoSrc ||
+    const bool hasAny = objs->replayOut || objs->longReplayOut || objs->oldReplayOut || objs->oldLongReplayOut ||
+        objs->recordOut || objs->videoEnc || objs->masterAudioEnc || objs->videoSrc || objs->videoScene ||
+        objs->audioRouter || !objs->extraAudioEncs.empty() ||
         std::any_of(objs->audioEncs.begin(), objs->audioEncs.end(), [](obs_encoder_t* e) { return e != nullptr; }) ||
         std::any_of(objs->audioSrcs.begin(), objs->audioSrcs.end(), [](obs_source_t* s) { return s != nullptr; });
     if (!hasAny) {
@@ -1756,11 +1822,9 @@ bool LinuxObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
     auto sync = std::make_shared<SyncState>();
 
     std::thread cleaner([objs, sync]() {
-        stopAndReleaseObsOutput(objs->oldLongReplayOut, true);
-        stopAndReleaseObsOutput(objs->oldReplayOut, true);
-        stopAndReleaseObsOutput(objs->longReplayOut, true);
-        stopAndReleaseObsOutput(objs->replayOut, true);
-        stopAndReleaseObsOutput(objs->recordOut, false);
+        stopAndReleaseObsOutputs(
+            {&objs->oldLongReplayOut, &objs->oldReplayOut, &objs->longReplayOut, &objs->replayOut}, kReplayStopMs);
+        stopAndReleaseObsOutputs({&objs->recordOut}, kRecordingStopMs);
         objs->audioRouter.reset();
         if (objs->videoEnc) {
             obs_encoder_release(objs->videoEnc);
@@ -1779,7 +1843,7 @@ bool LinuxObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
         for (obs_encoder_t* encoder : objs->extraAudioEncs) {
             obs_encoder_release(encoder);
         }
-        if (objs->videoSrc) {
+        if (objs->videoSrc || objs->videoScene) {
             obs_set_output_source(0, nullptr);
             obs_scene_release(objs->videoScene);
             objs->videoScene = nullptr;
@@ -1831,7 +1895,7 @@ bool LinuxObsBackend::destroyActiveObsObjectsBounded(int timeoutMs)
 void LinuxObsBackend::releasePipelineIfIdle()
 {
     if (!m_replayArmed && !m_recordingActive) {
-        if (destroyActiveObsObjectsBounded(4000)) {
+        if (destroyActiveObsObjectsBounded(kTeardownTimeoutMs)) {
             parkIdleVideoLocked();
         }
         m_health = CaptureHealth::Idle;
@@ -1883,7 +1947,7 @@ void LinuxObsBackend::applyDeferredStopsLocked()
     }
     if (stopRec) {
         m_recordingActive = false;
-        stopAndReleaseObsOutput(m_recordOutput);
+        stopAndReleaseObsOutputs({&m_recordOutput}, kRecordingStopMs);
     }
 #endif
     releasePipelineIfIdle();
@@ -1922,12 +1986,12 @@ void LinuxObsBackend::finishPendingReplaySaveLocked()
     constexpr std::int64_t kMaxWaitMs = 3000;
     const std::int64_t start = steadyNowMs();
     updateReplaySaveStateLocked();
-    while (m_replayOutput && m_replaySavePendingSinceMs > 0 && steadyNowMs() - start < kMaxWaitMs) {
+    while (m_replayOutput && !m_replaySavesPending.empty() && steadyNowMs() - start < kMaxWaitMs) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
         updateReplaySaveStateLocked();
     }
-    if (m_replaySavePendingSinceMs > 0) {
-        g_replaySavesFailed.fetch_add(1, std::memory_order_acq_rel);
+    if (!m_replaySavesPending.empty()) {
+        g_replaySavesFailed.fetch_add(m_replaySavesPending.size(), std::memory_order_acq_rel);
         updateReplaySaveStateLocked();
     }
 #endif
@@ -2029,9 +2093,8 @@ bool LinuxObsBackend::startReplayOutputsLocked(int seconds, int maxRamMb)
 void LinuxObsBackend::stopReplayOutputsLocked()
 {
 #if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
-    for (obs_output_t** output : {&m_oldLongReplayOutput, &m_oldReplayOutput, &m_longReplayOutput, &m_replayOutput}) {
-        stopAndReleaseObsOutput(*output, true);
-    }
+    stopAndReleaseObsOutputs(
+        {&m_oldLongReplayOutput, &m_oldReplayOutput, &m_longReplayOutput, &m_replayOutput}, kReplayStopMs);
 #endif
 }
 
@@ -2066,11 +2129,9 @@ bool LinuxObsBackend::adjustReplay(const CaptureConfig& cfg)
         // After several changes in a row the buffer that holds the most is the one to keep.
         const std::int64_t held = heldMs(m_replayArmedAtMs, m_longReplayOutput ? 2LL * m_replaySec : m_replaySec);
         if (oldReplayMsLocked() > held) {
-            stopAndReleaseObsOutput(m_longReplayOutput, true);
-            stopAndReleaseObsOutput(m_replayOutput, true);
+            stopAndReleaseObsOutputs({&m_longReplayOutput, &m_replayOutput}, kReplayStopMs);
         } else {
-            stopAndReleaseObsOutput(m_oldLongReplayOutput, true);
-            stopAndReleaseObsOutput(m_oldReplayOutput, true);
+            stopAndReleaseObsOutputs({&m_oldLongReplayOutput, &m_oldReplayOutput}, kReplayStopMs);
             m_oldReplayOutput = std::exchange(m_replayOutput, nullptr);
             m_oldLongReplayOutput = std::exchange(m_longReplayOutput, nullptr);
             m_oldReplayArmedAtMs = m_replayArmedAtMs;
@@ -2087,8 +2148,9 @@ bool LinuxObsBackend::adjustReplay(const CaptureConfig& cfg)
             return false;
         }
     }
-    lock.unlock();
-    return initialize(cfg);
+    const bool ok = initializeLocked(cfg);
+    applyDeferredStopsLocked();
+    return ok;
 #else
     (void)cfg;
     return false;
@@ -2101,13 +2163,17 @@ void LinuxObsBackend::dropOldReplay()
     // A clip is written a moment after it was asked for.
     constexpr std::int64_t kSaveTimeMs = 10'000;
     const std::unique_lock<std::timed_mutex> lock(m_mutex, std::try_to_lock);
-    if (!lock.owns_lock() || !m_oldReplayOutput || steadyNowMs() - m_replaySavedAtMs < kSaveTimeMs) {
+    if (!lock.owns_lock()) {
+        return;
+    }
+    applyDeferredStopsLocked();
+    updateReplaySaveStateLocked();
+    if (!m_oldReplayOutput || !m_replaySavesPending.empty() || steadyNowMs() - m_replaySavedAtMs < kSaveTimeMs) {
         return;
     }
     const std::int64_t age = steadyNowMs() - m_replayArmedAtMs;
     if (age >= (m_longReplayOutput ? 2000LL : 1000LL) * m_replaySec || age >= oldReplayMsLocked()) {
-        stopAndReleaseObsOutput(m_oldLongReplayOutput, true);
-        stopAndReleaseObsOutput(m_oldReplayOutput, true);
+        stopAndReleaseObsOutputs({&m_oldLongReplayOutput, &m_oldReplayOutput}, kReplayStopMs);
     }
 #endif
 }
@@ -2141,7 +2207,7 @@ bool LinuxObsBackend::armReplayLocked(int seconds, int maxRamMb)
     }
 
     m_replayArmed = true;
-    m_replaySavePendingSinceMs = 0;
+    m_replaySavesPending.clear();
     m_lastError.clear();
     m_health = m_waitingForPortalFrames ? CaptureHealth::PortalPending : CaptureHealth::Healthy;
     return true;
@@ -2169,6 +2235,7 @@ void LinuxObsBackend::disarmReplay()
     finishPendingReplaySaveLocked();
     stopReplayOutputsLocked();
 #endif
+    applyDeferredStopsLocked();
     releasePipelineIfIdle();
 }
 
@@ -2220,7 +2287,7 @@ bool LinuxObsBackend::saveReplayFrom(bool longReplay)
     std::vector<obs_output_t*> buffers;
     std::vector<std::int64_t> held;
     const auto add = [&](obs_output_t* output, std::int64_t sinceMs, std::int64_t seconds) {
-        if (output) {
+        if (output && obs_output_active(output)) {
             buffers.push_back(output);
             held.push_back(heldMs(sinceMs, seconds));
         }
@@ -2247,8 +2314,8 @@ bool LinuxObsBackend::saveReplayFrom(bool longReplay)
     const bool ok = proc_handler_call(ph, "save", &cd);
     calldata_free(&cd);
     if (ok) {
-        m_replaySavePendingSinceMs = steadyNowMs();
-        m_replaySavedAtMs = m_replaySavePendingSinceMs;
+        m_replaySavedAtMs = steadyNowMs();
+        m_replaySavesPending.push_back(m_replaySavedAtMs);
     }
     return ok;
 #else
@@ -2361,8 +2428,9 @@ void LinuxObsBackend::stopRecording()
     }
     m_recordingActive = false;
 #if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
-    stopAndReleaseObsOutput(m_recordOutput);
+    stopAndReleaseObsOutputs({&m_recordOutput}, kRecordingStopMs);
 #endif
+    applyDeferredStopsLocked();
     releasePipelineIfIdle();
 }
 
@@ -2530,19 +2598,22 @@ std::uint64_t LinuxObsBackend::currentLiveFrameCountLocked() const
 void LinuxObsBackend::updateReplaySaveStateLocked() const
 {
 #if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
+    // Two clips can be on their way at once, one from each buffer.
+    const auto settle = [this](std::uint64_t count) {
+        for (; count > 0 && !m_replaySavesPending.empty(); --count) {
+            m_replaySavesPending.pop_front();
+        }
+    };
     const std::uint64_t completed = g_replaySavesCompleted.load(std::memory_order_acquire);
-    if (completed != m_replaySavesSeen) {
-        m_replaySavesSeen = completed;
-        m_replaySavePendingSinceMs = 0;
-    }
-    if (m_replaySavePendingSinceMs > 0 &&
-        steadyNowMs() - m_replaySavePendingSinceMs > kReplaySaveTimeoutMs) {
+    settle(completed - m_replaySavesSeen);
+    m_replaySavesSeen = completed;
+    if (!m_replaySavesPending.empty() && steadyNowMs() - m_replaySavesPending.front() > kReplaySaveTimeoutMs) {
         g_replaySavesFailed.fetch_add(1, std::memory_order_acq_rel);
     }
     const std::uint64_t failed = g_replaySavesFailed.load(std::memory_order_acquire);
     if (failed != m_replaySaveFailuresSeen) {
+        settle(failed - m_replaySaveFailuresSeen);
         m_replaySaveFailuresSeen = failed;
-        m_replaySavePendingSinceMs = 0;
         m_lastError = "Replay clip could not be written to " + m_config.outputDirectory;
         spdlog::error("LinuxObsBackend: {}", m_lastError);
     }
@@ -2699,7 +2770,7 @@ bool LinuxObsBackend::recoverPipeline()
     m_replayArmed = false;
     m_recordingActive = false;
     finishPendingReplaySaveLocked();
-    if (!destroyActiveObsObjectsBounded(4000)) {
+    if (!destroyActiveObsObjectsBounded(kTeardownTimeoutMs)) {
         return false;
     }
     m_videoInitialized = false;

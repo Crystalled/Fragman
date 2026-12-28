@@ -157,6 +157,7 @@ AppCore::~AppCore()
         m_ipcServer.reset();
     }
 
+    m_formerLockFile.reset();
     if (m_lockFile) {
         m_lockFile->unlock();
         m_lockFile.reset();
@@ -236,9 +237,20 @@ void AppCore::shutdownSubsystems()
     m_thumbnailer.reset();
     m_screenshotService.reset();
 
-    stopCaptureReconfigWorker();
+    const bool workerEnded = stopCaptureReconfigWorker();
+    const bool recoveryEnded = !m_watchdog || m_watchdog->stop();
+    if (!workerEnded || !recoveryEnded) {
+        // Still uses what would be destroyed from here on. Everything of the user is saved by now.
+        if (m_config) {
+            m_config->save();
+        }
+        if (m_logger) {
+            m_logger->error("The graphics driver does not answer, ending without cleaning up.");
+            m_logger->flush();
+        }
+        std::_Exit(0);
+    }
     if (m_watchdog) {
-        m_watchdog->stop();
         m_watchdog.reset();
     }
     if (m_hotkeyManager) {
@@ -264,40 +276,71 @@ QString AppCore::resolveDefaultLogPath()
 
 namespace {
 
-QString ownInstanceKey(const QString& key)
+// Where only this user can write. The shared temporary folder is what is left without a session.
+QString instancePath(const QString& key)
 {
 #ifdef Q_OS_UNIX
-    // The temporary folder is shared, another user may have the file already.
-    const QFileInfo lock(QDir(QDir::tempPath()).filePath(key + QStringLiteral(".lock")));
-    if (lock.exists() && lock.ownerId() != ::getuid()) {
-        return key + QLatin1Char('_') + QString::number(::getuid());
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    const QFileInfo info(folder);
+    if (!folder.isEmpty() && info.isDir() && info.ownerId() == ::getuid()) {
+        return QDir(folder).filePath(key);
     }
-#endif
+    return QDir(QDir::tempPath()).filePath(key + QLatin1Char('_') + QString::number(::getuid()));
+#else
     return key;
+#endif
+}
+
+QString lockPathFor(const QString& key)
+{
+#ifdef Q_OS_UNIX
+    return instancePath(key) + QStringLiteral(".lock");
+#else
+    return QDir(QDir::tempPath()).filePath(key + QStringLiteral(".lock"));
+#endif
 }
 
 }
 
 bool AppCore::acquireSingleInstanceLock()
 {
-    m_options.instanceKey = ownInstanceKey(m_options.instanceKey);
-    const QString lockPath = QDir(QDir::tempPath()).filePath(m_options.instanceKey + QStringLiteral(".lock"));
-    m_lockFile = std::make_unique<QLockFile>(lockPath);
+    const auto alreadyRuns = [this] {
+        notifyExistingInstance(m_options.instanceKey, "SHOW " + m_options.activationToken);
+        return false;
+    };
+#ifdef Q_OS_UNIX
+    // Versions up to 0.2.3 look here.
+    const QString formerPath = QDir(QDir::tempPath()).filePath(m_options.instanceKey + QStringLiteral(".lock"));
+    if (const QFileInfo former(formerPath); !former.exists() || former.ownerId() == ::getuid()) {
+        m_formerLockFile = std::make_unique<QLockFile>(formerPath);
+        m_formerLockFile->setStaleLockTime(0);
+        if (!m_formerLockFile->tryLock(0)) {
+            const bool taken = m_formerLockFile->error() == QLockFile::LockFailedError;
+            m_formerLockFile.reset();
+            if (taken) {
+                return alreadyRuns();
+            }
+        }
+    }
+#endif
+    m_lockFile = std::make_unique<QLockFile>(lockPathFor(m_options.instanceKey));
     m_lockFile->setStaleLockTime(0);
 
     if (!m_lockFile->tryLock(0)) {
         m_lockFile.reset();
-        notifyExistingInstance(m_options.instanceKey, "SHOW " + m_options.activationToken);
-        return false;
+        m_formerLockFile.reset();
+        return alreadyRuns();
     }
 
-    QLocalServer::removeServer(m_options.instanceKey);
+    const QString socketPath = instancePath(m_options.instanceKey);
+    QLocalServer::removeServer(socketPath);
     m_ipcServer = std::make_unique<QLocalServer>(this);
+    m_ipcServer->setSocketOptions(QLocalServer::UserAccessOption);
     connect(m_ipcServer.get(), &QLocalServer::newConnection, this, &AppCore::handleIpcConnection);
 
-    if (!m_ipcServer->listen(m_options.instanceKey)) {
+    if (!m_ipcServer->listen(socketPath)) {
         qWarning("AppCore: failed to listen on single-instance IPC socket '%s' (%s).",
-                 qUtf8Printable(m_options.instanceKey),
+                 qUtf8Printable(socketPath),
                  qUtf8Printable(m_ipcServer->errorString()));
     }
 
@@ -308,7 +351,7 @@ bool AppCore::requestAction(const QString& name)
 {
     for (int i = 0; i < HotkeyManager::kActionCount; ++i) {
         if (HotkeyManager::configKeyForAction(static_cast<HotkeyManager::HotkeyAction>(i)) == name) {
-            return notifyExistingInstance(ownInstanceKey(Options{}.instanceKey), "DO " + name.toUtf8());
+            return notifyExistingInstance(Options{}.instanceKey, "DO " + name.toUtf8());
         }
     }
     return false;
@@ -317,8 +360,16 @@ bool AppCore::requestAction(const QString& name)
 bool AppCore::notifyExistingInstance(const QString& instanceKey, const QByteArray& message)
 {
     QLocalSocket socket;
-    socket.connectToServer(instanceKey);
-    if (!socket.waitForConnected(kIpcConnectTimeoutMs)) {
+    socket.connectToServer(instancePath(instanceKey));
+    bool connected = socket.waitForConnected(kIpcConnectTimeoutMs);
+#ifdef Q_OS_UNIX
+    const QString former = QDir(QDir::tempPath()).filePath(instanceKey);
+    if (!connected && QFileInfo(former).ownerId() == ::getuid()) {
+        socket.connectToServer(former);
+        connected = socket.waitForConnected(kIpcConnectTimeoutMs);
+    }
+#endif
+    if (!connected) {
         qWarning("AppCore: notifyExistingInstance connectToServer('%s') failed: %s",
                  qUtf8Printable(instanceKey),
                  qUtf8Printable(socket.errorString()));
@@ -833,6 +884,12 @@ void AppCore::restartToUpdate()
 
 void AppCore::quitApplication()
 {
+    if (m_screenshotService && m_screenshotService->busy()) {
+        // It runs its own event loop, which has to end before the service can go.
+        m_screenshotService->cancel();
+        QTimer::singleShot(30, this, &AppCore::quitApplication);
+        return;
+    }
     m_shuttingDown = true;
     m_shotEngine.reset();
     if (m_engine) {

@@ -353,7 +353,7 @@ private:
     void refreshSystemMetrics();
     void persistPipewireRestoreToken();
     void syncActiveCaptureConfig(bool rearmReplayIfActive);
-    void stopCaptureReconfigWorker();
+    bool stopCaptureReconfigWorker();
     void applyReplayModePolicy();
     void retryDeferredReplayArm();
     void pollAutoGameReplay();
@@ -486,6 +486,7 @@ private:
     quint64 m_osdShowcaseGeneration = 0;
 
     std::unique_ptr<QLockFile> m_lockFile;
+    std::unique_ptr<QLockFile> m_formerLockFile;
     std::unique_ptr<QLocalServer> m_ipcServer;
     std::unique_ptr<QTranslator> m_translator;
     std::unique_ptr<QTranslator> m_qtTranslator;
@@ -539,7 +540,7 @@ private:
     bool m_reopenAfterTeardown = false;
     bool m_wasFullscreen = false;
     bool m_initialized = false;
-    bool m_shuttingDown = false;
+    std::atomic_bool m_shuttingDown{false};
     bool m_restartRequested = false;
     QString m_announcedVersion;
 };

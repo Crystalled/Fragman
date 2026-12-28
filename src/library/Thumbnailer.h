@@ -43,7 +43,8 @@ public:
         const QString& destPath,
         const QString& ffmpegPath = {},
         int targetW = 320,
-        int targetH = 180);
+        int targetH = 180,
+        const std::atomic_bool* cancel = nullptr);
 
     struct VideoInfo {
         qint64 durationMs = 0;

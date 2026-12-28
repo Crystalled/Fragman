@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QRect>
 #include <QString>
+#include <QThreadPool>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QVariantList>
@@ -185,11 +186,14 @@ signals:
     void jobStarted(int jobId, const QString& title);
     void jobCompleted(int jobId, const QString& outputPath);
     void jobFailed(int jobId, const QString& errorMessage);
+    void jobCancelled(int jobId);
 
 private:
     int addJob(Job job);
     void startNextJob();
     void launchCurrentPass();
+    void launchProcess(const QString& ffmpeg);
+    void finishCancelledJob();
     void handleProcessReadyRead();
     void handleProcessFinished(int exitCode, int exitStatus);
     void finalizeCompletedJob(Job& job);
@@ -213,6 +217,8 @@ private:
     int m_nextJobId = 1;
     int m_runningIndex = -1;
     QProcess* m_process = nullptr;
+    // Looks into a clip before its job, which can take seconds on a slow disk.
+    QThreadPool m_probePool;
     QString m_lastOutputPath;
     QString m_stderrTail;
     QByteArray m_stdoutBuffer;

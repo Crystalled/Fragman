@@ -59,6 +59,8 @@ public:
     // The screen in use, which Wayland does not tell through the pointer.
     static QScreen* activeScreen();
     bool busy() const { return m_captureInProgress; }
+    // Ends a selection or a question of the desktop that is still open.
+    static void cancel();
     static void copyImage(const QImage& image);
 
     static QRect normalizeSelectionRect(const QPoint& start, const QPoint& end, const QRect& bounds);

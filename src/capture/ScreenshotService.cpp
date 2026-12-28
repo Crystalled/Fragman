@@ -122,6 +122,16 @@ QString selectionHint()
     return ScreenshotService::tr("Alan seçmek için sürükle, tüm ekran için tıkla");
 }
 
+// The loop that waits for the user, if there is one.
+QPointer<QEventLoop> g_waitingLoop;
+
+void waitIn(QEventLoop& loop)
+{
+    g_waitingLoop = &loop;
+    loop.exec();
+    g_waitingLoop.clear();
+}
+
 #ifdef __linux__
 std::atomic<quint64> g_portalTokenCounter{1};
 
@@ -382,7 +392,9 @@ QImage selectOnScreens(const QImage& desktop, bool clickable = false, QPointer<Q
     if (selectors.empty()) {
         return {};
     }
-    loop.exec();
+    // The windows would be left on screens that are gone.
+    QObject::connect(qGuiApp, &QGuiApplication::screenRemoved, &loop, &QEventLoop::quit);
+    waitIn(loop);
     for (std::size_t i = 0; i < selectors.size(); ++i) {
         const QRect selected = selectors[i]->clicked() ? selectors[i]->picture().rect() : selectors[i]->selectedPixels();
         if (!selected.isEmpty()) {
@@ -466,7 +478,12 @@ PortalCaptureOutcome captureViaPortal()
     QDBusPendingCallWatcher pending(bus.asyncCall(call, 5000));
     QObject::connect(&pending, &QDBusPendingCallWatcher::finished, &loop, &QEventLoop::quit);
     if (!pending.isFinished()) {
-        loop.exec();
+        waitIn(loop);
+        if (!pending.isFinished()) {
+            disconnectRequest(expectedRequestPath);
+            outcome.cancelled = true;
+            return outcome;
+        }
     }
     const QDBusMessage reply = pending.reply();
     if (reply.type() == QDBusMessage::ErrorMessage) {
@@ -492,8 +509,9 @@ PortalCaptureOutcome captureViaPortal()
     timeoutTimer.start(120000);
 
     if (!waiter.received) {
-        loop.exec();
+        waitIn(loop);
     }
+    const bool timedOut = !timeoutTimer.isActive();
     timeoutTimer.stop();
 
     disconnectRequest(expectedRequestPath);
@@ -501,6 +519,10 @@ PortalCaptureOutcome captureViaPortal()
         disconnectRequest(actualRequestPath);
     }
 
+    if (!waiter.received && !timedOut) {
+        outcome.cancelled = true;
+        return outcome;
+    }
     if (!waiter.received) {
         outcome.errorMessage = QStringLiteral("Screenshot portal timed out.");
         return outcome;
@@ -1106,7 +1128,7 @@ QRect ScreenshotService::runNativeRegionSelector(
     QEventLoop loop;
     QtRegionSelectorWidget selector(desktopImage, virtualBounds, loop, clicked != nullptr);
     selector.open(nullptr);
-    loop.exec();
+    waitIn(loop);
     if (clicked) {
         *clicked = selector.clicked();
     }
@@ -1117,6 +1139,13 @@ QRect ScreenshotService::runNativeRegionSelector(
     (void)clicked;
     return {};
 #endif
+}
+
+void ScreenshotService::cancel()
+{
+    if (g_waitingLoop) {
+        g_waitingLoop->quit();
+    }
 }
 
 QString ScreenshotService::buildScreenshotPath(const QString& gameName, const QString& extension) const
@@ -1154,9 +1183,9 @@ ScreenshotService::CaptureResult ScreenshotService::runCapture(
         return busy;
     }
     m_captureInProgress = true;
+    const auto finished = qScopeGuard([this] { m_captureInProgress = false; });
     const ActiveWindowInfo winInfo = m_backend ? m_backend->getActiveWindow() : ActiveWindowInfo{};
     CaptureResult result = capture(winInfo);
-    m_captureInProgress = false;
     if (result.ok) {
         emit screenshotCaptured(result);
     }

@@ -468,6 +468,32 @@ void TestEditor::testEditorControllerCropResizeAndBookmarks()
     editor.clearBookmarks();
     QVERIFY(editor.bookmarks().isEmpty());
     QCOMPARE(editor.nextBookmarkMs(0), qint64(-1));
+
+    // The player knows the length better than the library, even when almost nothing is left of the clip.
+    editor.setTrimRangeMs(10000, 20000);
+    editor.syncDurationMs(120);
+    QVERIFY(editor.trimStartMs() >= 0 && editor.trimEndMs() <= 120);
+    editor.setTrimRangeMs(0, 5000);
+    QCOMPARE(editor.trimEndMs(), qint64(120));
+    QCOMPARE(db.getById(vidId)->durationMs, qint64(120));
+
+    const QString tinyPath = tempDir.filePath(QStringLiteral("tiny.png"));
+    QImage tinyImage(1, 1, QImage::Format_RGB32);
+    tinyImage.fill(Qt::red);
+    QVERIFY(tinyImage.save(tinyPath));
+    MediaItem tiny;
+    tiny.filePath = tinyPath;
+    tiny.fileName = QStringLiteral("tiny.png");
+    tiny.mediaType = QStringLiteral("screenshot");
+    tiny.createdAtMs = 1700000030000LL;
+    tiny.width = 1;
+    tiny.height = 1;
+    QVERIFY(editor.openMedia(db.upsertMedia(tiny)));
+    QVERIFY(!editor.cropPixelRect().isEmpty());
+    const QString huge = editor.saveEditedScreenshot(200, 60000, false);
+    QVERIFY(!huge.isEmpty());
+    QVERIFY(QImageReader(huge).size().height() <= 16384);
+    thumb.waitForDone();
 }
 
 void TestEditor::testHomeMetricsAndEditorUiPreview()
