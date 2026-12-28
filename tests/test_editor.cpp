@@ -363,6 +363,7 @@ void TestEditor::testEditorControllerCropResizeAndBookmarks()
     QVERIFY(db.open(tempDir.filePath(QStringLiteral("editor.db"))));
     ConfigManager cfg(tempDir.filePath(QStringLiteral("config.json")));
     QVERIFY(cfg.load());
+    cfg.setValue(QStringLiteral("storage"), QStringLiteral("outputDirectory"), tempDir.filePath(QStringLiteral("Captures")));
     cfg.setValue(QStringLiteral("screenshot"), QStringLiteral("format"), QStringLiteral("png"));
     cfg.setValue(QStringLiteral("screenshot"), QStringLiteral("autoCopyToClipboard"), false);
 
