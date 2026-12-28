@@ -404,12 +404,15 @@ public:
     {
     }
 
-    QImage requestImage(const QString&, QSize* size, const QSize&) override
+    QImage requestImage(const QString&, QSize* size, const QSize& wanted) override
     {
         if (size) {
             *size = m_image.size();
         }
-        return m_image;
+        if (wanted.isEmpty() || QRect(QPoint(), wanted).contains(m_image.rect())) {
+            return m_image;
+        }
+        return m_image.scaled(wanted, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     }
 
 private:

@@ -106,16 +106,19 @@ Item {
         }
         Image {
             anchors.fill: parent
+            visible: sharperImage.status !== Image.Ready
             source: picture.item ? picture.item.thumbnailUrl || "" : ""
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
         }
         Image {
+            id: sharperImage
             anchors.fill: parent
             source: picture.sharper
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             mipmap: true
+            cache: false
         }
         FileDrag {
             enabled: picture.item !== null

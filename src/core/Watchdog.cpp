@@ -603,7 +603,9 @@ void Watchdog::runCheck(bool forceAudioProbe)
 #endif
         const QString currentAudioSig = computeAudioTopologySignature();
         m_lastAudioCheckMs = nowMs;
-        if (m_lastAudioSignature.isEmpty()) {
+        if (currentAudioSig.isEmpty()) {
+            // The sound server did not answer.
+        } else if (m_lastAudioSignature.isEmpty()) {
             m_lastAudioSignature = currentAudioSig;
         } else {
             audioChanged = (currentAudioSig != m_lastAudioSignature);

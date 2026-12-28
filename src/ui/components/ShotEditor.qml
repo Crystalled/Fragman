@@ -26,6 +26,7 @@ Window {
         source: "image://shot/taken"
         mipmap: true
         cache: false
+        sourceSize: Qt.size(4096, 4096)
     }
 
     Rectangle {

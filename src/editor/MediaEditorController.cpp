@@ -179,13 +179,7 @@ bool MediaEditorController::openMedia(qint64 mediaId)
     }
     if (m_current.mediaType != QStringLiteral("screenshot") &&
         (m_current.width <= 0 || m_current.height <= 0 || m_current.durationMs <= 0)) {
-        const Thumbnailer::VideoInfo info = Thumbnailer::probeVideo(m_current.filePath);
-        if (info.width > 0 || info.durationMs > 0) {
-            m_db->updateVideoInfo(m_current.id, info.durationMs, info.width, info.height);
-            m_current.width = info.width > 0 ? info.width : m_current.width;
-            m_current.height = info.height > 0 ? info.height : m_current.height;
-            m_current.durationMs = info.durationMs > 0 ? info.durationMs : m_current.durationMs;
-        }
+        probeCurrent();
     }
     if (m_current.width <= 0 || m_current.height <= 0) {
         m_current.width = 1920;
@@ -487,6 +481,28 @@ void MediaEditorController::applyAspectCrop(qreal aspectRatio)
     const qreal x = (1.0 - w) * 0.5;
     const qreal y = (1.0 - h) * 0.5;
     setCropNormalized(x, y, w, h);
+}
+
+void MediaEditorController::probeCurrent()
+{
+    m_probePool.clear();
+    m_probePool.start([this, id = m_current.id, path = m_current.filePath]() {
+        const Thumbnailer::VideoInfo info = Thumbnailer::probeVideo(path);
+        QMetaObject::invokeMethod(this, [this, id, info]() {
+            if (info.width <= 0 || info.height <= 0 || !m_db || !m_db->isOpen()) {
+                return;
+            }
+            m_db->updateVideoInfo(id, info.durationMs, info.width, info.height);
+            if (!m_hasMedia || m_current.id != id) {
+                return;
+            }
+            m_current.width = info.width;
+            m_current.height = info.height;
+            emit mediaChanged();
+            emit cropChanged();
+            syncDurationMs(info.durationMs);
+        }, Qt::QueuedConnection);
+    });
 }
 
 void MediaEditorController::syncDurationMs(qint64 durationMs)

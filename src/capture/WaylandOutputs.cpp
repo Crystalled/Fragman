@@ -54,7 +54,7 @@ constexpr wl_registry_listener kRegistryListener{
 
 }
 
-QSize pixelSize(const QString& screenName)
+QHash<QString, QSize> pixelSizes()
 {
     wl_display* display = wl_display_connect(nullptr);
     if (!display) {
@@ -66,16 +66,16 @@ QSize pixelSize(const QString& screenName)
     wl_display_roundtrip(display);
     wl_display_roundtrip(display);
 
-    QSize size;
+    QHash<QString, QSize> sizes;
     for (const auto& output : outputs) {
-        if (output->name == screenName && !output->mode.isEmpty()) {
-            size = output->turned ? output->mode.transposed() : output->mode;
+        if (!output->mode.isEmpty()) {
+            sizes.insert(output->name, output->turned ? output->mode.transposed() : output->mode);
         }
         wl_output_destroy(output->handle);
     }
     wl_registry_destroy(registry);
     wl_display_disconnect(display);
-    return size;
+    return sizes;
 }
 
 }
@@ -84,7 +84,7 @@ QSize pixelSize(const QString& screenName)
 
 namespace fragman::wayland_outputs {
 
-QSize pixelSize(const QString&)
+QHash<QString, QSize> pixelSizes()
 {
     return {};
 }

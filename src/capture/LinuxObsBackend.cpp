@@ -81,13 +81,16 @@ constexpr int kForcedStopMs = 1500;
 // Longer than everything above together.
 constexpr int kTeardownTimeoutMs = 10000;
 
-QSize screenPixels(const QScreen& screen)
+QHash<QString, QSize> waylandSizes()
 {
-    if (QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) {
-        const QSize real = wayland_outputs::pixelSize(screen.name());
-        if (!real.isEmpty()) {
-            return real;
-        }
+    return QGuiApplication::platformName().startsWith(QLatin1String("wayland")) ? wayland_outputs::pixelSizes()
+                                                                                 : QHash<QString, QSize>();
+}
+
+QSize screenPixels(const QScreen& screen, const QHash<QString, QSize>& real)
+{
+    if (const auto it = real.constFind(screen.name()); it != real.cend()) {
+        return *it;
     }
     return (QSizeF(screen.geometry().size()) * screen.devicePixelRatio()).toSize();
 }
@@ -112,9 +115,10 @@ bool onGuiThread()
 void rememberScreenSizes(const QScreen* removed = nullptr)
 {
     std::vector<QSize> pixels;
+    const QHash<QString, QSize> real = waylandSizes();
     for (const QScreen* screen : QGuiApplication::screens()) {
         if (screen != removed) {
-            pixels.push_back(screenPixels(*screen));
+            pixels.push_back(screenPixels(*screen, real));
         }
     }
     const std::lock_guard<std::mutex> lock(screenSizes().mutex);
@@ -532,7 +536,8 @@ PulseAudioSnapshot queryPulseAudio(bool includeAppStreams)
     pa_threaded_mainloop_unlock(st.mainloop);
     pa_threaded_mainloop_stop(st.mainloop);
     pa_threaded_mainloop_free(st.mainloop);
-    return st.snapshot;
+    // Half a list would look like unplugged devices.
+    return st.failed ? PulseAudioSnapshot{} : st.snapshot;
 }
 #endif
 
@@ -2468,12 +2473,13 @@ std::vector<MonitorInfo> LinuxObsBackend::enumerateMonitors()
     const QList<QScreen*> screens = guiApp->screens();
     QScreen* primary = guiApp->primaryScreen();
     out.reserve(static_cast<std::size_t>(screens.size()));
+    const QHash<QString, QSize> real = waylandSizes();
     for (int i = 0; i < screens.size(); ++i) {
         QScreen* scr = screens.at(i);
         if (!scr) {
             continue;
         }
-        const QSize pixels = screenPixels(*scr);
+        const QSize pixels = screenPixels(*scr, real);
         MonitorInfo mi;
         mi.index = i;
         mi.id = scr->name().toStdString();

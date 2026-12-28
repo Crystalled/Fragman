@@ -236,6 +236,7 @@ void AppCore::shutdownSubsystems()
     }
     m_thumbnailer.reset();
     m_screenshotService.reset();
+    m_audioRefreshPool.waitForDone();
 
     const bool workerEnded = stopCaptureReconfigWorker();
     const bool recoveryEnded = !m_watchdog || m_watchdog->stop();

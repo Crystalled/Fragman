@@ -145,28 +145,6 @@ bool isX11Platform()
     return QGuiApplication::platformName() == QStringLiteral("xcb");
 }
 
-QImage createDimmedQtImage(const QImage& src)
-{
-    if (src.isNull()) {
-        return {};
-    }
-    QImage dimmed = src.convertToFormat(QImage::Format_ARGB32);
-    if (dimmed.isNull() || dimmed.width() <= 0 || dimmed.height() <= 0) {
-        return {};
-    }
-    const int totalPixels = dimmed.width() * dimmed.height();
-    auto* pixels = reinterpret_cast<std::uint32_t*>(dimmed.bits());
-    for (int i = 0; i < totalPixels; ++i) {
-        const std::uint32_t px = pixels[i];
-        const std::uint32_t r = (((px >> 16) & 0xFFU) * 45U) / 100U;
-        const std::uint32_t g = (((px >> 8) & 0xFFU) * 45U) / 100U;
-        const std::uint32_t b = ((px & 0xFFU) * 45U) / 100U;
-        pixels[i] = 0xFF000000U | (r << 16) | (g << 8) | b;
-    }
-    dimmed.setDevicePixelRatio(src.devicePixelRatio());
-    return dimmed;
-}
-
 class QtRegionSelectorWidget final : public QWidget {
 public:
     QtRegionSelectorWidget(const QImage& image, const QRect& bounds, QEventLoop& loop, bool clickable)
@@ -174,7 +152,6 @@ public:
               ? Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool | Qt::BypassWindowManagerHint
               : Qt::Window | Qt::FramelessWindowHint)
         , m_baseImage(image)
-        , m_dimImage(createDimmedQtImage(image))
         , m_loop(loop)
         , m_clickable(clickable)
     {
@@ -216,15 +193,10 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter p(this);
-        if (!m_dimImage.isNull()) {
-            p.drawImage(rect(), m_dimImage);
-        } else {
-            p.fillRect(rect(), QColor(0, 0, 0, 180));
-        }
+        p.drawImage(rect(), m_baseImage);
+        p.fillRect(rect(), QColor(0, 0, 0, 140));
 
-        const QRect sel = m_dragging
-            ? ScreenshotService::normalizeSelectionRect(m_startPt, m_endPt, rect())
-            : QRect();
+        const QRect sel = selection();
         if (sel.isEmpty()) {
             if (m_clickable) {
                 paintHint(p);
@@ -239,27 +211,14 @@ protected:
         p.setBrush(Qt::NoBrush);
         p.drawRect(sel.adjusted(0, 0, -1, -1));
 
-        const int pxW = qRound(srcRect.width());
-        const int pxH = qRound(srcRect.height());
-        const QString dimText = QStringLiteral("%1 \u00D7 %2").arg(pxW).arg(pxH);
-
-        QFont pillFont = font();
-        pillFont.setPixelSize(13);
-        pillFont.setWeight(QFont::DemiBold);
-        p.setFont(pillFont);
-        const QFontMetrics fm(pillFont);
-        const int pillW = std::max(112, fm.horizontalAdvance(dimText) + 18);
-        const int pillH = 24;
-        const int pillX = std::clamp(sel.x(), 0, std::max(0, width() - pillW));
-        const int pillY = (sel.y() >= pillH + 6) ? (sel.y() - pillH - 6) : (sel.y() + 6);
-        const QRect pillRect(pillX, pillY, pillW, pillH);
-
+        const QRect pillRect = pillFor(sel);
+        p.setFont(pillFont());
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(13, 13, 13, 235));
         p.drawRoundedRect(pillRect, 4, 4);
 
         p.setPen(QColor(244, 244, 246));
-        p.drawText(pillRect, Qt::AlignCenter, dimText);
+        p.drawText(pillRect, Qt::AlignCenter, sizeText(sel));
     }
 
     void mousePressEvent(QMouseEvent* event) override
@@ -283,8 +242,14 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override
     {
         if (m_dragging) {
+            const QRect before = selection();
             m_endPt = event->position().toPoint();
-            update();
+            const QRect after = selection();
+            if (before.isEmpty() || after.isEmpty()) {
+                update();
+            } else {
+                update(QRegion(before).xored(after) + frameOf(before) + frameOf(after));
+            }
             event->accept();
             return;
         }
@@ -329,6 +294,40 @@ protected:
     }
 
 private:
+    QRect selection() const
+    {
+        return m_dragging ? ScreenshotService::normalizeSelectionRect(m_startPt, m_endPt, rect()) : QRect();
+    }
+
+    QFont pillFont() const
+    {
+        QFont pill = font();
+        pill.setPixelSize(13);
+        pill.setWeight(QFont::DemiBold);
+        return pill;
+    }
+
+    QString sizeText(const QRect& sel) const
+    {
+        const QRectF pixels = toPixels(sel);
+        return QStringLiteral("%1 \u00D7 %2").arg(qRound(pixels.width())).arg(qRound(pixels.height()));
+    }
+
+    QRect pillFor(const QRect& sel) const
+    {
+        const int pillW = std::max(112, QFontMetrics(pillFont()).horizontalAdvance(sizeText(sel)) + 18);
+        const int pillH = 24;
+        return {std::clamp(sel.x(), 0, std::max(0, width() - pillW)),
+                sel.y() >= pillH + 6 ? sel.y() - pillH - 6 : sel.y() + 6, pillW, pillH};
+    }
+
+    // Everything drawn on top of the picture, with room for fractional scaling.
+    QRegion frameOf(const QRect& sel) const
+    {
+        return QRegion(sel.adjusted(-2, -2, 2, 2)).subtracted(sel.adjusted(3, 3, -3, -3)) +
+            pillFor(sel).adjusted(-2, -2, 2, 2);
+    }
+
     void paintHint(QPainter& p) const
     {
         const QString text = selectionHint();
@@ -353,7 +352,6 @@ private:
     }
 
     QImage m_baseImage;
-    QImage m_dimImage;
     QEventLoop& m_loop;
     QPoint m_startPt;
     QPoint m_endPt;
@@ -373,7 +371,7 @@ QImage screenPart(const QImage& desktop, const QScreen* screen)
     }
     const QRect area = screen->geometry().translated(-all.topLeft());
     const QRect pixels = QRectF(area.x() * scale, area.y() * scale, area.width() * scale, area.height() * scale).toRect();
-    return pixels.contains(desktop.rect()) ? desktop : desktop.copy(pixels);
+    return pixels.contains(desktop.rect()) ? desktop : desktop.copy(pixels.intersected(desktop.rect()));
 }
 
 QImage selectOnScreens(const QImage& desktop, bool clickable = false, QPointer<QScreen>* chosen = nullptr)

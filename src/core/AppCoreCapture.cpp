@@ -1072,27 +1072,54 @@ void AppCore::refreshMonitors()
 
 void AppCore::refreshAudioSources()
 {
+    if (!m_captureBackend || m_shuttingDown) {
+        return;
+    }
+    if (!m_options.enableNativeSystemIntegration) {
+        applyAudioSources(m_captureBackend->enumerateAudioSources());
+        return;
+    }
+    if (m_audioRefreshRunning) {
+        m_audioRefreshAgain = true;
+        return;
+    }
+    // A stuck sound server can take seconds to answer.
+    m_audioRefreshRunning = true;
+    m_audioRefreshPool.start([this, backend = m_captureBackend]() {
+        std::vector<AudioSourceInfo> sources = backend->enumerateAudioSources();
+        QMetaObject::invokeMethod(this, [this, sources = std::move(sources)]() {
+            m_audioRefreshRunning = false;
+            applyAudioSources(sources);
+            if (std::exchange(m_audioRefreshAgain, false)) {
+                refreshAudioSources();
+            }
+        }, Qt::QueuedConnection);
+    });
+}
+
+void AppCore::applyAudioSources(const std::vector<AudioSourceInfo>& sources)
+{
+    if (m_shuttingDown) {
+        return;
+    }
     QVariantList next;
     QSet<QString> activeDeviceIds;
-    if (m_captureBackend) {
-        const std::vector<AudioSourceInfo> sources = m_captureBackend->enumerateAudioSources();
-        next.reserve(static_cast<qsizetype>(sources.size()));
-        for (const AudioSourceInfo& s : sources) {
-            if (!s.present || s.id.empty()) {
-                continue;
-            }
-            const QString idStr = QString::fromStdString(s.id);
-            if (!s.isProcessLoopback) {
-                activeDeviceIds.insert(idStr);
-            }
-            QVariantMap entry;
-            entry.insert(QStringLiteral("id"), idStr);
-            entry.insert(QStringLiteral("name"), QString::fromStdString(s.name));
-            entry.insert(QStringLiteral("isInput"), s.isInput);
-            entry.insert(QStringLiteral("isProcessLoopback"), s.isProcessLoopback);
-            entry.insert(QStringLiteral("isDefault"), s.isDefault);
-            next.append(entry);
+    next.reserve(static_cast<qsizetype>(sources.size()));
+    for (const AudioSourceInfo& s : sources) {
+        if (!s.present || s.id.empty()) {
+            continue;
         }
+        const QString idStr = QString::fromStdString(s.id);
+        if (!s.isProcessLoopback) {
+            activeDeviceIds.insert(idStr);
+        }
+        QVariantMap entry;
+        entry.insert(QStringLiteral("id"), idStr);
+        entry.insert(QStringLiteral("name"), QString::fromStdString(s.name));
+        entry.insert(QStringLiteral("isInput"), s.isInput);
+        entry.insert(QStringLiteral("isProcessLoopback"), s.isProcessLoopback);
+        entry.insert(QStringLiteral("isDefault"), s.isDefault);
+        next.append(entry);
     }
 
     if (m_config && !activeDeviceIds.isEmpty()) {

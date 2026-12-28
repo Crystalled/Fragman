@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QRect>
 #include <QString>
+#include <QThreadPool>
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
@@ -148,6 +149,7 @@ signals:
 
 private:
     QString storeScreenshot(const QImage& edited, bool overwriteOriginal, const QString& suffix);
+    void probeCurrent();
     void reloadBookmarks();
     void refreshNavigationContext();
     static QString formatTimestampMs(qint64 ms);
@@ -177,6 +179,7 @@ private:
     int m_mediaTotalCount = 0;
     QString m_prevMediaTitle;
     QString m_nextMediaTitle;
+    QThreadPool m_probePool;
 };
 
 }

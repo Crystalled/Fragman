@@ -11,6 +11,7 @@
 #include <QPointer>
 #include <QString>
 #include <QStringList>
+#include <QThreadPool>
 #include <QVariantList>
 
 #include <atomic>
@@ -20,6 +21,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 class QAction;
 class QLocalServer;
@@ -470,7 +472,12 @@ private:
     QTimer* m_uiGcTimer = nullptr;
     QTimer* m_delayedTrayTrimTimer = nullptr;
     QTimer* m_trayMaintenanceTimer = nullptr;
+    void applyAudioSources(const std::vector<AudioSourceInfo>& sources);
+
     QVariantList m_availableAudioSources;
+    QThreadPool m_audioRefreshPool;
+    bool m_audioRefreshRunning = false;
+    bool m_audioRefreshAgain = false;
     QVariantList m_availableMonitors;
     bool m_autoArmedByGame = false;
     bool m_autoArmFailed = false;

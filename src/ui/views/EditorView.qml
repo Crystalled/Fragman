@@ -560,6 +560,7 @@ Item {
             fillMode: Image.PreserveAspectFit
             mipmap: true
             cache: false
+            sourceSize: Qt.size(4096, 4096)
             asynchronous: true
             scale: imageView.zoomLevel
             transform: Translate {

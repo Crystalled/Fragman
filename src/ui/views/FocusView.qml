@@ -455,7 +455,9 @@ Item {
                 anchors.fill: parent
                 visible: view.screenshots
                 source: view.screenshots && view.hasItem ? editorController.fileUrl : ""
-                sourceSize.width: Math.min(picture.sourceW, Math.ceil(view.width * Screen.devicePixelRatio))
+                // In steps, so resizing the window does not load the file again for every pixel.
+                sourceSize: Qt.size(Math.ceil(view.width * Screen.devicePixelRatio / 160) * 160,
+                                    Math.ceil(view.height * Screen.devicePixelRatio / 160) * 160)
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
                 cache: false
