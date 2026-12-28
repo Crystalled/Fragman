@@ -185,6 +185,8 @@ struct CaptureHealthSnapshot {
     int activeAudioEncoders = 0;
     // The shared screen has another size than the video.
     bool wrongCanvas = false;
+    // An earlier recording is still being written. The picture can stand still until then.
+    bool finishingFile = false;
     std::uint64_t replaySavesCompleted = 0;
     std::uint64_t replaySavesFailed = 0;
 };

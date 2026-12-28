@@ -263,6 +263,7 @@ qt_add_library(fragman_core STATIC
     src/capture/ProgramMixes.h
     src/capture/ProgramMixes.cpp
     src/capture/ObsCommon.h
+    src/capture/CleanupQueue.h
     src/capture/ObsCommon.cpp
     src/capture/WindowsObsBackend.h
     src/capture/WindowsObsBackend.cpp

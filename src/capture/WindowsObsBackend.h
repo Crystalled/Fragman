@@ -6,6 +6,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -116,8 +117,8 @@ private:
         int targetMaxKbps);
     bool tryAdvanceFallbackVideoEncoderLocked();
     void releasePipelineIfIdle();
-    void destroyActiveObsObjects();
-    bool destroyActiveObsObjectsBounded(int timeoutMs = 4000);
+    void applyDeferredStopsLocked();
+    bool destroyActiveObsObjectsBounded(int timeoutMs);
     bool verifySignedGameCaptureHook() const;
     bool ensureWinCaptureLoaded();
     std::uint64_t currentLiveFrameCountLocked() const;
@@ -135,10 +136,18 @@ private:
     std::int64_t m_oldReplayArmedAtMs = 0;
     int m_oldReplaySec = 0;
     std::int64_t m_replaySavedAtMs = 0;
-    mutable std::int64_t m_replaySavePendingSinceMs = 0;
+    // Clips that are still being written.
+    struct PendingSave {
+        obs_output* output = nullptr;
+        std::int64_t sinceMs = 0;
+    };
+    mutable std::deque<PendingSave> m_replaySavesPending;
     mutable std::uint64_t m_replaySavesSeen = 0;
     mutable std::uint64_t m_replaySaveFailuresSeen = 0;
     std::atomic<bool> m_recordingActive{false};
+    // Asked for while another thread was busy with the capture.
+    std::atomic<bool> m_disarmDeferred{false};
+    std::atomic<bool> m_stopRecordingDeferred{false};
     CaptureMethod m_activeMethod = CaptureMethod::DxgiOrWgcMonitor;
     CaptureHealth m_health = CaptureHealth::Idle;
     mutable std::string m_lastError;

@@ -1,5 +1,6 @@
 #include "capture/AudioHistory.h"
 #include "capture/AudioRouting.h"
+#include "capture/CleanupQueue.h"
 #include "capture/ICaptureBackend.h"
 #include "capture/LinuxObsBackend.h"
 #include "capture/ObsCommon.h"
@@ -25,7 +26,10 @@
 #include <QUuid>
 #include <QtTest>
 
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <future>
 #include <memory>
 #include <vector>
 
@@ -144,6 +148,7 @@ public:
         snap.recordingActive = recordingState;
         snap.frameCounter = frameCounter;
         snap.activeCaptureMethod = lastConfig.method;
+        snap.finishingFile = finishingFile;
         return snap;
     }
 
@@ -168,6 +173,7 @@ public:
     bool replayArmedState = false;
     bool recordingState = false;
     bool failRecovery = false;
+    bool finishingFile = false;
     CaptureHealth healthState = CaptureHealth::Idle;
     std::uint64_t frameCounter = 10;
     int armCount = 0;
@@ -196,6 +202,9 @@ class TestCapture : public QObject {
 private slots:
     void initTestCase();
     void testObsPluginAllowlistAndForbiddenList();
+    void testCleanupQueueDoesNotBlock();
+    void testCleanupQueueReportsStuckJob();
+    void testWatchdogWaitsForFinishingFile();
     void testEncoderSelectionAndLowVramSettings();
     void testDynamicResolutionsAndHybridMp4Specs();
     void testGameCaptureTwoSecondFallback();
@@ -224,6 +233,74 @@ void TestCapture::initTestCase()
 {
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     qApp->setQuitOnLastWindowClosed(false);
+}
+
+void TestCapture::testCleanupQueueDoesNotBlock()
+{
+    using namespace std::chrono_literals;
+    CleanupQueue queue(60s, [] {});
+    std::promise<void> release;
+    const std::shared_future<void> released = release.get_future().share();
+    std::vector<int> order;
+    queue.add([&order, released] {
+        released.wait();
+        order.push_back(1);
+    });
+    queue.add([&order] { order.push_back(2); });
+
+    QElapsedTimer clock;
+    clock.start();
+    QVERIFY(!queue.waitUntilIdle(100ms));
+    QVERIFY(clock.elapsed() < 5000);
+    QVERIFY(queue.busy());
+    QVERIFY(queue.busyFor() >= 100ms);
+
+    release.set_value();
+    QVERIFY(queue.waitUntilIdle(10s));
+    QVERIFY(!queue.busy());
+    QCOMPARE(queue.busyFor().count(), 0);
+    QCOMPARE(order, (std::vector<int>{1, 2}));
+
+    queue.add([&order] { order.push_back(3); });
+    QVERIFY(queue.waitUntilIdle(10s));
+    QCOMPARE(order.size(), std::size_t{3});
+}
+
+void TestCapture::testCleanupQueueReportsStuckJob()
+{
+    using namespace std::chrono_literals;
+    std::promise<void> release;
+    std::atomic<int> stuck{0};
+    CleanupQueue queue(50ms, [&] {
+        ++stuck;
+        release.set_value();
+    });
+    queue.add([&release] { release.get_future().wait(); });
+    QVERIFY(queue.waitUntilIdle(10s));
+    QCOMPARE(stuck.load(), 1);
+}
+
+void TestCapture::testWatchdogWaitsForFinishingFile()
+{
+    MockCaptureBackend backend;
+    QVERIFY(backend.initialize(CaptureConfig{}));
+    QVERIFY(backend.armReplay(60, 1024));
+    backend.healthState = CaptureHealth::Healthy;
+    backend.finishingFile = true;
+
+    Watchdog watchdog(&backend, 40);
+    for (int i = 0; i < 6; ++i) {
+        watchdog.checkNow();
+        QTest::qWait(25);
+    }
+    QCOMPARE(backend.recoverCalls, 0);
+
+    backend.finishingFile = false;
+    for (int i = 0; i < 6; ++i) {
+        watchdog.checkNow();
+        QTest::qWait(25);
+    }
+    QVERIFY(backend.recoverCalls >= 1);
 }
 
 void TestCapture::testObsPluginAllowlistAndForbiddenList()

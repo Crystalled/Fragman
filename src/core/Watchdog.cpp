@@ -563,7 +563,7 @@ void Watchdog::runCheck(bool forceAudioProbe)
         return;
     }
 
-    if (snap.state == CaptureHealth::PortalPending) {
+    if (snap.state == CaptureHealth::PortalPending || snap.finishingFile) {
         m_stalledTicks = 0;
         m_pendingDisplayChange = false;
         m_lastFrameCounter = snap.frameCounter;
