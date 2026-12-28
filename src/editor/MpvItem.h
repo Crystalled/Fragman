@@ -12,6 +12,7 @@
 #include <atomic>
 #include <optional>
 
+class QSGSimpleTextureNode;
 class QTimer;
 
 struct mpv_handle;
@@ -144,17 +145,23 @@ private:
     bool hasEffectiveTrimRange() const;
     void scheduleTrimClamp();
     void applyTrimClampNow();
-    void syncSeekExact(double seconds);
+    void seekExact(double seconds);
+    void setPaused(bool paused);
+    void setMpvText(const char* name, const QByteArray& value);
+    void fileLoaded();
     void sendScrub(double seconds);
     void scrubArrived();
     void finishScrub();
     void showScrubFrame(const QByteArray& jpeg);
     void hideScrubImage();
-    void refreshTrackListFromMpv();
+    void readTracks(const mpv_node* node);
+    void readVideoSize(const mpv_node* node);
     bool updateTrackGainDbInternal(int trackId, double gainDb, bool applyNow);
     void applyAudioMixing(bool restorePosition = true);
     QRectF computeZoomedNodeRect() const;
     QSize renderSize() const;
+    QSize wantedSize() const;
+    void showImage(QSGSimpleTextureNode* node, const QImage& image);
     void handlePropertyChange(const char* name, int format, void* data);
 
     static void onMpvEvents(void* ctx);
@@ -190,6 +197,11 @@ private:
     std::optional<double> m_nextScrub;
     QImage m_scrubImage;
     ScrubFrames* m_scrubFrames = nullptr;
+    bool m_scrubImageShown = false;
+    QByteArray m_gamma;
+    QUrl m_trackNamesOf;
+    QStringList m_trackNames;
+    quint64 m_loadRound = 0;
     bool m_hdrFilter = false;
     QThreadPool m_scrubDecoder;
     QByteArray m_nextScrubFrame;

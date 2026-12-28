@@ -1,5 +1,6 @@
 #include "editor/MpvItem.h"
 
+#include "editor/FrameTexture.h"
 #include "editor/ScrubFrames.h"
 #include "library/HdrColors.h"
 
@@ -148,7 +149,6 @@ MpvItem::MpvItem(QQuickItem* parent)
             sendScrub(*std::exchange(m_nextScrub, std::nullopt));
         }
     });
-    std::setlocale(LC_NUMERIC, "C");
     setFlag(ItemHasContents, true);
     setClip(true);
     m_audioMixTimer->setSingleShot(true);
@@ -180,7 +180,10 @@ void MpvItem::initMpv()
     retainWindowsMtaForQtWinRtCache();
 #endif
 #ifdef FRAGMAN_HAS_LIBMPV
-    std::setlocale(LC_NUMERIC, "C");
+    // mpv refuses anything else. main() has set it by now, other threads may be reading it.
+    if (const char* current = std::setlocale(LC_NUMERIC, nullptr); !current || std::strcmp(current, "C") != 0) {
+        std::setlocale(LC_NUMERIC, "C");
+    }
     m_mpv = mpv_create();
     if (!m_mpv) {
         return;
@@ -221,9 +224,9 @@ void MpvItem::initMpv()
     mpv_observe_property(m_mpv, 0, "duration", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m_mpv, 0, "volume", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m_mpv, 0, "mute", MPV_FORMAT_FLAG);
-    mpv_observe_property(m_mpv, 0, "track-list", MPV_FORMAT_NONE);
+    mpv_observe_property(m_mpv, 0, "track-list", MPV_FORMAT_NODE);
     mpv_observe_property(m_mpv, 0, "eof-reached", MPV_FORMAT_FLAG);
-    mpv_observe_property(m_mpv, 0, "video-out-params", MPV_FORMAT_NONE);
+    mpv_observe_property(m_mpv, 0, "video-out-params", MPV_FORMAT_NODE);
     mpv_observe_property(m_mpv, 0, "video-params/gamma", MPV_FORMAT_STRING);
 
     mpv_set_wakeup_callback(m_mpv, &MpvItem::onMpvEvents, this);
@@ -264,7 +267,7 @@ void MpvItem::destroyMpv()
     if (m_mpv) {
         mpv_set_wakeup_callback(m_mpv, nullptr, nullptr);
         const char* stopCmd[] = {"stop", nullptr};
-        mpv_command(m_mpv, stopCmd);
+        mpv_command_async(m_mpv, 0, stopCmd);
     }
     if (m_renderCtx) {
         mpv_render_context_free(m_renderCtx);
@@ -323,22 +326,20 @@ void MpvItem::processMpvEvents()
             break;
         }
         switch (ev->event_id) {
-        case MPV_EVENT_FILE_LOADED: {
-            m_loaded = true;
-            emit loadedChanged();
-            refreshTrackListFromMpv();
-            applyAudioMixing(false);
-            if (m_initialLoadResetPending) {
-                m_initialLoadResetPending = false;
-                const double targetStart = (hasEffectiveTrimRange() && m_trimStartSec > 0.0) ? m_trimStartSec : 0.0;
-                if (m_audioTracks.size() >= 2) {
-                    m_postLoadRestartPending = true;
-                    m_postLoadGuardUntilMs = QDateTime::currentMSecsSinceEpoch() + 1200;
-                    m_postLoadSnapCount = 0;
-                }
-                syncSeekExact(targetStart);
+        case MPV_EVENT_FILE_LOADED:
+            if (!m_stopped) {
+                mpv_get_property_async(m_mpv, m_loadRound, "track-list", MPV_FORMAT_NODE);
             }
-            update();
+            break;
+        case MPV_EVENT_GET_PROPERTY_REPLY: {
+            const auto* prop = static_cast<mpv_event_property*>(ev->data);
+            if (ev->reply_userdata != m_loadRound || m_stopped) {
+                break;
+            }
+            if (ev->error >= 0 && prop && prop->format == MPV_FORMAT_NODE) {
+                readTracks(static_cast<mpv_node*>(prop->data));
+            }
+            fileLoaded();
             break;
         }
         case MPV_EVENT_PLAYBACK_RESTART: {
@@ -350,11 +351,9 @@ void MpvItem::processMpvEvents()
                     m_postLoadGuardUntilMs = 0;
                 } else {
                     const double targetStart = (hasEffectiveTrimRange() && m_trimStartSec > 0.0) ? m_trimStartSec : 0.0;
-                    double livePos = m_position;
-                    if (mpv_get_property(m_mpv, "time-pos", MPV_FORMAT_DOUBLE, &livePos) >= 0 &&
-                        livePos > targetStart + 0.30) {
+                    if (m_position > targetStart + 0.30) {
                         ++m_postLoadSnapCount;
-                        syncSeekExact(targetStart);
+                        seekExact(targetStart);
                     }
                 }
             }
@@ -382,6 +381,77 @@ void MpvItem::processMpvEvents()
 #endif
 }
 
+void MpvItem::fileLoaded()
+{
+    m_loaded = true;
+    emit loadedChanged();
+    applyAudioMixing(false);
+    if (m_initialLoadResetPending) {
+        m_initialLoadResetPending = false;
+        const double targetStart = (hasEffectiveTrimRange() && m_trimStartSec > 0.0) ? m_trimStartSec : 0.0;
+        if (m_audioTracks.size() >= 2) {
+            m_postLoadRestartPending = true;
+            m_postLoadGuardUntilMs = QDateTime::currentMSecsSinceEpoch() + 1200;
+            m_postLoadSnapCount = 0;
+        }
+        seekExact(targetStart);
+    }
+    update();
+}
+
+void MpvItem::setMpvText(const char* name, const QByteArray& value)
+{
+#ifdef FRAGMAN_HAS_LIBMPV
+    if (m_mpv) {
+        const char* text = value.constData();
+        mpv_set_property_async(m_mpv, 0, name, MPV_FORMAT_STRING, &text);
+    }
+#else
+    (void)name;
+    (void)value;
+#endif
+}
+
+void MpvItem::setPaused(bool paused)
+{
+#ifdef FRAGMAN_HAS_LIBMPV
+    if (m_mpv) {
+        int flag = paused ? 1 : 0;
+        mpv_set_property_async(m_mpv, 0, "pause", MPV_FORMAT_FLAG, &flag);
+    }
+#else
+    (void)paused;
+#endif
+}
+
+void MpvItem::readVideoSize(const mpv_node* node)
+{
+#ifdef FRAGMAN_HAS_LIBMPV
+    if (!node || node->format != MPV_FORMAT_NODE_MAP || !node->u.list) {
+        return;
+    }
+    QSize size;
+    int rotation = 0;
+    for (int i = 0; i < node->u.list->num; ++i) {
+        const char* key = node->u.list->keys[i];
+        const int value = nodeInt(&node->u.list->values[i]);
+        if (std::strcmp(key, "dw") == 0) size.setWidth(value);
+        else if (std::strcmp(key, "dh") == 0) size.setHeight(value);
+        else if (std::strcmp(key, "rotate") == 0) rotation = value;
+    }
+    if (rotation % 180 == 90) {
+        size.transpose();
+    }
+    if (!size.isEmpty() && m_videoSize != size) {
+        m_videoSize = size;
+        m_frameDirty.store(true);
+        update();
+    }
+#else
+    (void)node;
+#endif
+}
+
 void MpvItem::handlePropertyChange(const char* name, int format, void* data)
 {
 #ifdef FRAGMAN_HAS_LIBMPV
@@ -392,28 +462,17 @@ void MpvItem::handlePropertyChange(const char* name, int format, void* data)
         // The picture is drawn in software, where mpv does not convert HDR itself.
         const char* gamma = format == MPV_FORMAT_STRING && data ? *static_cast<char**>(data) : nullptr;
         const bool isHdr = gamma && std::strcmp(gamma, "pq") == 0;
+        m_gamma = gamma;
         if (gamma && isHdr != m_hdrFilter) {
             const QByteArray graph = isHdr ? hdr::toSdrVideoFilter().toUtf8() : QByteArray();
             const QByteArray filter = graph.isEmpty()
                 ? graph
                 : "lavfi=graph=%" + QByteArray::number(graph.size()) + '%' + graph;
-            const char* value = filter.constData();
-            mpv_set_property_async(m_mpv, 0, "vf", MPV_FORMAT_STRING, &value);
+            setMpvText("vf", filter);
             m_hdrFilter = isHdr;
         }
     } else if (std::strcmp(name, "video-out-params") == 0) {
-        int64_t videoWidth = 0;
-        int64_t videoHeight = 0;
-        if (mpv_get_property(m_mpv, "dwidth", MPV_FORMAT_INT64, &videoWidth) >= 0 &&
-            mpv_get_property(m_mpv, "dheight", MPV_FORMAT_INT64, &videoHeight) >= 0 &&
-            videoWidth > 0 && videoHeight > 0) {
-            const QSize size(static_cast<int>(videoWidth), static_cast<int>(videoHeight));
-            if (m_videoSize != size) {
-                m_videoSize = size;
-                m_frameDirty.store(true);
-                update();
-            }
-        }
+        readVideoSize(format == MPV_FORMAT_NODE ? static_cast<mpv_node*>(data) : nullptr);
     } else if (std::strcmp(name, "pause") == 0 && format == MPV_FORMAT_FLAG && data) {
         const bool nowPlaying = (*static_cast<int*>(data) == 0);
         if (nowPlaying) {
@@ -435,7 +494,7 @@ void MpvItem::handlePropertyChange(const char* name, int format, void* data)
                 const double targetStart = (hasEffectiveTrimRange() && m_trimStartSec > 0.0) ? m_trimStartSec : 0.0;
                 if (pos > targetStart + 0.30) {
                     ++m_postLoadSnapCount;
-                    syncSeekExact(targetStart);
+                    seekExact(targetStart);
                     return;
                 }
             }
@@ -472,16 +531,17 @@ void MpvItem::handlePropertyChange(const char* name, int format, void* data)
             emit mutedChanged();
         }
     } else if (std::strcmp(name, "track-list") == 0) {
-        refreshTrackListFromMpv();
+        if (m_loaded && format == MPV_FORMAT_NODE) {
+            readTracks(static_cast<mpv_node*>(data));
+        }
     } else if (std::strcmp(name, "eof-reached") == 0 && format == MPV_FORMAT_FLAG && data) {
         const bool eof = (*static_cast<int*>(data) != 0);
         m_eofReached = eof;
         if (eof && m_playing) {
             if (hasEffectiveTrimRange()) {
                 m_lastTrimLoopSeekMs = QDateTime::currentMSecsSinceEpoch();
-                syncSeekExact(m_trimStartSec);
-                int flag = 0;
-                mpv_set_property(m_mpv, "pause", MPV_FORMAT_FLAG, &flag);
+                seekExact(m_trimStartSec);
+                setPaused(false);
             } else {
                 m_playing = false;
                 emit playingChanged();
@@ -495,22 +555,17 @@ void MpvItem::handlePropertyChange(const char* name, int format, void* data)
 #endif
 }
 
-void MpvItem::refreshTrackListFromMpv()
+void MpvItem::readTracks(const mpv_node* node)
 {
 #ifdef FRAGMAN_HAS_LIBMPV
-    if (!m_mpv) {
-        return;
-    }
-
-    mpv_node node{};
-    if (mpv_get_property(m_mpv, "track-list", MPV_FORMAT_NODE, &node) < 0) {
+    if (!node) {
         return;
     }
 
     QList<AudioTrackEntry> nextTracks;
-    if (node.format == MPV_FORMAT_NODE_ARRAY && node.u.list) {
-        for (int i = 0; i < node.u.list->num; ++i) {
-            const mpv_node& item = node.u.list->values[i];
+    if (node->format == MPV_FORMAT_NODE_ARRAY && node->u.list) {
+        for (int i = 0; i < node->u.list->num; ++i) {
+            const mpv_node& item = node->u.list->values[i];
             if (item.format != MPV_FORMAT_NODE_MAP || !item.u.list) {
                 continue;
             }
@@ -558,8 +613,6 @@ void MpvItem::refreshTrackListFromMpv()
             nextTracks.append(entry);
         }
     }
-    mpv_free_node_contents(&node);
-
     bool anyMissingTitle = false;
     for (const AudioTrackEntry& e : nextTracks) {
         if (e.title.isEmpty()) {
@@ -568,11 +621,14 @@ void MpvItem::refreshTrackListFromMpv()
         }
     }
     if (anyMissingTitle && m_source.isLocalFile()) {
-        const QStringList mp4Names = extractMp4TrackNames(m_source.toLocalFile());
-        if (mp4Names.size() == nextTracks.size()) {
+        if (m_trackNamesOf != m_source) {
+            m_trackNames = extractMp4TrackNames(m_source.toLocalFile());
+            m_trackNamesOf = m_source;
+        }
+        if (m_trackNames.size() == nextTracks.size()) {
             for (int i = 0; i < nextTracks.size(); ++i) {
                 if (nextTracks[i].title.isEmpty()) {
-                    nextTracks[i].title = mp4Names.at(i);
+                    nextTracks[i].title = m_trackNames.at(i);
                 }
             }
         }
@@ -585,6 +641,8 @@ void MpvItem::refreshTrackListFromMpv()
 
     m_audioTracks = std::move(nextTracks);
     emit audioTracksChanged();
+#else
+    (void)node;
 #endif
 }
 
@@ -624,46 +682,25 @@ void MpvItem::applyAudioMixing(bool restorePosition)
         return;
     }
 
-    double savedPos = -1.0;
-    if (restorePosition && m_loaded) {
-        double livePos = m_position;
-        if (mpv_get_property(m_mpv, "time-pos", MPV_FORMAT_DOUBLE, &livePos) >= 0) {
-            savedPos = livePos;
-        } else {
-            savedPos = m_position;
-        }
-    }
-
     if (m_audioTracks.size() == 1) {
         const AudioTrackEntry& t = m_audioTracks.first();
-        mpv_set_property_string(m_mpv, "lavfi-complex", "");
-        const QByteArray aidStr = QByteArray::number(t.id);
-        mpv_set_property_string(m_mpv, "aid", aidStr.constData());
+        setMpvText("lavfi-complex", "");
+        setMpvText("aid", QByteArray::number(t.id));
+        const double clampedDb = std::clamp(t.gainDb, -24.0, 12.0);
         if (!t.enabled) {
-            mpv_set_property_string(m_mpv, "af", "volume=0");
+            setMpvText("af", "volume=0");
+        } else if (std::abs(clampedDb) >= 0.05) {
+            setMpvText("af", QStringLiteral("volume=%1dB").arg(clampedDb, 0, 'f', 1).toUtf8());
         } else {
-            const double clampedDb = std::clamp(t.gainDb, -24.0, 12.0);
-            if (std::abs(clampedDb) >= 0.05) {
-                const QByteArray afStr = QStringLiteral("volume=%1dB").arg(clampedDb, 0, 'f', 1).toUtf8();
-                mpv_set_property_string(m_mpv, "af", afStr.constData());
-            } else {
-                mpv_set_property_string(m_mpv, "af", "");
-            }
+            setMpvText("af", "");
         }
         return;
     }
 
-    mpv_set_property_string(m_mpv, "af", "");
-    const QByteArray filterUtf8 = buildAudioMixFilter(m_audioTracks).toUtf8();
-    mpv_set_property_string(m_mpv, "lavfi-complex", filterUtf8.constData());
-
-    if (restorePosition && m_loaded && savedPos >= 0.0) {
-        const double clampedPos = std::clamp(savedPos, 0.0, std::max(savedPos, m_duration));
-        const QByteArray posStr = QByteArray::number(clampedPos, 'f', 3);
-        const char* seekCmd[] = {"seek", posStr.constData(), "absolute+exact", nullptr};
-        mpv_command(m_mpv, seekCmd);
-        m_position = clampedPos;
-        emit positionChanged();
+    setMpvText("af", "");
+    setMpvText("lavfi-complex", buildAudioMixFilter(m_audioTracks).toUtf8());
+    if (restorePosition && m_loaded) {
+        seekExact(m_position);
     }
 #else
     (void)restorePosition;
@@ -696,6 +733,14 @@ QRectF MpvItem::computeZoomedNodeRect() const
 }
 
 QSize MpvItem::renderSize() const
+{
+    // What every graphics driver takes. Only odd files are larger.
+    const QSize limit(4096, 4096);
+    const QSize size = wantedSize();
+    return size.boundedTo(limit) == size ? size : size.scaled(limit, Qt::KeepAspectRatio).expandedTo(QSize(2, 2));
+}
+
+QSize MpvItem::wantedSize() const
 {
     const qreal dpr = window()->effectiveDevicePixelRatio();
     const QSizeF itemPixels(width() * dpr, height() * dpr);
@@ -825,11 +870,11 @@ void MpvItem::loadPendingSource()
     m_postLoadGuardUntilMs = 0;
     m_postLoadSnapCount = 0;
     m_lastTrimLoopSeekMs = 0;
-    int paused = 1;
-    mpv_set_property(m_mpv, "pause", MPV_FORMAT_FLAG, &paused);
-    mpv_set_property_string(m_mpv, "lavfi-complex", "");
-    mpv_set_property_string(m_mpv, "af", "");
-    mpv_set_property_string(m_mpv, "aid", "auto");
+    ++m_loadRound;
+    setPaused(true);
+    setMpvText("lavfi-complex", "");
+    setMpvText("af", "");
+    setMpvText("aid", "auto");
 
     const QByteArray pathUtf8 = path.toUtf8();
     const char* cmd[] = {"loadfile", pathUtf8.constData(), "replace", nullptr};
@@ -862,7 +907,7 @@ void MpvItem::setPlaybackSpeed(double speed)
     m_playbackSpeed = clamped;
 #ifdef FRAGMAN_HAS_LIBMPV
     if (m_mpv) {
-        mpv_set_property(m_mpv, "speed", MPV_FORMAT_DOUBLE, &m_playbackSpeed);
+        mpv_set_property_async(m_mpv, 0, "speed", MPV_FORMAT_DOUBLE, &m_playbackSpeed);
     }
 #endif
     emit playbackSpeedChanged();
@@ -889,11 +934,7 @@ void MpvItem::setHwdecDisabled(bool disabled)
         return;
     }
     m_hwdecDisabled = disabled;
-#ifdef FRAGMAN_HAS_LIBMPV
-    if (m_mpv) {
-        mpv_set_property_string(m_mpv, "hwdec", m_hwdecDisabled ? "no" : "auto-copy-safe");
-    }
-#endif
+    setMpvText("hwdec", m_hwdecDisabled ? "no" : "auto-copy-safe");
     emit hwdecDisabledChanged();
 }
 
@@ -928,7 +969,7 @@ void MpvItem::applyTrimClampNow()
     }
 }
 
-void MpvItem::syncSeekExact(double seconds)
+void MpvItem::seekExact(double seconds)
 {
 #ifdef FRAGMAN_HAS_LIBMPV
     if (!m_mpv || !m_loaded) {
@@ -938,7 +979,7 @@ void MpvItem::syncSeekExact(double seconds)
     const double clamped = std::clamp(seconds, 0.0, upper);
     const QByteArray secStr = QByteArray::number(clamped, 'f', 3);
     const char* cmd[] = {"seek", secStr.constData(), "absolute+exact", nullptr};
-    mpv_command(m_mpv, cmd);
+    mpv_command_async(m_mpv, 0, cmd);
     m_eofReached = false;
     if (std::abs(m_position - clamped) >= 0.005) {
         m_position = clamped;
@@ -1038,32 +1079,21 @@ void MpvItem::play()
     }
     m_postLoadRestartPending = false;
     m_postLoadGuardUntilMs = 0;
-    int eof = 0;
-    if (mpv_get_property(m_mpv, "eof-reached", MPV_FORMAT_FLAG, &eof) >= 0) {
-        m_eofReached = (eof != 0);
-    }
     if (hasEffectiveTrimRange()) {
         if (m_eofReached || m_position < m_trimStartSec - 0.05 || m_position >= m_trimEndSec - 0.05) {
             m_lastTrimLoopSeekMs = QDateTime::currentMSecsSinceEpoch();
-            syncSeekExact(m_trimStartSec);
+            seekExact(m_trimStartSec);
         }
     } else if (m_eofReached) {
-        syncSeekExact(0.0);
+        seekExact(0.0);
     }
-    int flag = 0;
-    mpv_set_property(m_mpv, "pause", MPV_FORMAT_FLAG, &flag);
+    setPaused(false);
 #endif
 }
 
 void MpvItem::pause()
 {
-#ifdef FRAGMAN_HAS_LIBMPV
-    if (!m_mpv) {
-        return;
-    }
-    int flag = 1;
-    mpv_set_property(m_mpv, "pause", MPV_FORMAT_FLAG, &flag);
-#endif
+    setPaused(true);
 }
 
 void MpvItem::togglePlayPause()
@@ -1099,12 +1129,9 @@ void MpvItem::prepareScrub()
     if (!m_mpv || !m_loaded || !m_source.isLocalFile()) {
         return;
     }
-    char* transfer = mpv_get_property_string(m_mpv, "video-params/gamma");
-    const QByteArray gamma(transfer);
-    mpv_free(transfer);
     // The prepared pictures would show HLG video in the wrong colours.
-    if (gamma != "hlg") {
-        m_scrubFrames->load(m_source.toLocalFile(), m_duration, gamma == "pq");
+    if (m_gamma != "hlg") {
+        m_scrubFrames->load(m_source.toLocalFile(), m_duration, m_gamma == "pq");
     }
 #endif
 }
@@ -1168,7 +1195,6 @@ void MpvItem::scrubArrived()
     }
 }
 
-// Unpacking a full HD picture takes longer than a screen refresh, so it stays off the interface thread.
 void MpvItem::showScrubFrame(const QByteArray& jpeg)
 {
     if (m_scrubDecoding) {
@@ -1177,11 +1203,12 @@ void MpvItem::showScrubFrame(const QByteArray& jpeg)
     }
     m_scrubDecoding = true;
     m_scrubDecoder.start([this, jpeg, round = m_scrubRound]() {
-        QImage image = QImage::fromData(jpeg, "JPG");
+        QImage image = QImage::fromData(jpeg, "JPG").convertToFormat(QImage::Format_RGBA8888_Premultiplied);
         QMetaObject::invokeMethod(this, [this, round, image = std::move(image)]() {
             m_scrubDecoding = false;
             if (round == m_scrubRound && !image.isNull()) {
                 m_scrubImage = image;
+                m_scrubImageShown = false;
                 update();
             }
             if (!m_nextScrubFrame.isEmpty()) {
@@ -1441,6 +1468,9 @@ void MpvItem::releaseResources()
 {
     m_swBuffer = QImage();
     m_frameDirty.store(true);
+    if (!m_scrubbing) {
+        m_scrubFrames->clear();
+    }
     QQuickItem::releaseResources();
 }
 
@@ -1472,10 +1502,11 @@ QSGNode* MpvItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
     auto* node = static_cast<QSGSimpleTextureNode*>(oldNode);
     const bool showSmall = !m_scrubImage.isNull() && node;
     if (showSmall && !hasNewMpvFrame && !needsClear) {
-        if (QSGTexture* tex = window()->createTextureFromImage(m_scrubImage, QQuickWindow::TextureIsOpaque)) {
-            node->setTexture(tex);
-            node->setRect(computeZoomedNodeRect());
+        if (!m_scrubImageShown) {
+            showImage(node, m_scrubImage);
+            m_scrubImageShown = true;
         }
+        node->setRect(computeZoomedNodeRect());
         return node;
     }
     if (!(hasNewMpvFrame || needsClear || !node || dirty)) {
@@ -1528,15 +1559,32 @@ QSGNode* MpvItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
         node->setFiltering(QSGTexture::Linear);
     }
 
-    QSGTexture* tex = window()->createTextureFromImage(showSmall ? m_scrubImage : m_swBuffer, QQuickWindow::TextureIsOpaque);
-    if (tex) {
-        node->setTexture(tex);
-        node->setRect(computeZoomedNodeRect());
-    }
+    showImage(node, showSmall ? m_scrubImage : m_swBuffer);
+    m_scrubImageShown = showSmall;
+    node->setRect(computeZoomedNodeRect());
     return node;
 #else
     return oldNode;
 #endif
+}
+
+void MpvItem::showImage(QSGSimpleTextureNode* node, const QImage& image)
+{
+    auto* texture = dynamic_cast<FrameTexture*>(node->texture());
+    if (!texture) {
+        texture = FrameTexture::create(window());
+        if (!texture) {
+            if (QSGTexture* copy = window()->createTextureFromImage(image, QQuickWindow::TextureIsOpaque)) {
+                node->setTexture(copy);
+            }
+            return;
+        }
+        texture->setImage(image);
+        node->setTexture(texture);
+        return;
+    }
+    texture->setImage(image);
+    node->markDirty(QSGNode::DirtyMaterial);
 }
 
 }

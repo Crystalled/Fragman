@@ -11,8 +11,8 @@ class QProcess;
 
 namespace fragman {
 
-// Pictures of a whole clip in up to full HD, kept in memory while it is open. Dragging along the timeline shows
-// them right away; finding the exact picture in the video takes about a tenth of a second each time.
+// Small pictures of a whole clip, kept in memory while it is open. Dragging along the timeline shows them
+// right away; finding the exact picture in the video takes about a tenth of a second each time.
 class ScrubFrames : public QObject {
 public:
     explicit ScrubFrames(QObject* parent = nullptr);
@@ -26,11 +26,13 @@ public:
 
 private:
     void takeFrames();
+    void endProcess();
 
     std::unique_ptr<QProcess> m_process;
     QString m_path;
     QByteArray m_pending;
     QList<QByteArray> m_frames;
+    qsizetype m_bytes = 0;
     double m_rate = 0.0;
 };
 

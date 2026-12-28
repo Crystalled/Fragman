@@ -41,6 +41,9 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS
     Network
 )
 find_package(Qt6 COMPONENTS LinguistTools Test QUIET)
+if(NOT TARGET Qt6::GuiPrivate)
+    find_package(Qt6 COMPONENTS GuiPrivate QUIET)
+endif()
 
 qt_standard_project_setup(REQUIRES 6.5)
 
@@ -172,6 +175,8 @@ qt_add_qml_module(fragman_ui
     SOURCES
         src/editor/MpvItem.h
         src/editor/MpvItem.cpp
+    src/editor/FrameTexture.h
+    src/editor/FrameTexture.cpp
         src/editor/ScrubFrames.cpp
         src/ui/WaveformItem.h
         src/ui/WaveformItem.cpp
@@ -217,6 +222,11 @@ qt_add_qml_module(fragman_ui
         src/ui/views/SettingsView.qml
         src/ui/views/EditorView.qml
 )
+
+if(TARGET Qt6::GuiPrivate AND Qt6_VERSION VERSION_GREATER_EQUAL 6.6)
+    target_link_libraries(fragman_ui PRIVATE Qt6::GuiPrivate)
+    target_compile_definitions(fragman_ui PRIVATE FRAGMAN_HAS_RHI=1)
+endif()
 
 target_include_directories(fragman_ui
     PUBLIC
@@ -485,7 +495,6 @@ else()
             set(_fragman_has_layershellqt "OFF")
         endif()
 
-        find_package(Qt6 COMPONENTS GuiPrivate QUIET)
         if(TARGET Qt6::GuiPrivate AND TARGET PkgConfig::WAYLAND_CLIENT)
             target_link_libraries(fragman_core PRIVATE Qt6::GuiPrivate PkgConfig::WAYLAND_CLIENT)
             target_compile_definitions(fragman_core PRIVATE FRAGMAN_HAS_SHORTCUT_INHIBITOR=1)
