@@ -390,7 +390,9 @@ private:
     Options m_options;
     QString m_logFilePath;
     QString systemSummary() const;
-    void scanLibraryFolders();
+    // Looks through the folders in the background, once more if it was asked to while doing so.
+    void startLibraryScan();
+    void finishLibraryScan();
     void applyGameSettings();
     void storeRecommendedEncoding();
     QString recentLog() const;
@@ -511,6 +513,11 @@ private:
     QAction* m_openSettingsAction = nullptr;
     QAction* m_updateAction = nullptr;
     QAction* m_quitAction = nullptr;
+
+    std::thread m_scanThread;
+    std::atomic_bool m_scanCancel{false};
+    bool m_scanRunning = false;
+    bool m_scanAgain = false;
 
     std::mutex m_reconfigMutex;
     std::condition_variable m_reconfigCv;

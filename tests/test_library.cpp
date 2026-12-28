@@ -97,6 +97,7 @@ private slots:
     void testScreenshotServiceGeometrySaveAndClipboard();
     void testLibraryModelFilterSearchMultiSelectDelete();
     void testAppCoreEndToEndAndUiPreview();
+    void testScanRunsInTheBackground();
     void testRescanKeepsMetadataAndPruneSparesDetachedDrives();
     void testLibraryReloadIsIncremental();
     void testChildEnvironmentStripsAppImagePaths();
@@ -114,7 +115,6 @@ private slots:
 
 void TestLibrary::initTestCase()
 {
-    fragman::file_trash::setPermanent(true);
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     qApp->setQuitOnLastWindowClosed(false);
 }
@@ -188,6 +188,11 @@ void TestLibrary::testTrash()
     other.scanDirectory(dir.filePath(QStringLiteral("clips")), true);
     QCOMPARE(other.queryMedia().size(), 1);
     QCOMPARE(other.trashedMedia().size(), 1);
+    // Files in the trash of other programs are not taken over.
+    write(dir.filePath(QStringLiteral("clips/.trash/family.mp4")));
+    write(dir.filePath(QStringLiteral("clips/.fragman-trash/notes.txt")));
+    QCOMPARE(other.scanDirectory(dir.filePath(QStringLiteral("clips")), true), 0);
+    QCOMPARE(other.trashedMedia().size(), 1);
     QCOMPARE(other.trashedMedia().first().gameName, QStringLiteral("VALORANT"));
 
     QCOMPARE(clips.emptyTrash(), 1);
@@ -228,6 +233,13 @@ void TestLibrary::testEraseForGood()
     QCOMPARE(db.trashedMedia().size(), 0);
     QCOMPARE(db.totalCount(), 1);
     QCOMPARE(QDir(dir.path()).entryList({QStringLiteral("*.mp4")}, QDir::Files).size(), 1);
+
+#ifndef _WIN32
+    const QString link = dir.filePath(QStringLiteral("link.mp4"));
+    QVERIFY(QFile::link(dir.filePath(QStringLiteral("nowhere.mp4")), link));
+    QVERIFY(fragman::file_trash::erase(link));
+    QVERIFY(!QFileInfo(link).isSymLink());
+#endif
 }
 
 void TestLibrary::testDrawingOnAScreenshot()
@@ -985,6 +997,56 @@ void TestLibrary::testSectionsSourcesAndFollowers()
     QVERIFY(!model.hasSelection());
     QVERIFY(selection.count() >= 2);
     QTRY_COMPARE(model.revision(), revision + 1);
+
+    // New pictures leave the layout alone, another shape does not.
+    const int layout = model.layoutRevision();
+    const int before = model.revision();
+    const qint64 kept = model.idAt(0);
+    model.onThumbnailReady(kept, QStringLiteral("Z:/thumbs/c.webp"));
+    QTRY_COMPARE(model.revision(), before + 1);
+    QCOMPARE(model.layoutRevision(), layout);
+    model.onVideoInfoReady(kept, 5000, 1920, 1080);
+    QTRY_COMPARE(model.layoutRevision(), layout + 1);
+}
+
+void TestLibrary::testScanRunsInTheBackground()
+{
+    QTemporaryDir dir;
+    const QString captures = dir.filePath(QStringLiteral("Captures"));
+    QVERIFY(QDir().mkpath(captures));
+    const auto write = [&captures](const char* name) {
+        QFile out(QDir(captures).filePath(QString::fromLatin1(name)));
+        return out.open(QIODevice::WriteOnly) && out.write("clip") > 0;
+    };
+    QVERIFY(write("VALORANT_2026-01-02_10-00-00.mp4"));
+    {
+        ConfigManager config(dir.filePath(QStringLiteral("config.json")));
+        config.setValue(QStringLiteral("storage"), QStringLiteral("outputDirectory"), captures);
+        config.save();
+    }
+
+    AppCore::Options opts;
+    opts.instanceKey = QStringLiteral("Fragman_Test_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.configFilePath = dir.filePath(QStringLiteral("config.json"));
+    opts.logFilePath = dir.filePath(QStringLiteral("app.log"));
+    opts.databasePath = dir.filePath(QStringLiteral("library.db"));
+    opts.thumbnailCacheDir = dir.filePath(QStringLiteral("thumbs"));
+    opts.enableTray = false;
+    opts.enableNativeHotkeys = false;
+    opts.enableNativeSystemIntegration = false;
+    opts.scanLibraryOnStartup = true;
+    opts.customBackend = std::make_shared<MockGameBackend>();
+    AppCore core(opts);
+    QVERIFY(core.initialize());
+    QTRY_COMPARE(core.libraryModel()->count(), 1);
+
+    // One that is asked for during another still finds what was added in between.
+    core.rescanLibrary();
+    QVERIFY(write("VALORANT_2026-01-02_10-00-01.mp4"));
+    core.rescanLibrary();
+    QTRY_COMPARE(core.libraryModel()->count(), 2);
+    // Closing right after the start of a scan waits for it.
+    core.rescanLibrary();
 }
 
 void TestLibrary::testBackdropIsSmallAndOpaque()

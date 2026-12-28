@@ -31,6 +31,14 @@ namespace fragman {
 namespace {
 
 constexpr int kMaxIncrementalChanges = 64;
+// Thumbnails arrive one by one, the lists take them in batches.
+constexpr int kBackgroundRevisionMs = 50;
+
+bool sameShape(const MediaItem& a, const MediaItem& b)
+{
+    return a.width == b.width && a.height == b.height && a.gameName == b.gameName && a.createdAtMs == b.createdAtMs &&
+        a.fileSizeBytes == b.fileSizeBytes;
+}
 
 bool sameContent(const MediaItem& a, const MediaItem& b)
 {
@@ -53,10 +61,22 @@ LibraryModel::LibraryModel(Database* db, Thumbnailer* thumbnailer, QObject* pare
     , m_thumbnailer(thumbnailer)
 {
     for (const auto signal : {&LibraryModel::rowsInserted, &LibraryModel::rowsRemoved}) {
-        connect(this, signal, this, &LibraryModel::scheduleRevision);
+        connect(this, signal, this, &LibraryModel::scheduleLayoutRevision);
     }
-    connect(this, &LibraryModel::modelReset, this, &LibraryModel::scheduleRevision);
-    connect(this, &LibraryModel::dataChanged, this, &LibraryModel::scheduleRevision);
+    connect(this, &LibraryModel::modelReset, this, &LibraryModel::scheduleLayoutRevision);
+    m_revisionTimer.setSingleShot(true);
+    m_revisionTimer.setInterval(kBackgroundRevisionMs);
+    connect(&m_revisionTimer, &QTimer::timeout, this, &LibraryModel::scheduleRevision);
+    connect(this, &LibraryModel::dataChanged, this,
+            [this](const QModelIndex&, const QModelIndex&, const QList<int>& roles) {
+                if (roles.contains(ThumbnailUrlRole) || roles.contains(DurationMsRole)) {
+                    if (!m_revisionTimer.isActive()) {
+                        m_revisionTimer.start();
+                    }
+                } else {
+                    scheduleRevision();
+                }
+            });
     if (m_thumbnailer) {
         connect(m_thumbnailer, &Thumbnailer::videoInfoReady, this, &LibraryModel::onVideoInfoReady);
         connect(m_thumbnailer, &Thumbnailer::thumbnailReady, this, &LibraryModel::onThumbnailReady);
@@ -328,6 +348,20 @@ void LibraryModel::scheduleRevision()
     }, Qt::QueuedConnection);
 }
 
+void LibraryModel::scheduleLayoutRevision()
+{
+    scheduleRevision();
+    if (m_layoutPending) {
+        return;
+    }
+    m_layoutPending = true;
+    QMetaObject::invokeMethod(this, [this]() {
+        m_layoutPending = false;
+        ++m_layoutRevision;
+        emit layoutRevised();
+    }, Qt::QueuedConnection);
+}
+
 int LibraryModel::count() const
 {
     return m_items.size();
@@ -381,9 +415,9 @@ QString LibraryModel::formattedScopeSize() const
 QVariantList LibraryModel::selectedItems() const
 {
     QList<MediaItem> chosen;
-    for (const qint64 id : m_selectedIds) {
-        if (const auto item = m_db ? m_db->getById(id) : std::nullopt) {
-            chosen.append(*item);
+    for (const MediaItem& item : m_items) {
+        if (m_selectedIds.contains(item.id)) {
+            chosen.append(item);
         }
     }
     std::sort(chosen.begin(), chosen.end(), [](const MediaItem& a, const MediaItem& b) { return a.createdAtMs < b.createdAtMs; });
@@ -532,7 +566,11 @@ void LibraryModel::applyItems(QList<MediaItem> next, bool forceReset)
             m_items.insert(row, next.at(row));
             endInsertRows();
         } else if (!sameContent(m_items.at(row), next.at(row))) {
+            const bool reshaped = !sameShape(m_items.at(row), next.at(row));
             m_items[row] = next.at(row);
+            if (reshaped) {
+                scheduleLayoutRevision();
+            }
             emit dataChanged(index(row), index(row));
         }
     }
@@ -640,7 +678,12 @@ void LibraryModel::reloadItems(bool forceReset)
     visibleIds.reserve(nextItems.size());
     for (MediaItem& item : nextItems) {
         visibleIds.insert(item.id);
-        if (!item.thumbnailPath.isEmpty() && !QFileInfo::exists(item.thumbnailPath)) {
+        if (item.thumbnailPath.isEmpty() || m_seenThumbnails.contains(item.thumbnailPath)) {
+            continue;
+        }
+        if (QFileInfo::exists(item.thumbnailPath)) {
+            m_seenThumbnails.insert(item.thumbnailPath);
+        } else {
             item.thumbnailPath.clear();
         }
     }
@@ -676,6 +719,7 @@ void LibraryModel::reloadItems(bool forceReset)
             m_orphansChecked = true;
             m_thumbnailer->removeOrphans(m_db->allMediaIds());
         }
+        m_thumbnailer->beginBatch();
         for (const MediaItem& item : std::as_const(m_items)) {
             if (item.thumbnailPath.isEmpty()) {
                 m_thumbnailer->requestThumbnail(item.id, item.filePath, item.mediaType);
@@ -689,15 +733,20 @@ void LibraryModel::reloadItems(bool forceReset)
 
 void LibraryModel::onVideoInfoReady(qint64 mediaId, qint64 durationMs, int width, int height)
 {
-    if (m_db && m_db->isOpen()) {
+    // The lists that follow this one hear of it as well.
+    if (!m_leader && m_db && m_db->isOpen()) {
         m_db->updateVideoInfo(mediaId, durationMs, width, height);
     }
     for (int i = 0; i < m_items.size(); ++i) {
         if (m_items.at(i).id == mediaId) {
             MediaItem& item = m_items[i];
+            const MediaItem before = item;
             item.durationMs = durationMs > 0 ? durationMs : item.durationMs;
             item.width = width > 0 ? width : item.width;
             item.height = height > 0 ? height : item.height;
+            if (!sameShape(before, item)) {
+                scheduleLayoutRevision();
+            }
             const QModelIndex idx = index(i);
             emit dataChanged(idx, idx,
                 {DurationMsRole, FormattedDurationRole, WidthRole, HeightRole, ResolutionTextRole});
@@ -708,7 +757,7 @@ void LibraryModel::onVideoInfoReady(qint64 mediaId, qint64 durationMs, int width
 
 void LibraryModel::onThumbnailReady(qint64 mediaId, const QString& thumbnailPath)
 {
-    if (m_db && m_db->isOpen()) {
+    if (!m_leader && m_db && m_db->isOpen()) {
         m_db->updateThumbnailPath(mediaId, thumbnailPath);
     }
 
@@ -791,7 +840,7 @@ bool LibraryModel::isSelected(qint64 mediaId) const
     return m_selectedIds.contains(mediaId);
 }
 
-bool LibraryModel::removeItem(const MediaItem& item, bool removeMediaFile, bool forGood) const
+bool LibraryModel::removeItem(const MediaItem& item, bool removeMediaFile, bool forGood)
 {
     if (removeMediaFile && !forGood && item.deletedAtMs == 0 && QFileInfo::exists(item.filePath)) {
         const QString path = file_trash::moveIn(item.filePath);
@@ -808,6 +857,7 @@ bool LibraryModel::removeItem(const MediaItem& item, bool removeMediaFile, bool 
     if (m_thumbnailer) {
         m_thumbnailer->discard(item.id);
     }
+    m_seenThumbnails.remove(item.thumbnailPath);
     if (!item.thumbnailPath.isEmpty()) {
         QFile::remove(item.thumbnailPath);
     }

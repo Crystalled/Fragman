@@ -218,6 +218,10 @@ void AppCore::shutdownSubsystems()
     if (m_replaySaveTimer) {
         m_replaySaveTimer->stop();
     }
+    m_scanCancel = true;
+    if (m_scanThread.joinable()) {
+        m_scanThread.join();
+    }
     m_clipMedia.reset();
     m_exportQueue.reset();
     m_editorController.reset();

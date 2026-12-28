@@ -1,6 +1,7 @@
 #include "editor/ExportQueue.h"
 #include "core/ConfigManager.h"
 #include "library/Database.h"
+#include "library/FileTrash.h"
 #include "library/LibraryModel.h"
 #include "library/HdrColors.h"
 #include "library/Thumbnailer.h"
@@ -412,10 +413,7 @@ int ExportQueue::enqueueLosslessTrim(
     job.srcHeight = srcOpt->height > 0 ? srcOpt->height : 1080;
     job.totalPasses = 1;
 
-    m_jobs.append(job);
-    emit stateChanged();
-    startNextJob();
-    return job.id;
+    return addJob(std::move(job));
 }
 
 int ExportQueue::enqueueTargetSizeExport(
@@ -482,10 +480,7 @@ int ExportQueue::enqueueTargetSizeExport(
         job.passLogDir = std::make_shared<QTemporaryDir>();
     }
 
-    m_jobs.append(job);
-    emit stateChanged();
-    startNextJob();
-    return job.id;
+    return addJob(std::move(job));
 }
 
 int ExportQueue::enqueueAnimatedExport(
@@ -538,10 +533,7 @@ int ExportQueue::enqueueAnimatedExport(
         job.passLogDir = std::make_shared<QTemporaryDir>();
     }
 
-    m_jobs.append(job);
-    emit stateChanged();
-    startNextJob();
-    return job.id;
+    return addJob(std::move(job));
 }
 
 int ExportQueue::enqueueMerge(const QVariantList& mediaIds)
@@ -588,10 +580,7 @@ int ExportQueue::enqueueMerge(const QVariantList& mediaIds)
     job.totalPasses = static_cast<int>(job.mergePaths.size()) + 1;
     job.passLogDir = std::make_shared<QTemporaryDir>();
 
-    m_jobs.append(job);
-    emit stateChanged();
-    startNextJob();
-    return job.id;
+    return addJob(std::move(job));
 }
 
 ExportQueue::MergeSource ExportQueue::readMergeSource(const QByteArray& listing, const QString& log)
@@ -714,6 +703,7 @@ bool ExportQueue::cancelJob(int jobId)
         if (job.status == JobStatus::Queued) {
             job.status = JobStatus::Cancelled;
             job.passLogDir.reset();
+            job.sourceHold.reset();
             emit stateChanged();
             return true;
         }
@@ -746,6 +736,27 @@ bool ExportQueue::waitForIdle(int timeoutMs)
     }
     QCoreApplication::processEvents();
     return activeCount() == 0;
+}
+
+int ExportQueue::addJob(Job job)
+{
+    QStringList held = job.mergePaths;
+    if (!held.contains(job.sourcePath)) {
+        held.append(job.sourcePath);
+    }
+    for (const QString& path : std::as_const(held)) {
+        file_trash::hold(path);
+    }
+    job.sourceHold = std::shared_ptr<void>(nullptr, [held](void*) {
+        for (const QString& path : held) {
+            file_trash::release(path);
+        }
+    });
+    const int id = job.id;
+    m_jobs.append(std::move(job));
+    emit stateChanged();
+    startNextJob();
+    return id;
 }
 
 void ExportQueue::startNextJob()
@@ -1146,6 +1157,7 @@ void ExportQueue::handleProcessFinished(int exitCode, int exitStatus)
         removePartialOutput(job);
         job.status = JobStatus::Cancelled;
         job.passLogDir.reset();
+        job.sourceHold.reset();
         m_runningIndex = -1;
         emit stateChanged();
         startNextJob();
@@ -1232,6 +1244,7 @@ void ExportQueue::finalizeCompletedJob(Job& job)
     job.progress = 1.0;
     job.status = JobStatus::Completed;
     job.passLogDir.reset();
+    job.sourceHold.reset();
     m_lastOutputPath = outInfo.absoluteFilePath();
 
     if (m_db && m_db->isOpen()) {
@@ -1298,6 +1311,7 @@ void ExportQueue::failCurrentJob(const QString& message)
     job.status = JobStatus::Failed;
     job.errorText = message;
     job.passLogDir.reset();
+    job.sourceHold.reset();
     const int failedId = job.id;
     m_runningIndex = -1;
     emit stateChanged();

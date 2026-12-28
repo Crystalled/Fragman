@@ -153,6 +153,20 @@ void Thumbnailer::removeOrphans(const QSet<qint64>& knownIds)
     });
 }
 
+void Thumbnailer::beginBatch()
+{
+    ++m_batch;
+}
+
+void Thumbnailer::announceVideoInfo(qint64 mediaId, const VideoInfo& info)
+{
+    if (info.durationMs > 0 || info.width > 0) {
+        QMetaObject::invokeMethod(this, [this, mediaId, info]() {
+            emit videoInfoReady(mediaId, info.durationMs, info.width, info.height);
+        }, Qt::QueuedConnection);
+    }
+}
+
 void Thumbnailer::requestVideoInfo(qint64 mediaId, const QString& sourcePath)
 {
     if (mediaId <= 0 || isImageFile(sourcePath) || !QFileInfo::exists(sourcePath)) {
@@ -170,13 +184,8 @@ void Thumbnailer::requestVideoInfo(qint64 mediaId, const QString& sourcePath)
         if (m_stopping) {
             return;
         }
-        const VideoInfo info = probeVideo(sourcePath);
-        if (info.durationMs > 0 || info.width > 0) {
-            QMetaObject::invokeMethod(this, [this, mediaId, info]() {
-                emit videoInfoReady(mediaId, info.durationMs, info.width, info.height);
-            }, Qt::QueuedConnection);
-        }
-    });
+        announceVideoInfo(mediaId, probeVideo(sourcePath));
+    }, m_batch);
 }
 
 void Thumbnailer::requestThumbnail(qint64 mediaId, const QString& sourcePath, const QString& mediaType)
@@ -214,6 +223,9 @@ void Thumbnailer::requestThumbnail(qint64 mediaId, const QString& sourcePath, co
             return;
         }
         m_inFlight.insert(mediaId);
+        if (!isImageFile(sourcePath)) {
+            m_probed.insert(mediaId, srcInfo.size());
+        }
         QDir().mkpath(m_cacheDir);
     }
 
@@ -221,8 +233,14 @@ void Thumbnailer::requestThumbnail(qint64 mediaId, const QString& sourcePath, co
         const QString partPath = destPath.chopped(5) + QStringLiteral(".part.webp");
         bool ok = isImageFile(sourcePath) &&
             generateImageThumbnail(sourcePath, partPath, kTargetWidth, kTargetHeight);
-        if (!ok) {
-            ok = runVideoThumbnail(sourcePath, partPath, {}, kTargetWidth, kTargetHeight, &m_stopping);
+        if (!ok && !m_stopping) {
+            bool hdr = false;
+            if (!isImageFile(sourcePath)) {
+                const VideoInfo info = probeVideo(sourcePath);
+                hdr = info.hdr;
+                announceVideoInfo(mediaId, info);
+            }
+            ok = runVideoThumbnail(sourcePath, partPath, {}, kTargetWidth, kTargetHeight, hdr, &m_stopping);
         }
         ok = ok && replaceFile(partPath, destPath);
         if (!ok) {
@@ -235,7 +253,7 @@ void Thumbnailer::requestThumbnail(qint64 mediaId, const QString& sourcePath, co
         if (markFinished(mediaId, ok)) {
             announce(mediaId, destPath);
         }
-    });
+    }, m_batch);
 }
 
 bool Thumbnailer::generateImageThumbnail(
@@ -396,7 +414,8 @@ bool Thumbnailer::generateVideoThumbnail(
     int targetW,
     int targetH)
 {
-    return runVideoThumbnail(srcPath, destPath, ffmpegPath, targetW, targetH, nullptr);
+    const bool hdr = !isImageFile(srcPath) && probeVideo(srcPath).hdr;
+    return runVideoThumbnail(srcPath, destPath, ffmpegPath, targetW, targetH, hdr, nullptr);
 }
 
 bool Thumbnailer::runVideoThumbnail(
@@ -405,6 +424,7 @@ bool Thumbnailer::runVideoThumbnail(
     const QString& ffmpegPath,
     int targetW,
     int targetH,
+    bool hdr,
     const std::atomic_bool* cancel)
 {
     const QString ffmpeg = ffmpegPath.isEmpty() ? resolveFfmpegExecutable() : ffmpegPath;
@@ -415,7 +435,7 @@ bool Thumbnailer::runVideoThumbnail(
 
     QDir().mkpath(QFileInfo(destPath).absolutePath());
 
-    const QString colors = !isImageFile(srcPath) && probeVideo(srcPath).hdr ? hdr::toSdrVideoFilter() : QString();
+    const QString colors = hdr ? hdr::toSdrVideoFilter() : QString();
     auto runAtOffset = [&](const QString& seekStr) -> bool {
         QProcess proc;
 #ifdef _WIN32
@@ -480,7 +500,7 @@ bool Thumbnailer::runVideoThumbnail(
         return ok;
     };
 
-    if (runAtOffset(QStringLiteral("00:00:01"))) {
+    if (!isImageFile(srcPath) && runAtOffset(QStringLiteral("00:00:01"))) {
         return true;
     }
     return !(cancel && cancel->load()) && runAtOffset(QStringLiteral("00:00:00"));

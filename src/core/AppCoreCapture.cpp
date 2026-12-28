@@ -666,10 +666,7 @@ bool AppCore::saveClip(bool longReplay)
 void AppCore::announceReplaySaved()
 {
     const int settleMs = m_options.customBackend ? 1200 : 0;
-    QTimer::singleShot(settleMs, this, [this]() {
-        rescanLibrary();
-        enforceStorageQuota();
-    });
+    QTimer::singleShot(settleMs, this, &AppCore::rescanLibrary);
     const QString saveLocation = formatDisplaySaveLocation(
         m_config ? m_config->currentOutputDirectory() : QString{});
     showOsdNotification(
@@ -778,10 +775,7 @@ bool AppCore::toggleRecording()
         m_savedReplays.append({stoppedAtMs - kFileTimeToleranceMs, m_recordingPath, game, audioPrograms});
         persistPipewireRestoreToken();
         updateTelemetryTimerState();
-        QTimer::singleShot(1200, this, [this]() {
-            rescanLibrary();
-            enforceStorageQuota();
-        });
+        QTimer::singleShot(1200, this, &AppCore::rescanLibrary);
         if (const qint64 freeBytes = freeDiskBytes(); freeBytes >= 0 && freeBytes < kNoSpaceBytes) {
             showOsdNotification(
                 tr("Disk doldu, kayıt durdu"), tr("Buraya kadarki kısım kaydedildi"), QStringLiteral("error"));

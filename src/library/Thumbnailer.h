@@ -24,6 +24,8 @@ public:
     QString cacheDirectory() const;
     QString thumbnailPathFor(qint64 mediaId) const;
 
+    // Whatever is asked for from here on is made before what still waits from earlier batches.
+    void beginBatch();
     void requestThumbnail(qint64 mediaId, const QString& sourcePath, const QString& mediaType);
     void requestVideoInfo(qint64 mediaId, const QString& sourcePath);
     void waitForDone();
@@ -67,7 +69,9 @@ private:
         const QString& ffmpegPath,
         int targetW,
         int targetH,
+        bool hdr,
         const std::atomic_bool* cancel);
+    void announceVideoInfo(qint64 mediaId, const VideoInfo& info);
 
     QString m_cacheDir;
     QThreadPool m_pool;
@@ -78,6 +82,7 @@ private:
     QSet<qint64> m_discarded;
     QHash<qint64, std::pair<qint64, qint64>> m_failed;
     std::atomic_bool m_stopping{false};
+    int m_batch = 0;
 };
 
 }

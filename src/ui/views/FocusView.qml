@@ -32,7 +32,7 @@ Item {
         || clipMedia.copying || copiedTimer.running
     readonly property int sideMargin: 28
     readonly property int row: {
-        const revision = view.strip.revision
+        const revision = view.strip.layoutRevision
         return view.strip.rowOf(editorController.mediaId)
     }
     readonly property bool keysEnabled: view.shortcutsActive && view.hasItem && !view.editingTitle && !view.marking

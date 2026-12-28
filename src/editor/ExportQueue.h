@@ -102,6 +102,8 @@ public:
         // Joins the encoded picture as it is, possible when all clips were recorded the same way.
         bool mergeCopy = false;
         std::shared_ptr<QTemporaryDir> passLogDir;
+        // Keeps the clips from being deleted or moved until the job is over.
+        std::shared_ptr<void> sourceHold;
     };
 
     explicit ExportQueue(
@@ -185,6 +187,7 @@ signals:
     void jobFailed(int jobId, const QString& errorMessage);
 
 private:
+    int addJob(Job job);
     void startNextJob();
     void launchCurrentPass();
     void handleProcessReadyRead();

@@ -22,7 +22,7 @@ Item {
     readonly property bool armed: appCore.replayArmed
 
     readonly property var sessions: {
-        const revision = libraryModel.revision
+        const revision = libraryModel.layoutRevision
         return libraryModel.sessions(5)
     }
     readonly property var session: view.sessions[Math.min(view.sessionIndex, view.sessions.length - 1)] || null
@@ -587,7 +587,7 @@ Item {
                 id: shots
 
                 readonly property var ids: {
-                    const revision = libraryModel.revision
+                    const revision = libraryModel.layoutRevision
                     return libraryModel.latestScreenshots(16)
                 }
 

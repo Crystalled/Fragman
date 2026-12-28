@@ -6,6 +6,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <atomic>
 #include <optional>
 
 struct sqlite3;
@@ -96,8 +97,9 @@ public:
     int totalCount() const;
     qint64 totalSizeBytes() const;
 
-    int scanDirectory(const QString& outputDir, bool subfolderByGame, bool onlyOwnFiles = false);
-    int pruneMissingFiles();
+    int scanDirectory(const QString& outputDir, bool subfolderByGame, bool onlyOwnFiles = false,
+                      const std::atomic_bool* cancel = nullptr);
+    int pruneMissingFiles(const std::atomic_bool* cancel = nullptr);
     QSet<qint64> allMediaIds() const;
 
     qint64 addBookmark(qint64 mediaId, qint64 timestampMs, const QString& label = {});

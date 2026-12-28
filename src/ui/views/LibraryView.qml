@@ -539,7 +539,7 @@ Item {
         readonly property real innerWidth: Math.max(100, grid.width - 14)
         readonly property int cardSize: configManager.libraryCardSize
         readonly property var cells: {
-            const revision = view.library.revision
+            const revision = view.library.layoutRevision
             return view.screenshots
                 ? grid.arrangeWhole(view.library.aspectRatios(), grid.innerWidth, [100, 150, 220][grid.cardSize])
                 : grid.arrangeEven(view.library.count, grid.innerWidth, [190, 270, 370][grid.cardSize])

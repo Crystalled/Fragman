@@ -24,6 +24,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QPointer>
 #include <QSet>
 #include <QScreen>
@@ -118,15 +119,32 @@ void AppCore::setupLibrarySubsystem()
         });
     }
 
-    if (m_options.scanLibraryOnStartup && m_config && m_database->isOpen()) {
-        scanLibraryFolders();
-        m_database->pruneMissingFiles();
-    }
     m_libraryModel->reload();
-    enforceStorageQuota();
+    if (m_options.scanLibraryOnStartup) {
+        startLibraryScan();
+    } else {
+        enforceStorageQuota();
+    }
     if (m_database && m_database->isOpen()) {
         m_database->shrinkMemory(true);
     }
+}
+
+namespace {
+
+// The names a template makes. Empty when it has neither date nor time, any file could match then.
+QRegularExpression namesFrom(const QString& nameTemplate)
+{
+    if (!nameTemplate.contains(QStringLiteral("{date}")) && !nameTemplate.contains(QStringLiteral("{time}"))) {
+        return {};
+    }
+    QString pattern = QRegularExpression::escape(nameTemplate);
+    pattern.replace(QRegularExpression::escape(QStringLiteral("{game}")), QStringLiteral(".+"));
+    pattern.replace(QRegularExpression::escape(QStringLiteral("{date}")), QStringLiteral("\\d{4}-\\d{2}-\\d{2}"));
+    pattern.replace(QRegularExpression::escape(QStringLiteral("{time}")), QStringLiteral("\\d{2}-\\d{2}-\\d{2}"));
+    return QRegularExpression(QLatin1Char('^') + pattern);
+}
+
 }
 
 int AppCore::eraseOldTrash()
@@ -138,7 +156,8 @@ int AppCore::eraseOldTrash()
     QList<qint64> erased;
     for (const MediaItem& item : m_database->trashedMedia()) {
         // Files on a drive that is not connected are left for later.
-        if (item.deletedAtMs < limit && QFileInfo::exists(item.filePath) && file_trash::erase(item.filePath)) {
+        if (item.deletedAtMs < limit && file_trash::mayExpire(item.filePath) &&
+            QFileInfo::exists(item.filePath) && file_trash::erase(item.filePath)) {
             QFile::remove(item.thumbnailPath);
             erased.append(item.id);
         }
@@ -165,37 +184,51 @@ int AppCore::enforceStorageQuotaBytes(qint64 maxBytes)
         return 0;
     }
 
-    const QList<MediaItem> trashed = m_database->trashedMedia();
-    qint64 totalBytes = m_database->totalSizeBytes();
-    for (const MediaItem& item : trashed) {
-        totalBytes += QFileInfo::exists(item.filePath) ? item.fileSizeBytes : 0;
+    // Only what Fragman saved to its own folder counts, everything else there belongs to the user.
+    const QString root = QDir(m_config ? m_config->outputDirectory() : QString()).absolutePath() + QLatin1Char('/');
+    const QRegularExpression named = m_config ? namesFrom(m_config->filenameTemplate()) : QRegularExpression();
+    const auto isOurs = [&](const QString& path) {
+        return QDir::cleanPath(path).startsWith(root) && file_trash::isMediaFile(path) &&
+            (file_trash::hasOwnName(path) ||
+             (!named.pattern().isEmpty() && named.match(QFileInfo(path).completeBaseName()).hasMatch()));
+    };
+    QList<MediaItem> trashed = m_database->trashedMedia();
+    trashed.removeIf([&](const MediaItem& item) {
+        return !file_trash::mayExpire(item.filePath) || !isOurs(file_trash::originalPath(item.filePath));
+    });
+    QList<MediaItem> candidates = m_database->oldestNonFavoriteMedia();
+    candidates.removeIf([&](const MediaItem& item) { return !isOurs(item.filePath); });
+    MediaQuery favoritesQuery;
+    favoritesQuery.typeFilter = QStringLiteral("favorites");
+    QList<MediaItem> favorites = m_database->queryMedia(favoritesQuery);
+    favorites.removeIf([&](const MediaItem& item) { return !isOurs(item.filePath); });
+
+    qint64 totalBytes = 0;
+    for (const QList<MediaItem>* list : {&trashed, &candidates, &favorites}) {
+        for (const MediaItem& item : *list) {
+            totalBytes += std::max<qint64>(0, item.fileSizeBytes);
+        }
     }
     if (totalBytes <= maxBytes) {
         return 0;
     }
-
-    const QList<MediaItem> candidates = m_database->oldestNonFavoriteMedia();
-    QSet<qint64> missing;
-    for (const MediaItem& item : candidates) {
-        if (!QFileInfo::exists(item.filePath)) {
-            missing.insert(item.id);
+    // Files on a drive that is not connected take up no space here.
+    for (QList<MediaItem>* list : {&trashed, &candidates, &favorites}) {
+        list->removeIf([&totalBytes](const MediaItem& item) {
+            if (QFileInfo::exists(item.filePath)) {
+                return false;
+            }
             totalBytes -= std::max<qint64>(0, item.fileSizeBytes);
-        }
-    }
-    MediaQuery favorites;
-    favorites.typeFilter = QStringLiteral("favorites");
-    for (const MediaItem& item : m_database->queryMedia(favorites)) {
-        if (!QFileInfo::exists(item.filePath)) {
-            totalBytes -= std::max<qint64>(0, item.fileSizeBytes);
-        }
+            return true;
+        });
     }
 
     QList<qint64> erased;
-    for (const MediaItem& item : trashed) {
+    for (const MediaItem& item : std::as_const(trashed)) {
         if (totalBytes <= maxBytes) {
             break;
         }
-        if (QFileInfo::exists(item.filePath) && file_trash::erase(item.filePath)) {
+        if (file_trash::erase(item.filePath)) {
             QFile::remove(item.thumbnailPath);
             erased.append(item.id);
             totalBytes -= item.fileSizeBytes;
@@ -206,14 +239,12 @@ int AppCore::enforceStorageQuotaBytes(qint64 maxBytes)
     }
 
     QList<qint64> idsToDelete;
-    for (const MediaItem& item : candidates) {
+    for (const MediaItem& item : std::as_const(candidates)) {
         if (totalBytes <= maxBytes) {
             break;
         }
-        if (missing.contains(item.id)) {
-            continue;
-        }
-        if (!file_trash::discard(item.filePath)) {
+        // The trash of the system would keep the space in use.
+        if (!file_trash::erase(item.filePath)) {
             if (m_logger) {
                 m_logger->warn("Folder quota could not delete '{}'.", item.filePath.toStdString());
             }
@@ -496,27 +527,53 @@ void AppCore::closeScreenshotEdit()
     m_shotEngine.release()->deleteLater();
 }
 
-void AppCore::scanLibraryFolders()
+void AppCore::startLibraryScan()
 {
-    m_database->scanDirectory(m_config->outputDirectory(), m_config->subfolderByGame());
-    for (const QString& folder : m_config->gameFolders()) {
-        // May hold files of the user as well, which the storage limit must never reach.
-        m_database->scanDirectory(folder, false, true);
+    if (m_shuttingDown || !m_database || !m_database->isOpen() || !m_config) {
+        return;
+    }
+    if (m_scanRunning) {
+        m_scanAgain = true;
+        return;
+    }
+    m_scanRunning = true;
+    m_scanAgain = false;
+    m_scanThread = std::thread([this, output = m_config->outputDirectory(), byGame = m_config->subfolderByGame(),
+                                folders = m_config->gameFolders()]() {
+        m_database->scanDirectory(output, byGame, false, &m_scanCancel);
+        for (const QString& folder : folders) {
+            // May hold files of the user as well, which the storage limit must never reach.
+            m_database->scanDirectory(folder, false, true, &m_scanCancel);
+        }
+        m_database->pruneMissingFiles(&m_scanCancel);
+        QMetaObject::invokeMethod(this, &AppCore::finishLibraryScan, Qt::QueuedConnection);
+    });
+}
+
+void AppCore::finishLibraryScan()
+{
+    if (!m_scanThread.joinable()) {
+        return;
+    }
+    m_scanThread.join();
+    m_scanRunning = false;
+    if (m_shuttingDown || !m_database || !m_database->isOpen()) {
+        return;
+    }
+    applyReplayGames();
+    if (m_libraryModel) {
+        m_libraryModel->reload();
+    }
+    enforceStorageQuota();
+    refreshSystemMetrics();
+    if (m_scanAgain) {
+        startLibraryScan();
     }
 }
 
 void AppCore::rescanLibrary()
 {
-    if (!m_database || !m_database->isOpen() || !m_config) {
-        return;
-    }
-    scanLibraryFolders();
-    m_database->pruneMissingFiles();
-    applyReplayGames();
-    if (m_libraryModel) {
-        m_libraryModel->reload();
-    }
-    refreshSystemMetrics();
+    startLibraryScan();
 }
 
 void AppCore::applyReplayGames()

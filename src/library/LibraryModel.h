@@ -7,6 +7,7 @@
 #include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -29,6 +30,8 @@ class LibraryModel : public QAbstractListModel {
     Q_PROPERTY(QString formattedScopeSize READ formattedScopeSize NOTIFY scopeChanged)
     Q_PROPERTY(int trashDays READ trashDays CONSTANT)
     Q_PROPERTY(int revision READ revision NOTIFY revised)
+    // Changes only when items come, go, move, take another shape or turn out to be of another game.
+    Q_PROPERTY(int layoutRevision READ layoutRevision NOTIFY layoutRevised)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
 
@@ -92,6 +95,7 @@ public:
     QString formattedScopeSize() const;
     int trashDays() const { return kTrashDays; }
     int revision() const;
+    int layoutRevision() const { return m_layoutRevision; }
     int selectedCount() const;
     bool hasSelection() const;
 
@@ -135,6 +139,7 @@ signals:
     void selectionChanged();
     void scopeChanged();
     void revised();
+    void layoutRevised();
     // Another program may be using the file.
     void removeFailed();
     void restoreFailed();
@@ -143,10 +148,11 @@ private:
     void reloadItems(bool forceReset);
     void reloadEverywhere();
     void scheduleRevision();
+    void scheduleLayoutRevision();
     void updateScope(const QList<MediaItem>& live, const QList<MediaItem>& trashed);
     bool passesFilters(const MediaItem& item) const;
     void applyItems(QList<MediaItem> next, bool forceReset);
-    bool removeItem(const MediaItem& item, bool removeMediaFile, bool forGood = false) const;
+    bool removeItem(const MediaItem& item, bool removeMediaFile, bool forGood = false);
     bool removeOne(qint64 mediaId, bool removeMediaFile, bool forGood, bool quiet);
     int removeSelected(bool removeMediaFiles, bool forGood);
     bool putBack(qint64 mediaId) const;
@@ -167,6 +173,10 @@ private:
     double m_recentBytesPerSecond = 0.0;
     int m_revision = 0;
     bool m_revisionPending = false;
+    int m_layoutRevision = 0;
+    bool m_layoutPending = false;
+    QTimer m_revisionTimer;
+    QSet<QString> m_seenThumbnails;
     int m_totalCount = 0;
     bool m_orphansChecked = false;
     qint64 m_totalSizeBytes = 0;

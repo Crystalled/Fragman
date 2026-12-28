@@ -151,6 +151,47 @@ void bindUpsertStatement(sqlite3_stmt* stmt, const MediaItem& item)
     bindText(13, item.tags);
 }
 
+// Changes that belong together. Rolled back unless commit() succeeds.
+class Transaction {
+public:
+    explicit Transaction(sqlite3* db)
+        : m_db(db)
+        , m_open(run("BEGIN IMMEDIATE TRANSACTION;"))
+    {
+    }
+    ~Transaction()
+    {
+        if (m_open) {
+            run("ROLLBACK;");
+        }
+    }
+    Transaction(const Transaction&) = delete;
+    Transaction& operator=(const Transaction&) = delete;
+
+    bool isOpen() const { return m_open; }
+    bool commit()
+    {
+        if (!m_open || !run("COMMIT;")) {
+            return false;
+        }
+        m_open = false;
+        return true;
+    }
+
+private:
+    bool run(const char* sql)
+    {
+        if (sqlite3_exec(m_db, sql, nullptr, nullptr, nullptr) == SQLITE_OK) {
+            return true;
+        }
+        qWarning("Database: %s failed: %s", sql, sqlite3_errmsg(m_db));
+        return false;
+    }
+
+    sqlite3* m_db;
+    bool m_open;
+};
+
 }
 
 Database::~Database()
@@ -526,8 +567,12 @@ bool Database::setTitle(qint64 mediaId, const QString& title)
 int Database::setGame(const QList<qint64>& mediaIds, const QString& gameName)
 {
     QMutexLocker locker(&m_mutex);
+    if (!m_db || mediaIds.isEmpty()) {
+        return 0;
+    }
+    Transaction transaction(m_db);
     sqlite3_stmt* stmt = nullptr;
-    if (!m_db ||
+    if (!transaction.isOpen() ||
         sqlite3_prepare_v2(m_db, "UPDATE media_items SET game_name = ?1 WHERE id = ?2;", -1, &stmt, nullptr) != SQLITE_OK) {
         return 0;
     }
@@ -542,7 +587,7 @@ int Database::setGame(const QList<qint64>& mediaIds, const QString& gameName)
         }
     }
     sqlite3_finalize(stmt);
-    return changed;
+    return transaction.commit() ? changed : 0;
 }
 
 bool Database::setGameOfFile(const QString& filePath, const QString& gameName)
@@ -624,12 +669,10 @@ int Database::deleteMediaBatch(const QList<qint64>& mediaIds)
         return 0;
     }
 
-    const bool inTx = executeSql("BEGIN IMMEDIATE TRANSACTION;");
+    Transaction transaction(m_db);
     sqlite3_stmt* stmt = nullptr;
-    if (sqlite3_prepare_v2(m_db, "DELETE FROM media_items WHERE id = ?1;", -1, &stmt, nullptr) != SQLITE_OK) {
-        if (inTx) {
-            executeSql("ROLLBACK;");
-        }
+    if (!transaction.isOpen() ||
+        sqlite3_prepare_v2(m_db, "DELETE FROM media_items WHERE id = ?1;", -1, &stmt, nullptr) != SQLITE_OK) {
         return 0;
     }
 
@@ -642,10 +685,7 @@ int Database::deleteMediaBatch(const QList<qint64>& mediaIds)
         }
     }
     sqlite3_finalize(stmt);
-    if (inTx) {
-        executeSql("COMMIT;");
-    }
-    return deleted;
+    return transaction.commit() ? deleted : 0;
 }
 
 std::optional<MediaItem> Database::getById(qint64 mediaId) const
@@ -868,16 +908,16 @@ void Database::adoptTrash(const QString& outputDir, bool subfolderByGame)
 {
     const QDir root(outputDir);
     QStringList folders{root.absolutePath()};
-    for (const QFileInfo& dir : root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+    for (const QFileInfo& dir : root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks)) {
         folders.append(dir.absoluteFilePath());
     }
     for (const QString& folder : std::as_const(folders)) {
         const QDir trash(folder + QLatin1Char('/') + QLatin1String(file_trash::kFolder));
-        if (!trash.exists()) {
+        if (!trash.exists() || QFileInfo(trash.path()).isSymLink()) {
             continue;
         }
-        for (const QFileInfo& file : trash.entryInfoList(QDir::Files)) {
-            if (getByPath(file.absoluteFilePath())) {
+        for (const QFileInfo& file : trash.entryInfoList(QDir::Files | QDir::NoSymLinks)) {
+            if (!file_trash::isMediaFile(file.filePath()) || getByPath(file.absoluteFilePath())) {
                 continue;
             }
             const QFileInfo original(file_trash::originalPath(file.absoluteFilePath()));
@@ -894,7 +934,7 @@ void Database::adoptTrash(const QString& outputDir, bool subfolderByGame)
     }
 }
 
-int Database::scanDirectory(const QString& outputDir, bool subfolderByGame, bool onlyOwnFiles)
+int Database::scanDirectory(const QString& outputDir, bool subfolderByGame, bool onlyOwnFiles, const std::atomic_bool* cancel)
 {
     if (outputDir.isEmpty()) {
         return 0;
@@ -939,17 +979,23 @@ int Database::scanDirectory(const QString& outputDir, bool subfolderByGame, bool
     QList<QPair<qint64, qint64>> resized;
     QDirIterator it(outputDir, filters, QDir::Files | QDir::Readable,
                     onlyOwnFiles ? QDirIterator::NoIteratorFlags : QDirIterator::Subdirectories);
-    static const QRegularExpression ownName(QStringLiteral("_\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}"));
+    const auto inTrash = [](const QString& path) {
+        return path.contains(QLatin1Char('/') + QLatin1String(file_trash::kFolder) + QLatin1Char('/')) ||
+            path.contains(QLatin1Char('/') + QLatin1String(file_trash::kOldFolder) + QLatin1Char('/'));
+    };
     while (it.hasNext()) {
+        if (cancel && cancel->load()) {
+            return 0;
+        }
         const QString filePath = it.next();
         if (filePath.contains(QStringLiteral("/.thumbs/")) ||
             filePath.contains(QStringLiteral("\\.thumbs\\")) ||
-            filePath.contains(QLatin1Char('/') + QLatin1String(file_trash::kFolder) + QLatin1Char('/'))) {
+            inTrash(filePath)) {
             continue;
         }
 
         const QFileInfo info(filePath);
-        if (onlyOwnFiles && !ownName.match(info.completeBaseName()).hasMatch()) {
+        if (onlyOwnFiles && !file_trash::hasOwnName(filePath)) {
             continue;
         }
         const QString absPath = info.absoluteFilePath();
@@ -998,14 +1044,14 @@ int Database::scanDirectory(const QString& outputDir, bool subfolderByGame, bool
         return 0;
     }
 
-    const bool inTx = executeSql("BEGIN IMMEDIATE TRANSACTION;");
+    Transaction transaction(m_db);
+    if (!transaction.isOpen()) {
+        return 0;
+    }
     const QByteArray sqlUtf8 = QByteArray(kUpsertMediaSqlBody) + ";";
     sqlite3_stmt* stmt = nullptr;
     if (sqlite3_prepare_v2(m_db, sqlUtf8.constData(), -1, &stmt, nullptr) != SQLITE_OK) {
         qWarning("Database: scanDirectory prepare failed: %s", sqlite3_errmsg(m_db));
-        if (inTx) {
-            executeSql("ROLLBACK;");
-        }
         return 0;
     }
 
@@ -1033,10 +1079,7 @@ int Database::scanDirectory(const QString& outputDir, bool subfolderByGame, bool
         }
         sqlite3_finalize(stmt);
     }
-    if (inTx) {
-        executeSql("COMMIT;");
-    }
-    return indexed;
+    return transaction.commit() ? indexed : 0;
 }
 
 void Database::rememberMounts(const QStringList& mountRoots)
@@ -1062,15 +1105,14 @@ void Database::rememberMounts(const QStringList& mountRoots)
     }
 }
 
-int Database::pruneMissingFiles()
+int Database::pruneMissingFiles(const std::atomic_bool* cancel)
 {
     struct Row {
         qint64 id;
         QString path;
         QString thumbnail;
     };
-    QList<Row> missing;
-    QSet<QString> liveDirs;
+    QList<Row> rows;
     {
         QMutexLocker locker(&m_mutex);
         if (!m_db) {
@@ -1081,15 +1123,24 @@ int Database::pruneMissingFiles()
             return 0;
         }
         while (sqlite3_step(stmt) == SQLITE_ROW) {
-            const QString path = QString::fromUtf8(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1)));
-            if (QFileInfo::exists(path)) {
-                liveDirs.insert(QFileInfo(path).absolutePath());
-            } else {
-                missing.append({sqlite3_column_int64(stmt, 0), path,
-                                QString::fromUtf8(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 2)))});
-            }
+            rows.append({sqlite3_column_int64(stmt, 0),
+                         QString::fromUtf8(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1))),
+                         QString::fromUtf8(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 2)))});
         }
         sqlite3_finalize(stmt);
+    }
+
+    QList<Row> missing;
+    QSet<QString> liveDirs;
+    for (const Row& row : std::as_const(rows)) {
+        if (cancel && cancel->load()) {
+            return 0;
+        }
+        if (QFileInfo::exists(row.path)) {
+            liveDirs.insert(QFileInfo(row.path).absolutePath());
+        } else {
+            missing.append(row);
+        }
     }
 
     QStringList liveMounts;
@@ -1112,6 +1163,10 @@ int Database::pruneMissingFiles()
             mount = mountOfDir.insert(dir, QStorageInfo(dir).rootPath());
         }
         if (isOnDetachedVolume(row.path, *mount, knownMounts)) {
+            continue;
+        }
+        // Moved to the trash or back in the meantime.
+        if (const auto now = getById(row.id); !now || now->filePath != row.path) {
             continue;
         }
         missingIds.append(row.id);

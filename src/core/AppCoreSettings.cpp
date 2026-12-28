@@ -564,7 +564,6 @@ void AppCore::setOutputDirectory(const QString& directoryPath)
     m_config->setValue(QStringLiteral("storage"), QStringLiteral("outputDirectory"), cleanPath);
     syncActiveCaptureConfig(true);
     rescanLibrary();
-    enforceStorageQuota();
 }
 
 void AppCore::browseOutputDirectory()

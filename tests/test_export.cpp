@@ -160,7 +160,6 @@ private slots:
 
 void TestExport::initTestCase()
 {
-    fragman::file_trash::setPermanent(true);
     if (!qEnvironmentVariableIsSet("QSG_RHI_BACKEND")) {
         qputenv("QSG_RHI_BACKEND", "software");
     }
@@ -399,6 +398,7 @@ void TestExport::testFolderQuotaPrunerPreservesFavorites()
     QVERIFY(core.acquireSingleInstanceLock());
     QVERIFY(core.initialize());
     core.setQuotaEnabled(true);
+    core.configManager()->setValue(QStringLiteral("storage"), QStringLiteral("outputDirectory"), capDir);
 
     auto writeSizedFile = [&](const QString& name, qint64 bytes, qint64 createdMs, bool fav) {
         const QString fullPath = QDir(capDir).filePath(name);
@@ -425,9 +425,9 @@ void TestExport::testFolderQuotaPrunerPreservesFavorites()
         return fullPath;
     };
 
-    const QString oldestFav = writeSizedFile(QStringLiteral("fav_oldest.mp4"), 20480, 1000, true);
-    const QString olderNormal = writeSizedFile(QStringLiteral("normal_older.mp4"), 20480, 2000, false);
-    const QString newestNormal = writeSizedFile(QStringLiteral("normal_newest.mp4"), 20480, 3000, false);
+    const QString oldestFav = writeSizedFile(QStringLiteral("A_2026-01-01_10-00-00.mp4"), 20480, 1000, true);
+    const QString olderNormal = writeSizedFile(QStringLiteral("B_2026-01-01_10-00-01.mp4"), 20480, 2000, false);
+    const QString newestNormal = writeSizedFile(QStringLiteral("C_2026-01-01_10-00-02.mp4"), 20480, 3000, false);
     QVERIFY(!oldestFav.isEmpty());
     QVERIFY(!olderNormal.isEmpty());
     QVERIFY(!newestNormal.isEmpty());
@@ -450,7 +450,7 @@ void TestExport::testFolderQuotaPrunerPreservesFavorites()
     QCOMPARE(core.database()->totalCount(), 2);
 
     // What is in the trash goes first.
-    const QString deleted = writeSizedFile(QStringLiteral("deleted.mp4"), 20480, 600, false);
+    const QString deleted = writeSizedFile(QStringLiteral("D_2026-01-01_10-00-03.mp4"), 20480, 600, false);
     const auto trashedItem = core.database()->getByPath(deleted);
     QVERIFY(trashedItem && core.libraryModel()->deleteItem(trashedItem->id, true));
     QCOMPARE(core.database()->trashedMedia().size(), 1);
@@ -459,7 +459,7 @@ void TestExport::testFolderQuotaPrunerPreservesFavorites()
     QVERIFY(QFileInfo::exists(newestNormal));
 
     // Old trash goes even without a limit.
-    const QString old = writeSizedFile(QStringLiteral("old.mp4"), 100, 600, false);
+    const QString old = writeSizedFile(QStringLiteral("E_2026-01-01_10-00-04.mp4"), 100, 600, false);
     const qint64 oldId = core.database()->getByPath(old)->id;
     QVERIFY(core.libraryModel()->deleteItem(oldId, true));
     QCOMPARE(core.eraseOldTrash(), 0);
@@ -467,11 +467,33 @@ void TestExport::testFolderQuotaPrunerPreservesFavorites()
     QCOMPARE(core.eraseOldTrash(), 1);
     QCOMPARE(core.database()->totalCount(), 2);
 
-    const QString unplugged = writeSizedFile(QStringLiteral("unplugged.mp4"), 20480, 500, false);
+    const QString unplugged = writeSizedFile(QStringLiteral("F_2026-01-01_10-00-05.mp4"), 20480, 500, false);
     QVERIFY(QFile::rename(unplugged, unplugged + QStringLiteral(".away")));
     QCOMPARE(core.enforceStorageQuotaBytes(45000), 0);
     QVERIFY(QFileInfo::exists(newestNormal));
     QCOMPARE(core.database()->totalCount(), 3);
+
+    // Files that are not from Fragman neither count nor go, wherever they are.
+    const QString holiday = writeSizedFile(QStringLiteral("holiday.mp4"), 90000, 100, false);
+    const QString outside = writeSizedFile(QStringLiteral("../G_2026-01-01_10-00-06.mp4"), 90000, 100, false);
+    QCOMPARE(core.enforceStorageQuotaBytes(45000), 0);
+    QVERIFY(QFileInfo::exists(holiday) && QFileInfo::exists(outside));
+
+    // A held file stays until it is let go.
+    fragman::file_trash::hold(newestNormal);
+    QCOMPARE(core.enforceStorageQuotaBytes(25000), 0);
+    QVERIFY(QFileInfo::exists(newestNormal));
+    fragman::file_trash::release(newestNormal);
+    QCOMPARE(core.enforceStorageQuotaBytes(25000), 1);
+    QVERIFY(!QFileInfo::exists(newestNormal) && QFileInfo::exists(oldestFav));
+
+    // The same for what other programs keep in a folder called .trash.
+    QVERIFY(QDir(capDir).mkpath(QStringLiteral(".trash")));
+    const QString foreign = writeSizedFile(QStringLiteral(".trash/family.mp4"), 90000, 100, false);
+    QVERIFY(core.database()->setTrashed(core.database()->getByPath(foreign)->id, foreign, 1));
+    QCOMPARE(core.eraseOldTrash(), 0);
+    QCOMPARE(core.enforceStorageQuotaBytes(25000), 0);
+    QVERIFY(QFileInfo::exists(foreign));
 }
 
 void TestExport::testManualReplayStateSurvivesRestart()

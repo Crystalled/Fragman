@@ -180,7 +180,6 @@ private slots:
 
 void TestEditor::initTestCase()
 {
-    fragman::file_trash::setPermanent(true);
     std::setlocale(LC_NUMERIC, "C");
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     qApp->setQuitOnLastWindowClosed(false);
