@@ -776,14 +776,16 @@ if(UNIX AND NOT APPLE AND _fragman_libobs_bundle_dir)
             "$<TARGET_FILE_DIR:Fragman>/data"
         COMMENT "Deploying stripped headless libobs runtime and allowlisted plugins"
     )
-    if(EXISTS "${_fragman_libobs_bundle_dir}/bin/obs-ffmpeg-mux")
-        add_custom_command(TARGET Fragman POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${_fragman_libobs_bundle_dir}/bin/obs-ffmpeg-mux"
-                "$<TARGET_FILE_DIR:Fragman>/obs-ffmpeg-mux"
-            COMMENT "Deploying obs-ffmpeg-mux helper next to Fragman"
-        )
-    endif()
+    foreach(_helper obs-ffmpeg-mux obs-nvenc-test)
+        if(EXISTS "${_fragman_libobs_bundle_dir}/bin/${_helper}")
+            add_custom_command(TARGET Fragman POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${_fragman_libobs_bundle_dir}/bin/${_helper}"
+                    "$<TARGET_FILE_DIR:Fragman>/${_helper}"
+                COMMENT "Deploying ${_helper} helper next to Fragman"
+            )
+        endif()
+    endforeach()
 endif()
 
 if(UNIX AND NOT APPLE)
@@ -800,10 +802,12 @@ if(UNIX AND NOT APPLE)
         install(DIRECTORY "${_fragman_libobs_bundle_dir}/data/obs-plugins"
             DESTINATION ${CMAKE_INSTALL_BINDIR}/data
             FILES_MATCHING REGEX "/locale/(en-US|tr-TR)\\.ini$")
-        if(EXISTS "${_fragman_libobs_bundle_dir}/bin/obs-ffmpeg-mux")
-            install(PROGRAMS "${_fragman_libobs_bundle_dir}/bin/obs-ffmpeg-mux"
-                DESTINATION ${CMAKE_INSTALL_BINDIR})
-        endif()
+        foreach(_helper obs-ffmpeg-mux obs-nvenc-test)
+            if(EXISTS "${_fragman_libobs_bundle_dir}/bin/${_helper}")
+                install(PROGRAMS "${_fragman_libobs_bundle_dir}/bin/${_helper}"
+                    DESTINATION ${CMAKE_INSTALL_BINDIR})
+            endif()
+        endforeach()
     endif()
     install(FILES packaging/fragman.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)

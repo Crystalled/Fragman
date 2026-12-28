@@ -332,6 +332,7 @@ private:
     qint64 freeDiskBytes() const;
     QString gameInFront() const;
     void watchGame();
+    void stopRefusedCapture();
     // The game that was in front the longest since then, also when the desktop is in front now.
     QString gameSince(qint64 fromMs) const;
     void updateHiddenDesktop();
@@ -481,6 +482,7 @@ private:
     QVariantList m_availableMonitors;
     bool m_autoArmedByGame = false;
     bool m_autoArmFailed = false;
+    bool m_sharingRefused = false;
     bool m_rearmingReplay = false;
     bool m_restoreReplayPending = false;
     int m_autoGameMissTicks = 0;

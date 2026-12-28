@@ -21,14 +21,17 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstdarg>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <initializer_list>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <map>
 #include <thread>
 #include <utility>
 #include <unordered_set>
@@ -187,7 +190,10 @@ std::filesystem::path resolveObsConfigDir()
 struct VaapiEncodeCaps {
     bool h264 = false;
     bool hevc = false;
+    bool hevc10 = false;
     bool av1 = false;
+
+    bool any() const { return h264 || hevc || av1; }
 };
 
 VaapiEncodeCaps probeVaapiEncodeEntrypoints(const char* devicePath)
@@ -250,8 +256,8 @@ VaapiEncodeCaps probeVaapiEncodeEntrypoints(const char* devicePath)
             result.h264 = hasEncodeEntrypoint(VAProfileH264High) ||
                 hasEncodeEntrypoint(VAProfileH264Main) ||
                 hasEncodeEntrypoint(VAProfileH264ConstrainedBaseline);
-            result.hevc = hasEncodeEntrypoint(VAProfileHEVCMain) ||
-                hasEncodeEntrypoint(VAProfileHEVCMain10);
+            result.hevc10 = hasEncodeEntrypoint(VAProfileHEVCMain10);
+            result.hevc = result.hevc10 || hasEncodeEntrypoint(VAProfileHEVCMain);
             result.av1 = hasEncodeEntrypoint(VAProfileAV1Profile0) ||
                 hasEncodeEntrypoint(VAProfileAV1Profile1);
 
@@ -284,7 +290,7 @@ const VaapiDevice& vaapiDevice()
                 continue;
             }
             const VaapiEncodeCaps caps = probeVaapiEncodeEntrypoints(path.c_str());
-            if (caps.h264 || caps.hevc || caps.av1) {
+            if (caps.any()) {
                 dev.path = path;
                 dev.caps = caps;
                 break;
@@ -294,6 +300,53 @@ const VaapiDevice& vaapiDevice()
     }();
     return s_device;
 }
+
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
+// Device file of the graphics card that draws the captured picture, empty when the driver does not tell.
+std::string screenRenderNode()
+{
+    using GetProc = void* (*)(const char*);
+    using GetDisplay = void* (*)();
+    using QueryDisplay = unsigned int (*)(void*, int, std::intptr_t*);
+    using QueryDevice = const char* (*)(void*, int);
+    constexpr int kEglDevice = 0x322C;
+    constexpr int kEglRenderNodeFile = 0x3377;
+
+    void* egl = ::dlopen("libEGL.so.1", RTLD_LAZY | RTLD_LOCAL);
+    if (!egl) {
+        return {};
+    }
+    std::string node;
+    const auto getProc = reinterpret_cast<GetProc>(::dlsym(egl, "eglGetProcAddress"));
+    const auto getDisplay = reinterpret_cast<GetDisplay>(::dlsym(egl, "eglGetCurrentDisplay"));
+    const auto queryDisplay = getProc ? reinterpret_cast<QueryDisplay>(getProc("eglQueryDisplayAttribEXT")) : nullptr;
+    const auto queryDevice = getProc ? reinterpret_cast<QueryDevice>(getProc("eglQueryDeviceStringEXT")) : nullptr;
+    if (getDisplay && queryDisplay && queryDevice) {
+        obs_enter_graphics();
+        std::intptr_t device = 0;
+        if (void* display = getDisplay(); display && queryDisplay(display, kEglDevice, &device) && device) {
+            const char* path = queryDevice(reinterpret_cast<void*>(device), kEglRenderNodeFile);
+            node = path ? path : "";
+        }
+        obs_leave_graphics();
+    }
+    ::dlclose(egl);
+    return node;
+}
+
+bool isNvidia(const std::string& renderNode)
+{
+    std::ifstream file("/sys/class/drm/" + std::filesystem::path(renderNode).filename().string() + "/device/vendor");
+    std::string vendor;
+    return file >> vendor && vendor == "0x10de";
+}
+
+// A saved sound device. Everything else that is not known right now is the name of a program.
+bool isSoundDeviceName(std::string_view id)
+{
+    return id.starts_with("alsa_") || id.starts_with("bluez_") || id.ends_with(".monitor");
+}
+#endif
 
 #if defined(__linux__) && defined(FRAGMAN_HAS_LIBPULSE)
 struct PulseAudioSnapshot {
@@ -544,6 +597,7 @@ PulseAudioSnapshot queryPulseAudio(bool includeAppStreams)
 #if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
 std::atomic<bool> g_obsEncoderFaultDetected{false};
 std::atomic<bool> g_obsDriverWedged{false};
+std::atomic<bool> g_sharingRefused{false};
 std::atomic<std::uint64_t> g_replaySavesCompleted{0};
 std::atomic<std::uint64_t> g_replaySavesFailed{0};
 
@@ -606,6 +660,9 @@ void obsDiagnosticLogHandler(int lvl, const char* msg, va_list args, void*)
          text.find("Failed to create muxer thread") != std::string_view::npos ||
          text.find("Could not write") != std::string_view::npos)) {
         g_replaySavesFailed.fetch_add(1, std::memory_order_acq_rel);
+    }
+    if (text.find("denied or cancelled by user") != std::string_view::npos) {
+        g_sharingRefused.store(true, std::memory_order_release);
     }
     if (text.find("Attempted to add Scene without specifying a canvas") != std::string_view::npos) {
         return;
@@ -1065,6 +1122,39 @@ bool LinuxObsBackend::ensureVideoCapturePluginLoadedLocked()
 #endif
 }
 
+void LinuxObsBackend::followScreenGpuLocked()
+{
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
+    m_usableCaps = m_cachedCaps;
+    m_vaapiPath = vaapiDevice().path;
+    m_vaapiDrawsScreen = true;
+    bool hevc10 = vaapiDevice().caps.hevc10;
+
+    if (const std::string node = screenRenderNode(); !node.empty()) {
+        static std::map<std::string, VaapiEncodeCaps> known;
+        const auto [it, added] = known.try_emplace(node);
+        if (added) {
+            it->second = probeVaapiEncodeEntrypoints(node.c_str());
+            spdlog::info("LinuxObsBackend: the screen is drawn by {}.", node);
+        }
+        const VaapiEncodeCaps& caps = it->second;
+        m_usableCaps.nvidiaDisplay = isNvidia(node);
+        if (caps.any()) {
+            m_vaapiPath = node;
+            hevc10 = caps.hevc10;
+            m_usableCaps.vaapiH264 = caps.h264 && isObsEncoderRegistered("ffmpeg_vaapi_tex");
+            m_usableCaps.vaapiHevc = caps.hevc && isObsEncoderRegistered("hevc_ffmpeg_vaapi_tex");
+            m_usableCaps.vaapiAv1 = caps.av1 && isObsEncoderRegistered("av1_ffmpeg_vaapi_tex");
+        } else {
+            m_vaapiDrawsScreen = false;
+        }
+    }
+    if (m_hdrActive && !hevc10) {
+        m_usableCaps.vaapiHevc = false;
+    }
+#endif
+}
+
 bool LinuxObsBackend::ensureActivePipeline()
 {
 #if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
@@ -1079,10 +1169,22 @@ bool LinuxObsBackend::ensureActivePipeline()
         return true;
     }
 
+    const bool gameCapture = m_config.method == CaptureMethod::GameCaptureSignedHook && !m_forceScreenCaptureFallback &&
+        isObsSourceRegistered("vkcapture-source");
+    const bool screenPortal = m_isWayland && !gameCapture && m_config.method != CaptureMethod::WindowWgc;
+    // The desktop only shares its screens in SDR.
+    m_hdrActive = m_config.hdrEnabled && gameCapture;
+
     std::uint32_t monW = 1920;
     std::uint32_t monH = 1080;
     resolveMonitorSize(m_config.monitorIndex, monW, monH);
-    const VideoPipelineSpec vSpec = obs_common::buildVideoSpec(m_config, monW, monH);
+    if (screenPortal && m_streamWidth > 0 && m_streamHeight > 0) {
+        monW = m_streamWidth;
+        monH = m_streamHeight;
+    }
+    CaptureConfig videoConfig = m_config;
+    videoConfig.hdrEnabled = m_hdrActive;
+    const VideoPipelineSpec vSpec = obs_common::buildVideoSpec(videoConfig, monW, monH);
 
     const bool videoSpecChanged =
         !m_videoInitialized ||
@@ -1106,8 +1208,8 @@ bool LinuxObsBackend::ensureActivePipeline()
         ovi.base_height = vSpec.baseHeight;
         ovi.output_width = vSpec.outputWidth;
         ovi.output_height = vSpec.outputHeight;
-        ovi.output_format = m_config.hdrEnabled ? VIDEO_FORMAT_P010 : VIDEO_FORMAT_NV12;
-        ovi.colorspace = m_config.hdrEnabled ? VIDEO_CS_2100_PQ : VIDEO_CS_709;
+        ovi.output_format = m_hdrActive ? VIDEO_FORMAT_P010 : VIDEO_FORMAT_NV12;
+        ovi.colorspace = m_hdrActive ? VIDEO_CS_2100_PQ : VIDEO_CS_709;
         ovi.range = VIDEO_RANGE_PARTIAL;
         ovi.gpu_conversion = true;
         ovi.scale_type = vSpec.oneToOneCanvas ? OBS_SCALE_DISABLE : OBS_SCALE_BICUBIC;
@@ -1121,6 +1223,7 @@ bool LinuxObsBackend::ensureActivePipeline()
         m_activeVideoSpec = vSpec;
         m_videoInitialized = true;
     }
+    followScreenGpuLocked();
 
     ensureVideoCapturePluginLoadedLocked();
 
@@ -1158,12 +1261,9 @@ bool LinuxObsBackend::ensureActivePipeline()
     } else {
         if (m_activeMethod == CaptureMethod::GameCaptureSignedHook && hasVkCapture) {
             videoSourceId = "vkcapture-source";
-        } else if (m_activeMethod == CaptureMethod::WindowWgc) {
-            videoSourceId = "xcomposite_input";
         } else {
-            if (m_activeMethod == CaptureMethod::GameCaptureSignedHook && !hasVkCapture) {
-                m_activeMethod = CaptureMethod::DxgiOrWgcMonitor;
-            }
+            // There is no way to pick a window on X11, its capture would stay black.
+            m_activeMethod = CaptureMethod::DxgiOrWgcMonitor;
             videoSourceId = "xshm_input";
         }
     }
@@ -1185,11 +1285,10 @@ bool LinuxObsBackend::ensureActivePipeline()
         obs_data_set_int(vSettings, "screen", std::max(0, m_config.monitorIndex));
         obs_data_set_bool(vSettings, "show_cursor", true);
         m_waitingForPortalFrames = false;
-    } else if (srcIdView == "xcomposite_input") {
-        obs_data_set_bool(vSettings, "show_cursor", true);
-        m_waitingForPortalFrames = false;
     }
 
+    g_sharingRefused.store(false, std::memory_order_release);
+    m_wrongCanvas = false;
     m_videoSource = obs_source_create(videoSourceId, "fragman_video", vSettings, nullptr);
     obs_data_release(vSettings);
     if (!m_videoSource) {
@@ -1269,7 +1368,8 @@ bool LinuxObsBackend::ensureActivePipeline()
 #if defined(FRAGMAN_HAS_LIBPULSE)
                 isKnownSink = paInfo.sinkNames.find(trackCfg.deviceOrProcessId) != paInfo.sinkNames.end();
 #endif
-                if (!isKnownSink && trackCfg.deviceOrProcessId != "default" && hasPipewireAppAudio) {
+                if (!isKnownSink && trackCfg.deviceOrProcessId != "default" && hasPipewireAppAudio &&
+                    !isSoundDeviceName(trackCfg.deviceOrProcessId)) {
                     srcId = "pipewire_audio_application_capture";
                     isAppCapture = true;
                 }
@@ -1403,7 +1503,7 @@ bool LinuxObsBackend::ensureActivePipeline()
     }
     audio_levels::setMixes(levelMixes);
     m_lastAudioBitrateKbps = audioBitrateKbps;
-    const SelectedEncoderSpec encSpec = selectEncoder(m_config, m_cachedCaps);
+    const SelectedEncoderSpec encSpec = selectEncoder(videoConfig, m_usableCaps);
     m_activeEncoderSpec = encSpec;
     m_activeEncoderCandidates = buildEncoderCandidateListLocked(encSpec);
     m_activeEncoderCandidateIdx = 0;
@@ -1458,6 +1558,10 @@ std::vector<std::string> LinuxObsBackend::buildEncoderCandidateListLocked(const 
         if (id.empty() || !isObsEncoderRegistered(id)) {
             return;
         }
+        // Frames of one card cannot be handed over to another one.
+        if (!m_vaapiDrawsScreen && id.ends_with("vaapi_tex")) {
+            return;
+        }
         for (const std::string& existing : out) {
             if (existing == id) {
                 return;
@@ -1466,7 +1570,7 @@ std::vector<std::string> LinuxObsBackend::buildEncoderCandidateListLocked(const 
         out.emplace_back(id);
     };
 
-    const bool hdr = m_config.hdrEnabled;
+    const bool hdr = m_hdrActive;
 
     if (encSpec.isHardware) {
         if (encSpec.obsEncoderId == "av1_ffmpeg_vaapi_tex") {
@@ -1506,11 +1610,11 @@ std::vector<std::string> LinuxObsBackend::buildEncoderCandidateListLocked(const 
         }
 
         if (encSpec.familyLabel == "VAAPI") {
-            if (m_cachedCaps.vaapiHevc) {
+            if (m_usableCaps.vaapiHevc) {
                 addIfRegistered("hevc_ffmpeg_vaapi_tex");
                 addIfRegistered("hevc_ffmpeg_vaapi");
             }
-            if (!hdr && m_cachedCaps.vaapiH264) {
+            if (!hdr && m_usableCaps.vaapiH264) {
                 addIfRegistered("ffmpeg_vaapi_tex");
                 addIfRegistered("ffmpeg_vaapi");
             }
@@ -1533,7 +1637,7 @@ std::vector<std::string> LinuxObsBackend::buildEncoderCandidateListLocked(const 
             }
         }
 
-        if (m_cachedCaps.vaapiHevc) {
+        if (m_usableCaps.vaapiHevc) {
             addIfRegistered("hevc_ffmpeg_vaapi_tex");
             addIfRegistered("hevc_ffmpeg_vaapi");
         }
@@ -1541,7 +1645,7 @@ std::vector<std::string> LinuxObsBackend::buildEncoderCandidateListLocked(const 
         addIfRegistered("jim_hevc_nvenc");
         addIfRegistered("obs_qsv11_hevc");
         if (!hdr) {
-            if (m_cachedCaps.vaapiH264) {
+            if (m_usableCaps.vaapiH264) {
                 addIfRegistered("ffmpeg_vaapi_tex");
                 addIfRegistered("ffmpeg_vaapi");
             }
@@ -1559,11 +1663,11 @@ std::vector<std::string> LinuxObsBackend::buildEncoderCandidateListLocked(const 
         addIfRegistered(encSpec.obsEncoderId);
         addIfRegistered("ffmpeg_openh264");
     }
-    if (m_cachedCaps.vaapiHevc) {
+    if (m_usableCaps.vaapiHevc) {
         addIfRegistered("hevc_ffmpeg_vaapi_tex");
         addIfRegistered("hevc_ffmpeg_vaapi");
     }
-    if (!hdr && m_cachedCaps.vaapiH264) {
+    if (!hdr && m_usableCaps.vaapiH264) {
         addIfRegistered("ffmpeg_vaapi_tex");
         addIfRegistered("ffmpeg_vaapi");
     }
@@ -1597,7 +1701,7 @@ bool LinuxObsBackend::createVideoEncoderForIdLocked(
     obs_data_set_int(eSettings, "keyint_sec", kKeyframeIntervalSec);
 
     if (encoderId.find("vaapi") != std::string::npos) {
-        obs_data_set_string(eSettings, "vaapi_device", vaapiDevice().path.c_str());
+        obs_data_set_string(eSettings, "vaapi_device", m_vaapiPath.c_str());
         if (targetVideoKbps > 0) {
             obs_data_set_string(eSettings, "rate_control", "VBR");
             obs_data_set_int(eSettings, "bitrate", targetVideoKbps);
@@ -2642,6 +2746,15 @@ void LinuxObsBackend::reportDeadOutputsLocked(CaptureHealthSnapshot& snap) const
 #endif
 }
 
+bool LinuxObsBackend::sharingRefused()
+{
+#if defined(__linux__) && defined(FRAGMAN_HAS_LIBOBS)
+    return g_sharingRefused.exchange(false, std::memory_order_acq_rel) && m_waitingForPortalFrames;
+#else
+    return false;
+#endif
+}
+
 CaptureHealthSnapshot LinuxObsBackend::healthSnapshot() const
 {
     std::unique_lock<std::timed_mutex> lock(m_mutex, std::try_to_lock);
@@ -2715,6 +2828,16 @@ CaptureHealthSnapshot LinuxObsBackend::healthSnapshot() const
                 snap.state = CaptureHealth::Healthy;
             }
             capturePipewireRestoreTokenLocked();
+            // Another screen than expected may have been picked. Starting over must not ask again, and must not
+            // cut a recording in two.
+            const std::uint32_t width = obs_source_get_width(m_videoSource);
+            const std::uint32_t height = obs_source_get_height(m_videoSource);
+            if (m_activeVideoSourceId == "pipewire-screen-capture-source" &&
+                (width / 2 != m_activeVideoSpec.baseWidth / 2 || height / 2 != m_activeVideoSpec.baseHeight / 2)) {
+                m_streamWidth = width;
+                m_streamHeight = height;
+                m_wrongCanvas = !m_recordingActive && !pipewireRestoreToken().empty();
+            }
         }
     } else if (m_activeMethod == CaptureMethod::GameCaptureSignedHook &&
                m_activeVideoSourceId == "vkcapture-source" &&
@@ -2725,6 +2848,7 @@ CaptureHealthSnapshot LinuxObsBackend::healthSnapshot() const
         }
     }
 
+    snap.wrongCanvas = m_wrongCanvas;
     updateReplaySaveStateLocked();
     reportDeadOutputsLocked(snap);
     snap.lastError = m_lastError;
@@ -2847,7 +2971,7 @@ ObsSelectedEncoderSpec LinuxObsBackend::selectEncoder(
     };
 
     if (cfg.encoderPreference == EncoderPreference::AutoGpu) {
-        if (caps.hasVaapi()) {
+        if (caps.hasVaapi() && !(caps.nvidiaDisplay && caps.hasNvenc())) {
             spec.familyLabel = "VAAPI";
             spec.isHardware = true;
             spec.codec = resolveCodecForFamily(caps.vaapiH264, caps.vaapiHevc, caps.vaapiAv1);

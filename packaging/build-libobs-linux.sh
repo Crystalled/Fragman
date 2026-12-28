@@ -290,9 +290,11 @@ for dir in "${STAGE_DIR}/lib/obs-modules/core" "${STAGE_DIR}/lib/obs-modules/plu
     fi
 done
 
-if [[ -x "${STAGE_DIR}/bin/obs-ffmpeg-mux" ]]; then
-    cp -a "${STAGE_DIR}/bin/obs-ffmpeg-mux" "${BUNDLE_DIR}/bin/obs-ffmpeg-mux"
-fi
+for helper in obs-ffmpeg-mux obs-nvenc-test; do
+    if [[ -x "${STAGE_DIR}/bin/${helper}" ]]; then
+        cp -a "${STAGE_DIR}/bin/${helper}" "${BUNDLE_DIR}/bin/${helper}"
+    fi
+done
 
 if [[ -d "${STAGE_DIR}/share/obs/libobs" ]]; then
     cp -a "${STAGE_DIR}/share/obs/libobs/." "${BUNDLE_DIR}/data/libobs/"

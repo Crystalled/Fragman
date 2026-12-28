@@ -133,6 +133,8 @@ public:
     bool isAvailable() const override { return initialized; }
     bool isReplayArmed() const override { return replayArmedState; }
     bool isRecording() const override { return recordingState; }
+    bool sharingRefused() override { return std::exchange(refused, false); }
+    bool refused = false;
 
     CaptureHealthSnapshot healthSnapshot() const override
     {
@@ -1143,6 +1145,7 @@ void TestCapture::testReplayModeAlwaysAndAutoGame()
     opts.scanLibraryOnStartup = false;
     opts.watchdogIntervalMs = 5000;
     opts.replayModePollIntervalMs = 100;
+    opts.gameWatchIntervalMs = 50;
     opts.autoGameDisarmTicks = 3;
     opts.customBackend = mock;
 
@@ -1166,6 +1169,19 @@ void TestCapture::testReplayModeAlwaysAndAutoGame()
         QTest::qWait(50);
         QVERIFY(core.replayArmed());
         QTRY_VERIFY_WITH_TIMEOUT(!core.replayArmed(), 2000);
+
+        // Not allowed to share the screen: stays off for this game and asks again for the next one.
+        mock->activeWindowIsGame = true;
+        QTRY_VERIFY_WITH_TIMEOUT(core.replayArmed(), 1500);
+        mock->refused = true;
+        QTRY_VERIFY_WITH_TIMEOUT(!core.replayArmed(), 1500);
+        QTest::qWait(300);
+        QVERIFY(!core.replayArmed());
+        mock->activeWindowIsGame = false;
+        QTest::qWait(250);
+        mock->activeWindowIsGame = true;
+        QTRY_VERIFY_WITH_TIMEOUT(core.replayArmed(), 1500);
+        mock->activeWindowIsGame = false;
 
         core.setReplayMode(QStringLiteral("always"));
         QVERIFY(core.replayArmed());
@@ -1302,6 +1318,14 @@ void TestCapture::testLinuxEncoderSelection()
     QCOMPARE(QString::fromStdString(nvSpec.obsEncoderId), QStringLiteral("obs_nvenc_av1_tex"));
     QCOMPARE(nvSpec.bFrames, 0);
     QCOMPARE(nvSpec.adaptiveQuantization, false);
+
+    // Two cards: the one that draws the screen also records it.
+    EncoderCapabilities bothCaps = nvCaps;
+    bothCaps.vaapiH264 = true;
+    cfg.codec = VideoCodec::H264;
+    QCOMPARE(QString::fromStdString(LinuxObsBackend::selectEncoder(cfg, bothCaps).familyLabel), QStringLiteral("VAAPI"));
+    bothCaps.nvidiaDisplay = true;
+    QCOMPARE(QString::fromStdString(LinuxObsBackend::selectEncoder(cfg, bothCaps).familyLabel), QStringLiteral("NVENC"));
 
     cfg.encoderPreference = EncoderPreference::CpuX264;
     const auto x264Spec = LinuxObsBackend::selectEncoder(cfg, rx6600Caps);

@@ -648,7 +648,7 @@ void Watchdog::runCheck(bool forceAudioProbe)
     if (faultReason.isEmpty() && audioChanged) {
         faultReason = QStringLiteral("audio_topology_changed");
     }
-    if (faultReason.isEmpty() && m_pendingDisplayChange) {
+    if (faultReason.isEmpty() && (m_pendingDisplayChange || snap.wrongCanvas)) {
         faultReason = QStringLiteral("display_geometry_changed");
     }
     m_pendingDisplayChange = false;

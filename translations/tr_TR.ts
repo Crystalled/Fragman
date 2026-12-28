@@ -1675,6 +1675,11 @@
 <context>
     <name>SettingsView</name>
     <message>
+        <location filename="../src/ui/views/SettingsView.qml" line="98"/>
+        <source>Ekran</source>
+        <translation>Ekran</translation>
+    </message>
+    <message>
         <location filename="../src/ui/views/SettingsView.qml" line="459"/>
         <source>Varsayılana dön</source>
         <translation>Varsayılana dön</translation>
@@ -3181,6 +3186,11 @@
         <location filename="../src/core/AppCoreLibrary.cpp" line="344"/>
         <source>Seçili alan kaydedildi</source>
         <translation>Seçili alan kaydedildi</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCoreCapture.cpp" line="315"/>
+        <source>Ekran paylaşım izni verilmedi</source>
+        <translation>Ekran paylaşım izni verilmedi</translation>
     </message>
     <message>
         <location filename="../src/core/AppCoreCapture.cpp" line="552"/>

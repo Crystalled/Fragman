@@ -333,9 +333,8 @@ fi
 while IFS= read -r f; do
     rel="$(realpath --relative-to="$(dirname "${f}")" "${LIB}")"
     if [[ "${rel}" == . ]]; then rpath='$ORIGIN'; else rpath="\$ORIGIN/${rel}"; fi
-    kind=()
-    [[ "${f}" == *.so* ]] || kind=(--force-rpath)
-    "${PATCHELF}" "${kind[@]}" --set-rpath "${rpath}" "${f}"
+    # Unlike a runpath, this one also wins over an LD_LIBRARY_PATH of Steam or conda.
+    "${PATCHELF}" --force-rpath --set-rpath "${rpath}" "${f}"
 done < <(elf_files)
 
 step "Writing AppRun and metadata"
@@ -357,9 +356,9 @@ if command -v desktop-file-validate >/dev/null 2>&1; then
 fi
 
 step "Checking the bundle"
-for required in Fragman ffmpeg obs-ffmpeg-mux qt.conf lib/libobs.so.30 lib/libobs-opengl.so \
+for required in Fragman ffmpeg obs-ffmpeg-mux obs-nvenc-test qt.conf lib/libobs.so.30 lib/libobs-opengl.so \
         obs-plugins/linux-pipewire.so obs-plugins/linux-pulseaudio.so obs-plugins/obs-ffmpeg.so \
-        obs-plugins/obs-x264.so lib/libssl.so.3 lib/libcrypto.so.3 data/libobs/default.effect translations/qt_tr.qm; do
+        obs-plugins/obs-x264.so obs-plugins/obs-nvenc.so lib/libssl.so.3 lib/libcrypto.so.3 data/libobs/default.effect translations/qt_tr.qm; do
     [[ -e "${BIN}/${required}" ]] || die "Staged bundle is missing ${required}"
 done
 for forbidden in "${REPO_ROOT}" "${BUILD_DIR}" "${HOME}/"; do

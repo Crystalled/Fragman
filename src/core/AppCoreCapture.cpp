@@ -281,6 +281,9 @@ void AppCore::watchGame()
         m_captureBackend->hdrSwitched()) {
         syncActiveCaptureConfig(true);
     }
+    if (m_captureBackend->sharingRefused()) {
+        stopRefusedCapture();
+    }
     m_captureBackend->dropOldReplay();
     qint64 keepFrom = now - m_config->currentReplaySec() * 2000LL;
     if (m_captureBackend->isRecording()) {
@@ -289,6 +292,27 @@ void AppCore::watchGame()
     while (!m_seenGames.isEmpty() && m_seenGames.first().first < keepFrom) {
         m_seenGames.removeFirst();
     }
+}
+
+void AppCore::stopRefusedCapture()
+{
+    if (m_logger) {
+        m_logger->warn("Sharing the screen was not allowed, stopping the capture.");
+    }
+    if (m_captureBackend->isRecording()) {
+        m_captureBackend->stopRecording();
+    }
+    if (m_captureBackend->isReplayArmed()) {
+        m_captureBackend->disarmReplay();
+    }
+    // Asking again right away would only annoy. The next game or the user turns it on again.
+    m_autoArmedByGame = false;
+    m_sharingRefused = true;
+    showOsdNotification(tr("Ekran paylaşım izni verilmedi"), QString(), QStringLiteral("error"));
+    updateTelemetryTimerState();
+    updateTrayMenuTexts();
+    emit captureStateChanged();
+    emit metricsChanged();
 }
 
 QString AppCore::gameSince(qint64 fromMs) const
@@ -1254,7 +1278,7 @@ void AppCore::pollAutoGameReplay()
     const ActiveWindowInfo active = m_captureBackend->getActiveWindow();
     if (active.isLikelyGame) {
         m_autoGameMissTicks = 0;
-        if (!m_captureBackend->isReplayArmed()) {
+        if (!m_captureBackend->isReplayArmed() && !m_sharingRefused) {
             if (m_captureBackend->armReplay(m_config->currentReplaySec(), m_config->replayMaxRamMb())) {
                 persistPipewireRestoreToken();
                 m_autoArmedByGame = true;
@@ -1280,6 +1304,7 @@ void AppCore::pollAutoGameReplay()
         return;
     }
     m_autoArmFailed = false;
+    m_sharingRefused = false;
 
     if (m_autoArmedByGame && m_captureBackend->isReplayArmed() && !m_captureBackend->isRecording()) {
         ++m_autoGameMissTicks;

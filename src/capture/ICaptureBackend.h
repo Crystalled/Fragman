@@ -136,6 +136,8 @@ struct EncoderCapabilities {
     bool vaapiAv1 = false;
 
     bool x264 = true;
+    // The screen is drawn by an NVIDIA card, so another one would need every frame copied to it.
+    bool nvidiaDisplay = false;
 
     bool hasNvenc() const { return nvencH264 || nvencHevc || nvencAv1; }
     bool hasAmf() const { return amfH264 || amfHevc || amfAv1; }
@@ -181,6 +183,8 @@ struct CaptureHealthSnapshot {
     std::uint32_t laggedFrames = 0;
     std::uint32_t totalVideoFrames = 0;
     int activeAudioEncoders = 0;
+    // The shared screen has another size than the video.
+    bool wrongCanvas = false;
     std::uint64_t replaySavesCompleted = 0;
     std::uint64_t replaySavesFailed = 0;
 };
@@ -220,6 +224,8 @@ public:
     virtual void setPictureHidden(bool) {}
     // True after HDR was switched on or off for the screen while it is being captured.
     virtual bool hdrSwitched() { return false; }
+    // True once after the user did not allow sharing the screen.
+    virtual bool sharingRefused() { return false; }
     virtual CaptureHealthSnapshot healthSnapshot() const { return {}; }
     virtual bool recoverPipeline() { return false; }
     virtual std::string pipewireRestoreToken() const { return {}; }

@@ -1675,6 +1675,11 @@
 <context>
     <name>SettingsView</name>
     <message>
+        <location filename="../src/ui/views/SettingsView.qml" line="98"/>
+        <source>Ekran</source>
+        <translation>Display</translation>
+    </message>
+    <message>
         <location filename="../src/ui/views/SettingsView.qml" line="459"/>
         <source>Varsayılana dön</source>
         <translation>Back to default</translation>
@@ -3370,6 +3375,11 @@
         <location filename="../src/core/AppCoreLibrary.cpp" line="344"/>
         <source>Seçili alan kaydedildi</source>
         <translation>Region screenshot saved</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppCoreCapture.cpp" line="315"/>
+        <source>Ekran paylaşım izni verilmedi</source>
+        <translation>Sharing the screen was not allowed</translation>
     </message>
     <message>
         <location filename="../src/core/AppCoreCapture.cpp" line="552"/>

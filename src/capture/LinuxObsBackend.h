@@ -76,6 +76,7 @@ public:
     bool hasLiveAudioTrack(int trackIndex) const override;
     bool isReplayArmed() const override;
     bool isRecording() const override;
+    bool sharingRefused() override;
     CaptureHealthSnapshot healthSnapshot() const override;
     bool recoverPipeline() override;
     std::string pipewireRestoreToken() const override;
@@ -110,6 +111,7 @@ private:
     bool destroyActiveObsObjectsBounded(int timeoutMs);
     std::uint64_t currentLiveFrameCountLocked() const;
     void parkIdleVideoLocked();
+    void followScreenGpuLocked();
     void applyDeferredStopsLocked();
     bool prepareOutputDirectoryLocked(const std::string& directory);
     void updateReplaySaveStateLocked() const;
@@ -123,6 +125,14 @@ private:
     std::string m_gameName;
     std::vector<std::string> m_outputPaths;
     EncoderCapabilities m_cachedCaps;
+    // What the running capture can use, which depends on the graphics card of the screen.
+    EncoderCapabilities m_usableCaps;
+    std::string m_vaapiPath;
+    bool m_vaapiDrawsScreen = true;
+    bool m_hdrActive = false;
+    mutable std::uint32_t m_streamWidth = 0;
+    mutable std::uint32_t m_streamHeight = 0;
+    mutable std::atomic<bool> m_wrongCanvas{false};
     mutable std::string m_restoreToken;
     std::atomic<bool> m_initialized{false};
     std::atomic<bool> m_libobsLoaded{false};

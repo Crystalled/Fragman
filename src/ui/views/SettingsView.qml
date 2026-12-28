@@ -92,7 +92,12 @@ Item {
         { value: "always", label: qsTr("Sürekli") }
     ]
 
-    readonly property var captureMethodOptions: [
+    readonly property bool onX11: Qt.platform.pluginName === "xcb"
+
+    readonly property var captureMethodOptions: view.onX11 ? [
+        { value: "monitor_auto", label: qsTr("Ekran") },
+        { value: "game_capture", label: qsTr("Oyun") }
+    ] : [
         { value: "monitor_auto", label: Qt.platform.os === "windows" ? qsTr("Ekran (DXGI)") : qsTr("Ekran (PipeWire)") },
         { value: "window_wgc", label: Qt.platform.os === "windows" ? qsTr("Ekran (WGC)") : qsTr("Pencere (PipeWire)") },
         { value: "game_capture", label: qsTr("Oyun") }
@@ -931,7 +936,8 @@ Item {
                     SegmentedControl {
                         controlRadius: view.controlRadius
                         options: view.captureMethodOptions
-                        currentValue: configManager.captureMethod
+                        currentValue: view.onX11 && configManager.captureMethod === "window_wgc"
+                            ? "monitor_auto" : configManager.captureMethod
                         onSelected: function(val) {
                             appCore.setCaptureMethod(val)
                         }
@@ -1085,9 +1091,12 @@ Item {
                     }
                 }
 
-                RowDivider {}
+                RowDivider { visible: hdrRow.visible }
 
+                // Linux desktops share their screens in SDR, only games can be captured in HDR there.
                 SettingRow {
+                    id: hdrRow
+                    visible: Qt.platform.os === "windows" || configManager.captureMethod === "game_capture"
                     titleText: qsTr("HDR yakalama")
                     descriptionText: qsTr("Ekranın HDR modu açıksa klipler HDR kaydedilir. HDR desteklemeyen uygulamalarda renkler soluk görünebilir.")
 
