@@ -710,7 +710,7 @@ void AppCore::setupLogger()
     QDir().mkpath(logInfo.absolutePath());
 
     // Window titles and paths are nobody else's business.
-    constexpr auto kOwnerOnly = QFile::ReadOwner | QFile::WriteOwner;
+    static constexpr auto kOwnerOnly = QFile::ReadOwner | QFile::WriteOwner;
     const QString names = logInfo.completeBaseName() + QStringLiteral("*.") + logInfo.suffix();
     for (const QFileInfo& old : logInfo.dir().entryInfoList({names}, QDir::Files)) {
         QFile::setPermissions(old.filePath(), kOwnerOnly);
