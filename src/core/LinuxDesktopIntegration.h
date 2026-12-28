@@ -6,6 +6,7 @@ namespace fragman {
 
 QString desktopAppId();
 
+QString ownAppImage();
 QString launchCommandPath();
 
 QString desktopExecArgument(const QString& argument);

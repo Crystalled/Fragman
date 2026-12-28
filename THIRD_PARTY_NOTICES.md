@@ -12,6 +12,7 @@ Fragman is licensed under [GPL-3.0-or-later](LICENSE). The packages also contain
 | [Qt 6](https://www.qt.io) | LGPL-3.0-only | [download.qt.io](https://download.qt.io/official_releases/qt/) |
 | [LayerShellQt](https://invent.kde.org/plasma/layer-shell-qt), [KWindowSystem](https://invent.kde.org/frameworks/kwindowsystem) (Linux) | LGPL-2.1-or-later | [invent.kde.org](https://invent.kde.org) |
 | [spdlog](https://github.com/gabime/spdlog), [{fmt}](https://github.com/fmtlib/fmt) | MIT | GitHub |
+| [Monocypher](https://monocypher.org) | [BSD-2-Clause or CC0-1.0](third_party/monocypher/LICENCE.md) | [4.0.2](https://monocypher.org/download/monocypher-4.0.2.tar.gz) |
 | [Barlow](https://github.com/jpt/barlow) fonts | [OFL-1.1](assets/fonts/OFL.txt) | [Google Fonts](https://github.com/google/fonts/tree/main/ofl/barlow) |
 | [Inno Setup](https://jrsoftware.org/isinfo.php) (Windows installer) | [Inno Setup License](https://jrsoftware.org/files/is/license.txt) | [GitHub](https://github.com/jrsoftware/issrc) |
 | [SQLite](https://sqlite.org) | Public domain | [sqlite.org](https://sqlite.org/download.html) |

@@ -345,13 +345,17 @@ void AppCore::writeAutostartEntry(bool enabled)
         return;
     }
 
+    const QString command = desktopExecArgument(launchCommandPath());
+    if (command.isEmpty()) {
+        return;
+    }
     const QString content = QStringLiteral(
         "[Desktop Entry]\n"
         "Type=Application\n"
         "Name=Fragman\n"
         "Exec=%1 --minimized\n"
         "Icon=fragman\n"
-        "X-GNOME-Autostart-enabled=true\n").arg(desktopExecArgument(launchCommandPath()));
+        "X-GNOME-Autostart-enabled=true\n").arg(command);
     QFile current(desktopPath);
     if (current.open(QIODevice::ReadOnly) && current.readAll() == content.toUtf8()) {
         return;

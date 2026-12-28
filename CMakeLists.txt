@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Fragman VERSION 0.2.3 LANGUAGES CXX)
+project(Fragman VERSION 0.2.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,6 +24,11 @@ endif()
 if(WIN32 AND NOT DEFINED CMAKE_MAP_IMPORTED_CONFIG_MINSIZEREL)
     set(CMAKE_MAP_IMPORTED_CONFIG_MINSIZEREL Release MinSizeRel RelWithDebInfo)
 endif()
+
+# The public half of the Ed25519 key that signs the update manifests, in base64.
+# Without a key the app only tells about new versions.
+set(FRAGMAN_UPDATE_PUBLIC_KEY "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" CACHE STRING
+    "Key that updates have to be signed with")
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS
     Core
@@ -307,6 +312,12 @@ qt_add_library(fragman_core STATIC
     src/core/NativeOsdOverlay.cpp
 )
 
+add_library(monocypher STATIC
+    third_party/monocypher/monocypher.c
+    third_party/monocypher/monocypher-ed25519.c
+)
+target_include_directories(monocypher SYSTEM PUBLIC third_party/monocypher)
+
 target_include_directories(fragman_core
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -326,9 +337,13 @@ target_link_libraries(fragman_core
         ${FRAGMAN_SQLITE_TARGET}
         fragman_ui
         fragman_uiplugin
+    PRIVATE
+        monocypher
 )
 
 target_compile_definitions(fragman_core PUBLIC FRAGMAN_VERSION="${PROJECT_VERSION}")
+set_source_files_properties(src/core/Updater.cpp PROPERTIES
+    COMPILE_DEFINITIONS "FRAGMAN_UPDATE_PUBLIC_KEY=\"${FRAGMAN_UPDATE_PUBLIC_KEY}\"")
 
 if(WIN32)
     target_compile_definitions(fragman_core PUBLIC NOMINMAX)
@@ -616,7 +631,7 @@ endif()
 
 add_executable(make_update tools/make_update.cpp src/core/UpdatePackage.cpp src/core/UpdatePackage.h)
 target_include_directories(make_update PRIVATE src)
-target_link_libraries(make_update PRIVATE Qt6::Core)
+target_link_libraries(make_update PRIVATE Qt6::Core monocypher)
 if(MSVC)
     target_compile_options(make_update PRIVATE /W4 /utf-8 /permissive-)
 else()
@@ -830,6 +845,8 @@ if(BUILD_TESTING AND Qt6Test_FOUND)
     fragman_add_test(test_editor editor)
     fragman_add_test(test_export export)
     fragman_add_test(test_update update)
+    target_link_libraries(test_update PRIVATE monocypher)
+    target_compile_definitions(test_update PRIVATE FRAGMAN_TEST_BUILD_KEY="${FRAGMAN_UPDATE_PUBLIC_KEY}")
 
     if(WIN32)
         add_custom_command(TARGET test_core POST_BUILD

@@ -46,6 +46,18 @@ struct ImageManifest {
     static std::optional<ImageManifest> fromJson(const QByteArray& json);
 };
 
+// Proves that a manifest comes from the project and not only from its server.
+struct SignedManifest {
+    QByteArray json;
+    QByteArray signature;
+};
+
+struct Installed {
+    QString dir;
+    QString image;  // the file name when a single file is replaced as a whole
+    QByteArray publicKey;
+};
+
 struct Range {
     qint64 offset = 0;
     qint64 length = 0;
@@ -55,6 +67,10 @@ struct Range {
 bool isNewer(const QString& candidate, const QString& current);
 bool isSafePath(const QString& path);
 QByteArray hashFile(const QString& filePath);
+
+// Both are 32 and 64 bytes in base64. An unset key has no valid signature.
+QByteArray decodeKey(const QByteArray& text);
+bool isSigned(const SignedManifest& manifest, const QByteArray& publicKey);
 
 // Packs every file under sourceDir as an independently compressed blob, so
 // clients can fetch single files with HTTP range requests.
@@ -74,15 +90,17 @@ std::optional<QList<Range>> assembleImage(const QString& sourcePath, const QStri
                                           const ImageManifest& manifest, const std::atomic<bool>& cancel);
 
 // Everything below works on a hidden directory in appDir. Files are swapped by
-// renaming, which Windows allows even while they are loaded.
+// renaming, which Windows allows even while they are loaded. The directory is
+// ignored when another user could have put something into it.
+bool openStaging(const QString& appDir);
 QString stagingDir(const QString& appDir);
 QString stagedFilePath(const QString& appDir, const QString& path);
-bool markReady(const QString& appDir, const QString& currentVersion, const QString& version,
-               const QList<FileEntry>& changed, const QStringList& removed);
-QString readyVersion(const QString& appDir, const QString& currentVersion);
+bool markReady(const QString& appDir, const QString& currentVersion, const SignedManifest& manifest,
+               const QList<FileEntry>& changed);
+QString readyVersion(const Installed& installed, const QString& currentVersion);
 bool wasInterrupted(const QString& appDir, const QString& currentVersion);
-bool apply(const QString& appDir, const QString& currentVersion);
-bool rollback(const QString& appDir, bool blockVersion);
+bool apply(const Installed& installed, const QString& currentVersion);
+bool rollback(const Installed& installed, bool blockVersion);
 void confirm(const QString& appDir, const QString& currentVersion);
 bool isConfirmed(const QString& appDir);
 void cleanUp(const QString& appDir);

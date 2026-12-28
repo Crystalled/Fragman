@@ -50,6 +50,7 @@ public:
         Installation installation;
         QString currentVersion;
         QString releasesUrl;
+        QByteArray publicKey;
         std::function<bool()> automatic;
         std::function<bool()> busy;
     };
@@ -58,7 +59,10 @@ public:
     ~Updater() override;
 
     bool isSupported() const { return m_options.installation.kind != Installation::Kind::Unknown; }
-    bool isSelfUpdating() const { return m_options.installation.kind != Installation::Kind::Package; }
+    bool isSelfUpdating() const
+    {
+        return m_options.installation.kind != Installation::Kind::Package && !m_options.publicKey.isEmpty();
+    }
     // idle, checking, downloading, ready, current, available, error
     QString state() const { return m_state; }
     QString currentVersion() const { return m_options.currentVersion; }
@@ -79,7 +83,11 @@ private:
     void finish(const QString& state);
     void fail(const QString& reason);
     QNetworkReply* get(const QString& url, const update::Range* range = nullptr);
+    void getManifest(const QString& url, const std::function<void(const QByteArray&)>& handle);
     void handleManifest(const QByteArray& json);
+    void handleSignature(const QByteArray& signature);
+    QString manifestName() const;
+    update::Installed installed() const;
     void prepareFiles(const update::Manifest& manifest);
     void prepareImage(const update::ImageManifest& manifest);
     void startDownload(const QList<update::Range>& ranges);
@@ -95,8 +103,8 @@ private:
     QString m_state = QStringLiteral("idle");
     int m_progress = 0;
     QString m_newVersion;
+    update::SignedManifest m_manifest;
     update::FileEntry m_image;
-    QStringList m_removed;
     QList<update::FileEntry> m_changed;
     QList<update::Range> m_ranges;
     qint64 m_totalBytes = 0;

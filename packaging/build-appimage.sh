@@ -82,7 +82,7 @@ if [[ ${CONTAINER} -eq 1 ]]; then
         --libobs-dir /fragman-build/libobs "${INNER[@]}"
 fi
 
-for tool in cmake ninja python3 readelf objdump strip ldd curl sha256sum mksquashfs; do
+for tool in cmake ninja python3 readelf objdump strip ldd curl sha256sum mksquashfs openssl; do
     command -v "${tool}" >/dev/null 2>&1 || die "Missing required tool: ${tool}"
 done
 [[ "$(uname -m)" == x86_64 ]] || die "Only x86_64 is supported."
@@ -473,7 +473,8 @@ if [[ ${RUN_SMOKE} -eq 1 ]]; then
 
     step "Testing automatic updates"
     APPIMAGE_EXTRACT_AND_RUN=1 "${SCRIPT_DIR}/test-update.sh" \
-        "${SCRATCH}/out.AppImage" "${VERSION}" "${BUILD_DIR}/make_update" "${TOOLS}/runtime-x86_64"
+        "${SCRATCH}/out.AppImage" "${VERSION}" "${BUILD_DIR}/make_update" "${TOOLS}/runtime-x86_64" \
+        "$(sed -n 's/^FRAGMAN_UPDATE_PUBLIC_KEY:STRING=//p' "${BUILD_DIR}/CMakeCache.txt")"
 fi
 mv -f "${SCRATCH}/out.AppImage" "${OUTPUT}"
 "${BUILD_DIR}/make_update" "${OUTPUT}" "${VERSION}" "${DIST_DIR}/update-linux-x86_64.json"

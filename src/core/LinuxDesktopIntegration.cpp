@@ -20,6 +20,8 @@
 
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
+
 static void initIconResource()
 {
 #ifdef FRAGMAN_HAS_ICON_RESOURCES
@@ -129,6 +131,11 @@ bool systemEntryExists(const QString& userDataDir, const QString& relativePath)
     return false;
 }
 
+bool hasControlCharacter(const QString& text)
+{
+    return std::any_of(text.begin(), text.end(), [](QChar c) { return c.unicode() < 0x20; });
+}
+
 QString escapeStringValue(QString value)
 {
     return value.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
@@ -179,14 +186,26 @@ QString desktopAppId()
 
 QString desktopExecArgument(const QString& argument)
 {
-    return quoteExecArgument(argument);
+    return hasControlCharacter(argument) ? QString() : quoteExecArgument(argument);
+}
+
+// Whatever another AppImage starts inherits its variables, so they only count
+// when this program runs from inside the mounted image.
+QString ownAppImage()
+{
+    const QString mount = QFileInfo(qEnvironmentVariable("APPDIR")).canonicalFilePath();
+    const QString program = QFileInfo(QStringLiteral("/proc/self/exe")).canonicalFilePath();
+    const QFileInfo image(qEnvironmentVariable("APPIMAGE"));
+    if (mount.isEmpty() || !program.startsWith(mount + QLatin1Char('/')) || !image.isFile()) {
+        return {};
+    }
+    return image.absoluteFilePath();
 }
 
 QString launchCommandPath()
 {
-    const QString appImage = qEnvironmentVariable("APPIMAGE");
-    if (!appImage.isEmpty() && QFileInfo(appImage).isFile()) {
-        return QFileInfo(appImage).absoluteFilePath();
+    if (const QString image = ownAppImage(); !image.isEmpty()) {
+        return image;
     }
     if (QCoreApplication::instance()) {
         return QCoreApplication::applicationFilePath();
@@ -199,7 +218,7 @@ bool ensureDesktopEntry()
     initIconResource();
     const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
     const QString command = launchCommandPath();
-    if (dataDir.isEmpty() || command.isEmpty() || command.contains(QLatin1Char('\n'))) {
+    if (dataDir.isEmpty() || command.isEmpty() || hasControlCharacter(command)) {
         return false;
     }
 

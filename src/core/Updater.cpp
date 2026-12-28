@@ -38,10 +38,19 @@ constexpr qint64 kCheckIntervalSecs = 24 * 60 * 60;
 constexpr qint64 kRetryIntervalSecs = 60 * 60;
 constexpr qint64 kMaxManifestSize = 4 * 1024 * 1024;
 
+// The private half signs the manifests while a release is published. A build
+// without a key only tells about new versions.
+const char* const kPublicKey = FRAGMAN_UPDATE_PUBLIC_KEY;
+
 bool isWritable(const QString& dir)
 {
     QTemporaryFile probe(QDir(dir).filePath(QStringLiteral(".update-XXXXXX")));
     return probe.open();
+}
+
+update::Installed describe(const Updater::Installation& installation, const QByteArray& publicKey)
+{
+    return {installation.dir, QFileInfo(installation.image).fileName(), publicKey};
 }
 
 }
@@ -57,8 +66,10 @@ Updater::Updater(Options options, QObject* parent)
         m_options.currentVersion = QStringLiteral(FRAGMAN_VERSION);
     }
     if (m_options.releasesUrl.isEmpty()) {
-        m_options.releasesUrl = qEnvironmentVariable("FRAGMAN_RELEASES_URL",
-            QStringLiteral("https://github.com/Crystalled/Fragman/releases"));
+        m_options.releasesUrl = QStringLiteral("https://github.com/Crystalled/Fragman/releases");
+    }
+    if (m_options.publicKey.isEmpty()) {
+        m_options.publicKey = update::decodeKey(kPublicKey);
     }
     m_part.setFileName(partPath());
     m_pool.setMaxThreadCount(1);
@@ -83,10 +94,7 @@ Updater::Installation Updater::Installation::detect()
         return {Kind::Files, dir, {}};
     }
 #else
-    // Child processes inherit both variables, so check that they are ours.
-    const QString mount = QFileInfo(qEnvironmentVariable("APPDIR")).canonicalFilePath();
-    const QString image = QFileInfo(qEnvironmentVariable("APPIMAGE")).canonicalFilePath();
-    if (!mount.isEmpty() && !image.isEmpty() && dir.startsWith(mount + QLatin1Char('/'))) {
+    if (const QString image = QFileInfo(ownAppImage()).canonicalFilePath(); !image.isEmpty()) {
         return {Kind::Image, QFileInfo(image).absolutePath(), image};
     }
     if (dir.startsWith(QStringLiteral("/opt/fragman/"))) {
@@ -99,6 +107,17 @@ Updater::Installation Updater::Installation::detect()
 QString Updater::partPath() const
 {
     return QDir(update::stagingDir(appDir())).filePath(QStringLiteral("download.part"));
+}
+
+QString Updater::manifestName() const
+{
+    return m_options.installation.kind == Kind::Files ? QStringLiteral("update-windows-x64.json")
+                                                      : QStringLiteral("update-linux-x86_64.json");
+}
+
+update::Installed Updater::installed() const
+{
+    return describe(m_options.installation, m_options.publicKey);
 }
 
 void Updater::start()
@@ -155,6 +174,7 @@ void Updater::finish(const QString& state)
         m_part.remove();
     }
     m_ranges.clear();
+    m_manifest = {};
     if (m_network) {
         m_network.release()->deleteLater();
     }
@@ -166,7 +186,7 @@ void Updater::finish(const QString& state)
 void Updater::fail(const QString& reason)
 {
     qWarning("Updater: %s", qUtf8Printable(reason));
-    const QString ready = update::readyVersion(appDir(), m_options.currentVersion);
+    const QString ready = update::readyVersion(installed(), m_options.currentVersion);
     if (!ready.isEmpty()) {
         m_newVersion = ready;
     }
@@ -198,20 +218,24 @@ void Updater::check()
         return;
     }
     setState(QStringLiteral("checking"));
-    const QString manifest = m_options.installation.kind == Kind::Files ? QStringLiteral("update-windows-x64.json")
-                                                                        : QStringLiteral("update-linux-x86_64.json");
-    QNetworkReply* reply = get(m_options.releasesUrl + QStringLiteral("/latest/download/") + manifest);
+    getManifest(m_options.releasesUrl + QStringLiteral("/latest/download/") + manifestName(),
+                [this](const QByteArray& json) { handleManifest(json); });
+}
+
+void Updater::getManifest(const QString& url, const std::function<void(const QByteArray&)>& handle)
+{
+    QNetworkReply* reply = get(url);
     connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received, qint64) {
         if (received > kMaxManifestSize) {
             reply->abort();
         }
     });
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, handle]() {
         if (reply->error() != QNetworkReply::NoError) {
             fail(reply->errorString());
             return;
         }
-        handleManifest(reply->readAll());
+        handle(reply->readAll());
     });
 }
 
@@ -230,21 +254,32 @@ void Updater::handleManifest(const QByteArray& json)
         return;
     }
     m_newVersion = version;
-    if (m_options.installation.kind == Kind::Package || !isWritable(appDir())) {
+    if (!isSelfUpdating() || !isWritable(appDir()) || !update::openStaging(appDir())) {
         finish(QStringLiteral("available"));
         return;
     }
-    if (update::readyVersion(appDir(), m_options.currentVersion) == version) {
+    if (update::readyVersion(installed(), m_options.currentVersion) == version) {
         finish(QStringLiteral("ready"));
         return;
     }
+    m_manifest = {json, {}};
+    getManifest(QStringLiteral("%1/download/v%2/%3.sig").arg(m_options.releasesUrl, version, manifestName()),
+                [this](const QByteArray& signature) { handleSignature(signature); });
+}
 
+void Updater::handleSignature(const QByteArray& signature)
+{
+    m_manifest.signature = signature;
+    if (!update::isSigned(m_manifest, m_options.publicKey)) {
+        fail(QStringLiteral("the release manifest is not signed by the project"));
+        return;
+    }
     m_progress = 0;
     setState(QStringLiteral("downloading"));
-    if (manifest) {
-        prepareFiles(*manifest);
+    if (isImage()) {
+        prepareImage(*update::ImageManifest::fromJson(m_manifest.json));
     } else {
-        prepareImage(*imageManifest);
+        prepareFiles(*update::Manifest::fromJson(m_manifest.json));
     }
 }
 
@@ -252,16 +287,14 @@ void Updater::prepareFiles(const update::Manifest& manifest)
 {
     m_pool.start([this, manifest, dir = appDir()]() {
         const QList<update::FileEntry> changed = update::changedFiles(dir, manifest, m_cancel);
-        const QStringList removed = update::removedFiles(dir, manifest);
         QList<update::FileEntry> missing;
         for (const update::FileEntry& entry : changed) {
             if (update::hashFile(update::stagedFilePath(dir, entry.path)) != entry.sha256) {
                 missing.append(entry);
             }
         }
-        QMetaObject::invokeMethod(this, [this, changed, removed, missing]() {
+        QMetaObject::invokeMethod(this, [this, changed, missing]() {
             m_changed = changed;
-            m_removed = removed;
             startDownload(update::planDownload(missing));
         }, Qt::QueuedConnection);
     });
@@ -301,7 +334,7 @@ void Updater::downloadNext()
             finishImage();
             return;
         }
-        if (!update::markReady(appDir(), m_options.currentVersion, m_newVersion, m_changed, m_removed)) {
+        if (!update::markReady(appDir(), m_options.currentVersion, m_manifest, m_changed)) {
             fail(QStringLiteral("cannot stage the update"));
             return;
         }
@@ -313,7 +346,6 @@ void Updater::downloadNext()
     // Image parts go straight to their place in the assembled file.
     const update::Range range = m_ranges.takeFirst();
     const qint64 start = isImage() ? range.offset : 0;
-    QDir().mkpath(update::stagingDir(appDir()));
     const QIODevice::OpenMode mode = isImage() ? QIODevice::ReadWrite : QIODevice::WriteOnly | QIODevice::Truncate;
     if (!m_part.open(mode) || !m_part.seek(start)) {
         fail(m_part.errorString());
@@ -373,7 +405,7 @@ void Updater::finishImage()
         QMetaObject::invokeMethod(this, [this, entry, intact, staged]() {
             if (!intact) {
                 fail(QStringLiteral("a downloaded file is damaged"));
-            } else if (!staged || !update::markReady(appDir(), m_options.currentVersion, m_newVersion, {entry}, {})) {
+            } else if (!staged || !update::markReady(appDir(), m_options.currentVersion, m_manifest, {entry})) {
                 fail(QStringLiteral("cannot stage the update"));
             } else {
                 qInfo("Updater: %s is ready", qUtf8Printable(m_newVersion));
@@ -525,17 +557,18 @@ bool hasPendingUpdate()
     const QString version = QStringLiteral(FRAGMAN_VERSION);
     return (installation.kind == Kind::Files || installation.kind == Kind::Image) &&
         (update::wasInterrupted(installation.dir, version) ||
-         !update::readyVersion(installation.dir, version).isEmpty()) &&
+         !update::readyVersion(describe(installation, update::decodeKey(kPublicKey)), version).isEmpty()) &&
         isWritable(installation.dir);
 }
 
 void applyPendingUpdate(const QStringList& arguments)
 {
-    const QString appDir = Updater::Installation::detect().dir;
+    const update::Installed installed = describe(Updater::Installation::detect(), update::decodeKey(kPublicKey));
+    const QString& appDir = installed.dir;
     const QString version = QStringLiteral(FRAGMAN_VERSION);
     if (update::wasInterrupted(appDir, version)) {
-        update::rollback(appDir, false);
-    } else if (update::apply(appDir, version)) {
+        update::rollback(installed, false);
+    } else if (update::apply(installed, version)) {
 #ifdef _WIN32
         // A broken build must not leave a system error dialog on screen.
         const UINT mode = SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
@@ -551,7 +584,7 @@ void applyPendingUpdate(const QStringList& arguments)
         if (ok) {
             return;
         }
-        update::rollback(appDir, true);
+        update::rollback(installed, true);
     }
     launchApplication(arguments);
 }

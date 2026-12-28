@@ -210,7 +210,12 @@ void TestCore::testDesktopEntry()
     const QString appImage = tempDir.filePath(QStringLiteral("My $App 100%.AppImage"));
     QVERIFY(writeFile(appImage, "x"));
     qputenv("APPIMAGE", QFile::encodeName(appImage));
+    // Started by a launcher that is an AppImage itself.
+    qputenv("APPDIR", QFile::encodeName(tempDir.path()));
+    QCOMPARE(launchCommandPath(), QCoreApplication::applicationFilePath());
+    qputenv("APPDIR", QFile::encodeName(QCoreApplication::applicationDirPath()));
     QCOMPARE(launchCommandPath(), appImage);
+    QVERIFY(desktopExecArgument(QStringLiteral("/a\nExec=b")).isEmpty());
     QVERIFY(ensureDesktopEntry());
     QVERIFY(readFile(entry).contains("/My \\\\$App 100%%.AppImage\"\n"));
 

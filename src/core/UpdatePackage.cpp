@@ -19,6 +19,13 @@
 #include <array>
 #include <filesystem>
 
+#include <monocypher-ed25519.h>
+
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 namespace fragman::update {
 
 namespace {
@@ -31,6 +38,9 @@ constexpr int kRenameRetryMs = 100;
 constexpr qint64 kMinChunk = 16 * 1024;
 constexpr qint64 kMaxChunk = 256 * 1024;
 constexpr quint64 kChunkMask = 0xffff;
+
+constexpr qsizetype kKeySize = 32;
+constexpr qsizetype kSignatureSize = 64;
 
 #ifdef _WIN32
 const QString kStagingName = QStringLiteral(".update");
@@ -46,6 +56,8 @@ QString statePath(const QString& appDir, const char* name)
 }
 
 QString readyPath(const QString& appDir) { return statePath(appDir, "ready.json"); }
+QString manifestPath(const QString& appDir) { return statePath(appDir, "manifest.json"); }
+QString signaturePath(const QString& appDir) { return statePath(appDir, "manifest.sig"); }
 QString journalPath(const QString& appDir) { return statePath(appDir, "applied.json"); }
 QString confirmedPath(const QString& appDir) { return statePath(appDir, "confirmed"); }
 QString failedPath(const QString& appDir) { return statePath(appDir, "failed"); }
@@ -71,6 +83,23 @@ QByteArray readFile(const QString& path)
 QJsonObject readObject(const QString& path)
 {
     return QJsonDocument::fromJson(readFile(path)).object();
+}
+
+// Refuses links and directories of other users, and closes those that were left
+// readable by older versions.
+bool isPrivate(const QString& directory)
+{
+#ifdef _WIN32
+    return QFileInfo(directory).isDir();
+#else
+    const QByteArray path = QFile::encodeName(directory);
+    struct stat info{};
+    if (lstat(path.constData(), &info) != 0 || !S_ISDIR(info.st_mode) || info.st_uid != geteuid() ||
+        (info.st_mode & S_IWOTH) != 0) {
+        return false;
+    }
+    return (info.st_mode & 077) == 0 || chmod(path.constData(), 0700) == 0;
+#endif
 }
 
 // Virus scanners can briefly hold freshly written files, hence the retries.
@@ -160,15 +189,55 @@ QStringList readFileList(const QString& appDir)
     return paths;
 }
 
-QStringList toStringList(const QJsonValue& value)
+bool mayReplace(const Installed& installed, const QString& path)
 {
-    QStringList result;
-    for (const QJsonValue& item : value.toArray()) {
-        if (isSafePath(item.toString())) {
-            result.append(item.toString());
+    return installed.image.isEmpty() ? isSafePath(path) : path == installed.image;
+}
+
+struct Staged {
+    QString version;
+    QList<FileEntry> changed;
+    QStringList removed;
+};
+
+// Everything that decides what gets installed comes from the signed manifest.
+std::optional<Staged> readStaged(const Installed& installed, const QString& currentVersion)
+{
+    if (!isPrivate(stagingDir(installed.dir))) {
+        return std::nullopt;
+    }
+    const QJsonObject ready = readObject(readyPath(installed.dir));
+    const SignedManifest source{readFile(manifestPath(installed.dir)), readFile(signaturePath(installed.dir))};
+    if (ready.value(QStringLiteral("from")).toString() != currentVersion || !isSigned(source, installed.publicKey)) {
+        return std::nullopt;
+    }
+
+    Staged staged;
+    if (!installed.image.isEmpty()) {
+        const auto manifest = ImageManifest::fromJson(source.json);
+        if (!manifest) {
+            return std::nullopt;
+        }
+        staged.version = manifest->version;
+        staged.changed.append({installed.image, manifest->size, manifest->sha256, 0, 0});
+    } else {
+        const auto manifest = Manifest::fromJson(source.json);
+        if (!manifest) {
+            return std::nullopt;
+        }
+        QSet<QString> changed;
+        for (const QJsonValue& path : ready.value(QStringLiteral("changed")).toArray()) {
+            changed.insert(path.toString());
+        }
+        staged.version = manifest->version;
+        staged.removed = removedFiles(installed.dir, *manifest);
+        for (const FileEntry& entry : manifest->files) {
+            if (changed.contains(entry.path)) {
+                staged.changed.append(entry);
+            }
         }
     }
-    return result;
+    return isNewer(staged.version, currentVersion) ? std::optional(staged) : std::nullopt;
 }
 
 }
@@ -276,12 +345,11 @@ bool isSafePath(const QString& path)
     }
     const QStringList parts = path.split(QLatin1Char('/'));
     for (const QString& part : parts) {
-        if (part.isEmpty() || part.endsWith(QLatin1Char('.')) || part.endsWith(QLatin1Char(' '))) {
+        if (part.isEmpty() || part.startsWith(QLatin1Char('.')) || part.endsWith(QLatin1Char('.')) || part.endsWith(QLatin1Char(' '))) {
             return false;
         }
     }
-    return parts.first().compare(kStagingName, Qt::CaseInsensitive) != 0 &&
-        !parts.first().startsWith(QStringLiteral("unins"), Qt::CaseInsensitive);
+    return !parts.first().startsWith(QStringLiteral("unins"), Qt::CaseInsensitive);
 }
 
 QByteArray hashFile(const QString& filePath)
@@ -292,6 +360,21 @@ QByteArray hashFile(const QString& filePath)
         return {};
     }
     return hash.result().toHex();
+}
+
+QByteArray decodeKey(const QByteArray& text)
+{
+    const QByteArray key = QByteArray::fromBase64(text.trimmed());
+    return key.size() == kKeySize && key.count('\0') != kKeySize ? key : QByteArray();
+}
+
+bool isSigned(const SignedManifest& manifest, const QByteArray& publicKey)
+{
+    const QByteArray signature = QByteArray::fromBase64(manifest.signature.trimmed());
+    const auto bytes = [](const QByteArray& data) { return reinterpret_cast<const uint8_t*>(data.constData()); };
+    return publicKey.size() == kKeySize && signature.size() == kSignatureSize &&
+        crypto_ed25519_check(bytes(signature), bytes(publicKey), bytes(manifest.json),
+                             static_cast<size_t>(manifest.json.size())) == 0;
 }
 
 bool createPackage(const QString& sourceDir, const QString& version,
@@ -386,9 +469,12 @@ std::optional<QList<Range>> assembleImage(const QString& sourcePath, const QStri
     if (!sourceData) {
         return std::nullopt;
     }
-    QHash<QByteArray, qint64> known;
+    QHash<QByteArray, Chunk> known;
     for (const Chunk& chunk : splitIntoChunks(sourceData, source.size(), cancel)) {
-        known.insert(chunk.sha256, chunk.offset);
+        known.insert(chunk.sha256, chunk);
+    }
+    if (cancel) {
+        return std::nullopt;
     }
 
     // A target of the right size is left over from an interrupted download.
@@ -404,9 +490,9 @@ std::optional<QList<Range>> assembleImage(const QString& sourcePath, const QStri
         if (resuming && hashBytes(target.read(chunk.length)) == chunk.sha256) {
             continue;
         }
-        if (const auto it = known.constFind(chunk.sha256); it != known.cend()) {
+        if (const auto it = known.constFind(chunk.sha256); it != known.cend() && it->length == chunk.length) {
             if (!target.seek(chunk.offset) ||
-                target.write(reinterpret_cast<const char*>(sourceData + *it), chunk.length) != chunk.length) {
+                target.write(reinterpret_cast<const char*>(sourceData + it->offset), chunk.length) != chunk.length) {
                 return std::nullopt;
             }
             continue;
@@ -488,66 +574,66 @@ QString stagingDir(const QString& appDir)
     return QDir(appDir).filePath(kStagingName);
 }
 
+bool openStaging(const QString& appDir)
+{
+    const QString path = stagingDir(appDir);
+    if (!QFileInfo::exists(path) && !QFileInfo(path).isSymLink()) {
+        QDir().mkdir(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    }
+    return isPrivate(path);
+}
+
 QString stagedFilePath(const QString& appDir, const QString& path)
 {
     return QDir(stagingDir(appDir)).filePath(QStringLiteral("new/") + path);
 }
 
-bool markReady(const QString& appDir, const QString& currentVersion, const QString& version,
-               const QList<FileEntry>& changed, const QStringList& removed)
+bool markReady(const QString& appDir, const QString& currentVersion, const SignedManifest& manifest,
+               const QList<FileEntry>& changed)
 {
-    QJsonArray changedArray;
+    QJsonArray paths;
     for (const FileEntry& entry : changed) {
-        changedArray.append(QJsonObject{
-            {QStringLiteral("path"), entry.path},
-            {QStringLiteral("sha256"), QString::fromLatin1(entry.sha256)},
-        });
+        paths.append(entry.path);
     }
-    return writeFile(readyPath(appDir), QJsonDocument(QJsonObject{
-        {QStringLiteral("version"), version},
-        {QStringLiteral("from"), currentVersion},
-        {QStringLiteral("changed"), changedArray},
-        {QStringLiteral("removed"), QJsonArray::fromStringList(removed)},
-    }).toJson());
+    return openStaging(appDir) && writeFile(manifestPath(appDir), manifest.json) &&
+        writeFile(signaturePath(appDir), manifest.signature) &&
+        writeFile(readyPath(appDir), QJsonDocument(QJsonObject{
+            {QStringLiteral("from"), currentVersion},
+            {QStringLiteral("changed"), paths},
+        }).toJson());
 }
 
-QString readyVersion(const QString& appDir, const QString& currentVersion)
+QString readyVersion(const Installed& installed, const QString& currentVersion)
 {
-    const QJsonObject ready = readObject(readyPath(appDir));
-    const QString version = ready.value(QStringLiteral("version")).toString();
-    if (ready.value(QStringLiteral("from")).toString() != currentVersion || !isNewer(version, currentVersion)) {
-        return {};
-    }
-    return version;
+    const auto staged = readStaged(installed, currentVersion);
+    return staged ? staged->version : QString();
 }
 
 bool wasInterrupted(const QString& appDir, const QString& currentVersion)
 {
-    return QFile::exists(journalPath(appDir)) && !isConfirmed(appDir) &&
+    return isPrivate(stagingDir(appDir)) && QFile::exists(journalPath(appDir)) && !isConfirmed(appDir) &&
         readObject(journalPath(appDir)).value(QStringLiteral("version")).toString() != currentVersion;
 }
 
-bool apply(const QString& appDir, const QString& currentVersion)
+bool apply(const Installed& installed, const QString& currentVersion)
 {
-    const QString version = readyVersion(appDir, currentVersion);
-    const QJsonObject ready = readObject(readyPath(appDir));
+    const QString& appDir = installed.dir;
+    const auto staged = readStaged(installed, currentVersion);
     QFile::remove(readyPath(appDir));
-    if (version.isEmpty()) {
+    if (!staged) {
         return false;
     }
 
     const QDir dir(appDir);
     QStringList changed;
     QJsonArray added;
-    for (const QJsonValue& value : ready.value(QStringLiteral("changed")).toArray()) {
-        const QString path = value.toObject().value(QStringLiteral("path")).toString();
-        const QByteArray sha256 = value.toObject().value(QStringLiteral("sha256")).toString().toLatin1();
-        if (!isSafePath(path) || hashFile(stagedFilePath(appDir, path)) != sha256) {
+    for (const FileEntry& entry : staged->changed) {
+        if (hashFile(stagedFilePath(appDir, entry.path)) != entry.sha256) {
             return false;
         }
-        changed.append(path);
-        if (!QFile::exists(dir.filePath(path))) {
-            added.append(path);
+        changed.append(entry.path);
+        if (!QFile::exists(dir.filePath(entry.path))) {
+            added.append(entry.path);
         }
     }
     // The executable goes last: until then an interrupted update still starts
@@ -561,14 +647,14 @@ bool apply(const QString& appDir, const QString& currentVersion)
     }
     QFile::remove(confirmedPath(appDir));
     if (!writeFile(journalPath(appDir), QJsonDocument(QJsonObject{
-            {QStringLiteral("version"), version},
+            {QStringLiteral("version"), staged->version},
             {QStringLiteral("added"), added},
         }).toJson())) {
         return false;
     }
 
     bool ok = true;
-    for (const QString& path : toStringList(ready.value(QStringLiteral("removed")))) {
+    for (const QString& path : staged->removed) {
         if (ok && QFile::exists(dir.filePath(path))) {
             ok = moveFile(dir.filePath(path), backupPath(appDir, path));
         }
@@ -580,13 +666,17 @@ bool apply(const QString& appDir, const QString& currentVersion)
         ok = ok && moveFile(stagedFilePath(appDir, path), dir.filePath(path));
     }
     if (!ok) {
-        rollback(appDir, false);
+        rollback(installed, false);
     }
     return ok;
 }
 
-bool rollback(const QString& appDir, bool blockVersion)
+bool rollback(const Installed& installed, bool blockVersion)
 {
+    const QString& appDir = installed.dir;
+    if (!isPrivate(stagingDir(appDir))) {
+        return false;
+    }
     const QJsonObject journal = readObject(journalPath(appDir));
     const QDir dir(appDir);
     // Files in use cannot be overwritten or deleted, only moved out of the way.
@@ -595,15 +685,19 @@ bool rollback(const QString& appDir, bool blockVersion)
         return !QFile::exists(dir.filePath(path)) || moveFile(dir.filePath(path), target);
     };
     bool ok = true;
-    for (const QString& path : toStringList(journal.value(QStringLiteral("added")))) {
-        ok = discard(path) && ok;
+    for (const QJsonValue& value : journal.value(QStringLiteral("added")).toArray()) {
+        const QString path = value.toString();
+        ok = (!mayReplace(installed, path) || discard(path)) && ok;
     }
 
     const QDir backup(QDir(stagingDir(appDir)).filePath(QStringLiteral("old")));
     QStringList paths;
     QDirIterator it(backup.path(), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
     while (it.hasNext()) {
-        paths.append(backup.relativeFilePath(it.next()));
+        const QString path = backup.relativeFilePath(it.next());
+        if (mayReplace(installed, path)) {
+            paths.append(path);
+        }
     }
     for (const QString& path : std::as_const(paths)) {
         ok = discard(path) && moveFile(backup.filePath(path), dir.filePath(path)) && ok;
@@ -619,19 +713,23 @@ bool rollback(const QString& appDir, bool blockVersion)
 
 void confirm(const QString& appDir, const QString& currentVersion)
 {
-    if (readObject(journalPath(appDir)).value(QStringLiteral("version")).toString() == currentVersion) {
+    if (isPrivate(stagingDir(appDir)) &&
+        readObject(journalPath(appDir)).value(QStringLiteral("version")).toString() == currentVersion) {
         writeFile(confirmedPath(appDir), currentVersion.toUtf8());
     }
 }
 
 bool isConfirmed(const QString& appDir)
 {
-    return QFile::exists(confirmedPath(appDir));
+    return isPrivate(stagingDir(appDir)) && QFile::exists(confirmedPath(appDir));
 }
 
 void cleanUp(const QString& appDir)
 {
     const QDir staging(stagingDir(appDir));
+    if (!isPrivate(staging.path())) {
+        return;
+    }
     QDir(staging.filePath(QStringLiteral("discarded"))).removeRecursively();
     if (!isConfirmed(appDir)) {
         return;
@@ -639,6 +737,8 @@ void cleanUp(const QString& appDir)
     QDir(staging.filePath(QStringLiteral("new"))).removeRecursively();
     QFile::remove(staging.filePath(QStringLiteral("download.part")));
     if (QDir(staging.filePath(QStringLiteral("old"))).removeRecursively()) {
+        QFile::remove(manifestPath(appDir));
+        QFile::remove(signaturePath(appDir));
         QFile::remove(journalPath(appDir));
         QFile::remove(failedPath(appDir));
         QFile::remove(confirmedPath(appDir));
@@ -648,7 +748,7 @@ void cleanUp(const QString& appDir)
 
 QString failedVersion(const QString& appDir)
 {
-    return QString::fromUtf8(readFile(failedPath(appDir)));
+    return isPrivate(stagingDir(appDir)) ? QString::fromUtf8(readFile(failedPath(appDir))) : QString();
 }
 
 }

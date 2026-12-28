@@ -32,6 +32,21 @@ jobs:
         with:
           path: files
           merge-multiple: true
+      - name: Sign the update manifests
+        env:
+          SIGNING_KEY: ${{ secrets.FRAGMAN_UPDATE_SIGNING_KEY }}
+        run: |
+          expected="$(sed -n 's/^set(FRAGMAN_UPDATE_PUBLIC_KEY "\([^"]*\)".*/\1/p' CMakeLists.txt)"
+          if [[ "${expected}" == AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= ]]; then
+            echo "::warning::No update key is set, installed copies will only tell about new versions."
+            exit 0
+          fi
+          key="$(mktemp)"
+          trap 'rm -f "${key}"' EXIT
+          printf '%s\n' "${SIGNING_KEY}" > "${key}"
+          actual="$(openssl pkey -in "${key}" -pubout -outform DER | tail -c 32 | base64)"
+          [[ "${actual}" == "${expected}" ]] || { echo "::error::The signing key does not belong to the key in CMakeLists.txt"; exit 1; }
+          packaging/sign-update.sh "${key}" files/update-*.json
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
