@@ -24,6 +24,7 @@ constexpr int kMinWindowHeight = 540;
 constexpr int kDefaultWindowWidth = 1180;
 constexpr int kDefaultWindowHeight = 740;
 constexpr int kSaveCoalesceMs = 400;
+constexpr auto kOwnerOnly = QFile::ReadOwner | QFile::WriteOwner;
 }
 
 ConfigManager::ConfigManager(QString configFilePath, QObject* parent)
@@ -250,6 +251,8 @@ bool ConfigManager::load()
 
     const QByteArray raw = file.readAll();
     file.close();
+    // Older versions left it readable for everyone.
+    file.setPermissions(kOwnerOnly);
 
     QJsonParseError parseError{};
     const QJsonDocument doc = QJsonDocument::fromJson(raw, &parseError);
@@ -309,6 +312,7 @@ bool ConfigManager::save() const
                  qUtf8Printable(file.errorString()));
         return false;
     }
+    file.setPermissions(kOwnerOnly);
 
     const QJsonDocument doc(m_root);
     const QByteArray payload = doc.toJson(QJsonDocument::Indented);

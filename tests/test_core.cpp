@@ -38,6 +38,7 @@ private slots:
     void initTestCase();
     void testConfigManagerDefaultsAndPersistence();
     void testConfigSaveCoalescing();
+    void testFilesArePrivate();
 #if defined(__linux__)
     void testDesktopEntry();
     void testShortcutKeyCodes();
@@ -256,6 +257,60 @@ void TestCore::testRotatingLoggerAndSqlite()
     const QByteArray contents = logFile.readAll();
     QVERIFY(contents.contains("AppCore initialized"));
     QVERIFY(contents.contains(core.sqliteVersion().toUtf8()));
+}
+
+void TestCore::testFilesArePrivate()
+{
+#ifdef Q_OS_UNIX
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const auto othersMayRead = [](const QString& path) {
+        return QFile::permissions(path).testAnyFlags(QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther);
+    };
+    const auto writeOpen = [](const QString& path, const QByteArray& data) {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() &&
+            file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup | QFile::ReadOther);
+    };
+
+    const QString cfgPath = tempDir.filePath(QStringLiteral("config.json"));
+    {
+        ConfigManager fresh(cfgPath);
+        QVERIFY(fresh.load());
+        QVERIFY(!othersMayRead(cfgPath));
+    }
+    QFile saved(cfgPath);
+    QVERIFY(saved.open(QIODevice::ReadOnly));
+    const QByteArray json = saved.readAll();
+    saved.close();
+
+    const QString logPath = tempDir.filePath(QStringLiteral("logs/fragman.log"));
+    const QString oldLogPath = tempDir.filePath(QStringLiteral("logs/fragman.1.log"));
+    QVERIFY(QDir().mkpath(tempDir.filePath(QStringLiteral("logs"))));
+    QVERIFY(writeOpen(cfgPath, json));
+    QVERIFY(writeOpen(logPath, "old\n"));
+    QVERIFY(writeOpen(oldLogPath, "older\n"));
+    QVERIFY(othersMayRead(cfgPath));
+
+    AppCore::Options opts;
+    opts.instanceKey = QStringLiteral("Fragman_Test_Private_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+    opts.configFilePath = cfgPath;
+    opts.logFilePath = logPath;
+    opts.enableTray = false;
+    opts.enableNativeHotkeys = false;
+    opts.enableNativeSystemIntegration = false;
+    opts.scanLibraryOnStartup = false;
+    AppCore core(opts);
+    QVERIFY(core.initialize());
+    for (const QString& path : {cfgPath, logPath, oldLogPath}) {
+        QVERIFY2(!othersMayRead(path), qPrintable(path));
+    }
+    QVERIFY(core.configManager()->setValue(QStringLiteral("general"), QStringLiteral("language"), QStringLiteral("tr_TR")));
+    QVERIFY(core.configManager()->save());
+    QVERIFY(!othersMayRead(cfgPath));
+#else
+    QSKIP("The folders of a Windows user are private already.");
+#endif
 }
 
 void TestCore::testSingleInstanceLockAndWakeup()

@@ -354,6 +354,9 @@ ln -s fragman.png "${APPDIR}/.DirIcon"
 if command -v desktop-file-validate >/dev/null 2>&1; then
     desktop-file-validate "${APPDIR}/fragman.desktop"
 fi
+if command -v appstreamcli >/dev/null 2>&1; then
+    appstreamcli validate --no-net "${APPDIR}/usr/share/metainfo/fragman.metainfo.xml"
+fi
 
 step "Checking the bundle"
 for required in Fragman ffmpeg obs-ffmpeg-mux obs-nvenc-test qt.conf lib/libobs.so.30 lib/libobs-opengl.so \

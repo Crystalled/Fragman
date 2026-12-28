@@ -709,9 +709,20 @@ void AppCore::setupLogger()
     const QFileInfo logInfo(m_logFilePath);
     QDir().mkpath(logInfo.absolutePath());
 
+    // Window titles and paths are nobody else's business.
+    constexpr auto kOwnerOnly = QFile::ReadOwner | QFile::WriteOwner;
+    const QString names = logInfo.completeBaseName() + QStringLiteral("*.") + logInfo.suffix();
+    for (const QFileInfo& old : logInfo.dir().entryInfoList({names}, QDir::Files)) {
+        QFile::setPermissions(old.filePath(), kOwnerOnly);
+    }
+    spdlog::file_event_handlers events;
+    events.after_open = [path = m_logFilePath](const spdlog::filename_t&, std::FILE*) {
+        QFile::setPermissions(path, kOwnerOnly);
+    };
+
     try {
         auto fileSink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
-            m_logFilePath.toLocal8Bit().toStdString(), kMaxLogBytes, kMaxLogFiles);
+            m_logFilePath.toLocal8Bit().toStdString(), kMaxLogBytes, kMaxLogFiles, false, events);
         auto consoleSink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
 
         std::vector<spdlog::sink_ptr> sinks{fileSink, consoleSink};

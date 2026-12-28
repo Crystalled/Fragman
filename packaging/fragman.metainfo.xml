@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>fragman</id>
+  <id>io.github.crystalled.fragman</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>Fragman</name>
   <summary>Game clip recorder with instant replay</summary>
   <summary xml:lang="tr">Anlık tekrarlı oyun klibi kaydedici</summary>
+  <developer id="io.github.crystalled">
+    <name>Crystalled</name>
+  </developer>
   <description>
     <p>Records gameplay, keeps an instant replay buffer, takes screenshots and includes a clip library and editor. Everything stays on your computer.</p>
     <p xml:lang="tr">Oyununuzu kaydeder, anlık tekrar tutar, ekran görüntüsü alır; klip kütüphanesi ve düzenleyici içerir. Her şey bilgisayarınızda kalır.</p>
@@ -13,10 +16,12 @@
   <url type="homepage">https://github.com/Crystalled/Fragman</url>
   <url type="bugtracker">https://github.com/Crystalled/Fragman/issues</url>
   <replaces>
+    <id>fragman</id>
     <id>clipstudio</id>
   </replaces>
   <launchable type="desktop-id">fragman.desktop</launchable>
   <provides>
     <binary>Fragman</binary>
   </provides>
+  <content_rating type="oars-1.1"/>
 </component>

@@ -16,6 +16,24 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           grep -q "^project(Fragman VERSION ${version} " CMakeLists.txt
+      - name: Check the key that signs updates
+        env:
+          SIGNING_KEY: ${{ secrets.FRAGMAN_UPDATE_SIGNING_KEY }}
+        run: |
+          expected="$(sed -n 's/^set(FRAGMAN_UPDATE_PUBLIC_KEY "\([^"]*\)".*/\1/p' CMakeLists.txt)"
+          if [[ -z "${expected}" || "${expected}" == AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= ]]; then
+            echo "::error::FRAGMAN_UPDATE_PUBLIC_KEY is not set in CMakeLists.txt"
+            exit 1
+          fi
+          if [[ -z "${SIGNING_KEY}" ]]; then
+            echo "::error::The secret FRAGMAN_UPDATE_SIGNING_KEY is missing"
+            exit 1
+          fi
+          actual="$(openssl pkey -pubout -outform DER <<< "${SIGNING_KEY}" | tail -c 32 | base64)"
+          if [[ "${actual}" != "${expected}" ]]; then
+            echo "::error::The signing key does not belong to the key in CMakeLists.txt"
+            exit 1
+          fi
 
   build:
     needs: check
@@ -36,16 +54,9 @@ jobs:
         env:
           SIGNING_KEY: ${{ secrets.FRAGMAN_UPDATE_SIGNING_KEY }}
         run: |
-          expected="$(sed -n 's/^set(FRAGMAN_UPDATE_PUBLIC_KEY "\([^"]*\)".*/\1/p' CMakeLists.txt)"
-          if [[ "${expected}" == AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= ]]; then
-            echo "::warning::No update key is set, installed copies will only tell about new versions."
-            exit 0
-          fi
           key="$(mktemp)"
           trap 'rm -f "${key}"' EXIT
           printf '%s\n' "${SIGNING_KEY}" > "${key}"
-          actual="$(openssl pkey -in "${key}" -pubout -outform DER | tail -c 32 | base64)"
-          [[ "${actual}" == "${expected}" ]] || { echo "::error::The signing key does not belong to the key in CMakeLists.txt"; exit 1; }
           packaging/sign-update.sh "${key}" files/update-*.json
       - name: Publish
         env:
