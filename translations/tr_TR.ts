@@ -1511,7 +1511,7 @@
 <context>
     <name>NewsPanel</name>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="24"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="23"/>
         <source>Değişiklikler</source>
         <translation>Değişiklikler</translation>
     </message>
@@ -1522,41 +1522,51 @@
     </message>
     <message>
         <location filename="../src/ui/components/NewsPanel.qml" line="17"/>
-        <source>Kliplerin ayarlanan süreden kısa kaydedilmesi</source>
-        <translation>Kliplerin ayarlanan süreden kısa kaydedilmesi</translation>
+        <source>Kapanırken ve ekran değişirken yaşanan çökmeler</source>
+        <translation>Kapanırken ve ekran değişirken yaşanan çökmeler</translation>
     </message>
     <message>
         <location filename="../src/ui/components/NewsPanel.qml" line="18"/>
-        <source>Kaydedilemeyen kliplerin kaydedilmiş gibi bildirilmesi</source>
-        <translation>Kaydedilemeyen kliplerin kaydedilmiş gibi bildirilmesi</translation>
+        <source>Seçilen ses aygıtı bağlı değilken izin sessiz kalması</source>
+        <translation>Seçilen ses aygıtı bağlı değilken izin sessiz kalması</translation>
     </message>
     <message>
         <location filename="../src/ui/components/NewsPanel.qml" line="19"/>
-        <source>Silme ve geri yükleme hatalarında uyarı çıkmaması</source>
-        <translation>Silme ve geri yükleme hatalarında uyarı çıkmaması</translation>
+        <source>Görüntüleyici kapatılınca silme işleminin iptal olması</source>
+        <translation>Görüntüleyici kapatılınca silme işleminin iptal olması</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="20"/>
-        <source>E-posta uygulaması olmayan bilgisayarlarda sorun bildirilememesi</source>
-        <translation>E-posta uygulaması olmayan bilgisayarlarda sorun bildirilememesi</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="26"/>
-        <source>Yeni varsayılan kısayollar</source>
-        <translation>Yeni varsayılan kısayollar</translation>
+        <location filename="../src/ui/components/NewsPanel.qml" line="25"/>
+        <source>Her uygulamaya ayrı ses izi</source>
+        <translation>Her uygulamaya ayrı ses izi</translation>
     </message>
     <message>
         <location filename="../src/ui/components/NewsPanel.qml" line="26"/>
-        <source>NVIDIA ve AMD uygulamalarının tuşlarıyla çakışmaz. Kaydetme Alt+Insert, anlık tekrar Alt+PageUp, video kaydı Alt+PageDown, seçili alan Alt+Shift+S, düzenleyerek yakalama Alt+Shift+E oldu. Değiştirilmiş kısayollar aynı kaldı.</source>
-        <translation>NVIDIA ve AMD uygulamalarının tuşlarıyla çakışmaz. Kaydetme Alt+Insert, anlık tekrar Alt+PageUp, video kaydı Alt+PageDown, seçili alan Alt+Shift+S, düzenleyerek yakalama Alt+Shift+E oldu. Değiştirilmiş kısayollar aynı kaldı.</translation>
+        <source>İki ekran kartı varsa kayıt, ekranı çizen kartı kullanır</source>
+        <translation>İki ekran kartı varsa kayıt, ekranı çizen kartı kullanır</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="41"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="27"/>
+        <source>Yalnızca imzalı güncellemeler kurulur</source>
+        <translation>Yalnızca imzalı güncellemeler kurulur</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/NewsPanel.qml" line="28"/>
+        <source>Depolama sınırı yalnızca Fragman&apos;ın oluşturduğu dosyaları siler</source>
+        <translation>Depolama sınırı yalnızca Fragman&apos;ın oluşturduğu dosyaları siler</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/NewsPanel.qml" line="29"/>
+        <source>Daha hafif video oynatıcı ve kitaplık</source>
+        <translation>Daha hafif video oynatıcı ve kitaplık</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/NewsPanel.qml" line="44"/>
         <source>Yenilikler</source>
         <translation>Yenilikler</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/NewsPanel.qml" line="144"/>
+        <location filename="../src/ui/components/NewsPanel.qml" line="151"/>
         <source>Tamam</source>
         <translation>Tamam</translation>
     </message>

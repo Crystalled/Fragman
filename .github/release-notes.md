@@ -1,13 +1,21 @@
-- fixed clips shorter than the set length
-- fixed clips lost when replay is turned off right after saving
-- a message is shown when a clip can't be saved
-- settings per game only apply during the game
+- Linux: every app can be recorded on its own audio track
+- Linux: fixed crashes when closing the app or changing screens
+- Linux: with two graphics cards, recording uses the one that draws the screen
+- Linux: fixed silent tracks when the chosen sound device is not connected
+- KDE: shows which program already uses a shortcut
+- updates are only installed when they are signed
+- the storage limit only deletes files made by Fragman
+- lighter video player and library
 - minor fixes
 
 ---
 
-- ayarlanan süreden kısa kaydedilen klipler düzeltildi
-- kaydettikten hemen sonra anlık tekrar kapatılınca kaybolan klipler düzeltildi
-- kaydedilemeyen klipler için uyarı çıkıyor
-- oyuna özel ayarlar yalnızca oyun sırasında geçerli
+- Linux: her uygulama kendi ses izine kaydedilebiliyor
+- Linux: uygulama kapanırken veya ekran değişirken çökme düzeltildi
+- Linux: iki ekran kartı varsa kayıt, ekranı çizen kartı kullanıyor
+- Linux: seçilen ses aygıtı bağlı değilken sessiz kalan izler düzeltildi
+- KDE: bir kısayolu hangi programın kullandığı gösteriliyor
+- yalnızca imzalı güncellemeler kuruluyor
+- depolama sınırı yalnızca Fragman'ın dosyalarını siliyor
+- video oynatıcı ve kitaplık hafifledi
 - küçük düzeltmeler

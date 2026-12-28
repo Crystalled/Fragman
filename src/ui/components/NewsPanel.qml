@@ -14,16 +14,19 @@ StagePanel {
         {
             title: qsTr("Düzeltilen sorunlar"),
             entries: [
-                { title: qsTr("Kliplerin ayarlanan süreden kısa kaydedilmesi") },
-                { title: qsTr("Kaydedilemeyen kliplerin kaydedilmiş gibi bildirilmesi"), hidden: !panel.onWindows },
-                { title: qsTr("Silme ve geri yükleme hatalarında uyarı çıkmaması") },
-                { title: qsTr("E-posta uygulaması olmayan bilgisayarlarda sorun bildirilememesi") }
+                { title: qsTr("Kapanırken ve ekran değişirken yaşanan çökmeler"), hidden: panel.onWindows },
+                { title: qsTr("Seçilen ses aygıtı bağlı değilken izin sessiz kalması"), hidden: panel.onWindows },
+                { title: qsTr("Görüntüleyici kapatılınca silme işleminin iptal olması") }
             ]
         },
         {
             title: qsTr("Değişiklikler"),
             entries: [
-                { title: qsTr("Yeni varsayılan kısayollar"), text: qsTr("NVIDIA ve AMD uygulamalarının tuşlarıyla çakışmaz. Kaydetme Alt+Insert, anlık tekrar Alt+PageUp, video kaydı Alt+PageDown, seçili alan Alt+Shift+S, düzenleyerek yakalama Alt+Shift+E oldu. Değiştirilmiş kısayollar aynı kaldı.") }
+                { title: qsTr("Her uygulamaya ayrı ses izi"), hidden: panel.onWindows },
+                { title: qsTr("İki ekran kartı varsa kayıt, ekranı çizen kartı kullanır"), hidden: panel.onWindows },
+                { title: qsTr("Yalnızca imzalı güncellemeler kurulur") },
+                { title: qsTr("Depolama sınırı yalnızca Fragman'ın oluşturduğu dosyaları siler") },
+                { title: qsTr("Daha hafif video oynatıcı ve kitaplık") }
             ]
         }
     ]
