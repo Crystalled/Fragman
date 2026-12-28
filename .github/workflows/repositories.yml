@@ -1,0 +1,56 @@
+name: Repositories
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/repositories.yml
+      - packaging/aur/**
+      - packaging/repositories/**
+
+permissions:
+  contents: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  lists:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:13', 'ubuntu:24.04', 'fedora:latest', 'opensuse/tumbleweed']
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the lists for the latest release, signed with a key made for this run
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq apt-utils createrepo-c
+          tag="$(gh release view --json tagName --jq .tagName)"
+          echo "VERSION=${tag#v}" >> "$GITHUB_ENV"
+          gh release download "$tag" --dir files --pattern '*.deb' --pattern '*.rpm'
+          gpg --batch --passphrase '' --quick-generate-key test default default 1d
+          SIGNING_KEY=test PAGES_URL=http://127.0.0.1:8000 packaging/repositories/build.sh files "${tag#v}" site
+          find site -type f -size -2k -print -exec cat {} \;
+      - name: Install from them
+        run: |
+          python3 -m http.server --directory site 8000 &
+          docker run --rm --network host -v "$PWD/packaging/repositories/test.sh:/test.sh:ro" ${{ matrix.image }} \
+              sh /test.sh http://127.0.0.1:8000 "$VERSION"
+
+  aur:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and install the package
+        run: |
+          docker run --rm -v "$PWD/packaging/aur:/aur:ro" archlinux:base-devel bash -euxc '
+            pacman -Syu --noconfirm --needed namcap
+            useradd -m build
+            echo "build ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
+            install -d -o build /work && cp /aur/PKGBUILD /work && cd /work
+            sudo -u build makepkg -si --noconfirm
+            sudo -u build makepkg --printsrcinfo
+            namcap PKGBUILD
+            . ./PKGBUILD
+            QT_QPA_PLATFORM=offscreen fragman --version | grep -F "$pkgver"
+            ls -A / /opt/fragman'
