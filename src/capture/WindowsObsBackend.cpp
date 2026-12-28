@@ -2247,6 +2247,13 @@ std::vector<AudioSourceInfo> WindowsObsBackend::enumerateAudioSources()
             return TRUE;
         }
 
+        // Has to come first: asking for the title of an own window waits for the thread it belongs to.
+        DWORD pid = 0;
+        GetWindowThreadProcessId(hwnd, &pid);
+        if (pid == 0 || pid == ctx->selfPid) {
+            return TRUE;
+        }
+
         const int titleLen = GetWindowTextLengthW(hwnd);
         if (titleLen <= 0) {
             return TRUE;
@@ -2261,12 +2268,6 @@ std::vector<AudioSourceInfo> WindowsObsBackend::enumerateAudioSources()
         wchar_t classBuf[256]{};
         const int classLen = GetClassNameW(hwnd, classBuf, 256);
         if (classLen <= 0) {
-            return TRUE;
-        }
-
-        DWORD pid = 0;
-        GetWindowThreadProcessId(hwnd, &pid);
-        if (pid == 0 || pid == ctx->selfPid) {
             return TRUE;
         }
 

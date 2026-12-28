@@ -578,7 +578,12 @@ bool openStaging(const QString& appDir)
 {
     const QString path = stagingDir(appDir);
     if (!QFileInfo::exists(path) && !QFileInfo(path).isSymLink()) {
+#ifdef _WIN32
+        // The files keep their access rights when they are moved into the app folder.
+        QDir().mkdir(path);
+#else
         QDir().mkdir(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+#endif
     }
     return isPrivate(path);
 }
