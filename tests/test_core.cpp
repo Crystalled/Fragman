@@ -40,6 +40,7 @@ private slots:
 #if defined(__linux__)
     void testDesktopEntry();
     void testShortcutKeyCodes();
+    void testCommandShortcutProgram();
 #endif
     void testRotatingLoggerAndSqlite();
     void testSingleInstanceLockAndWakeup();
@@ -358,6 +359,28 @@ void TestCore::testQmlEngineFullTeardownAndRecreation()
 }
 
 #if defined(__linux__)
+void TestCore::testCommandShortcutProgram()
+{
+    QTemporaryDir dir;
+    const auto program = [&dir](const QByteArray& body) {
+        const QString path = dir.filePath(QStringLiteral("shortcut.desktop"));
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            return QStringLiteral("unwritable");
+        }
+        file.write(body);
+        file.close();
+        return LinuxHotkeyBackend::commandShortcutProgram(path);
+    };
+    const QByteArray flag = "X-KDE-GlobalAccel-CommandShortcut=true\n";
+    QCOMPARE(program("[Desktop Entry]\nExec=flameshot gui --clipboard\nName=a\n" + flag), QStringLiteral("Flameshot"));
+    QCOMPARE(program("[Desktop Entry]\nExec=\"/opt/my tools/grim\" -g\nName=a\n" + flag), QStringLiteral("Grim"));
+    QCOMPARE(program("[Desktop Entry]\nExec=flameshot\nName=Flameshot\n"), QString());
+    QCOMPARE(program("[Desktop Entry]\nExec=sh -c 'x'\nName=a\n" + flag), QString());
+    QCOMPARE(program("[Desktop Entry]\nName=a\n" + flag + "[Desktop Action b]\nExec=other\n"), QString());
+    QCOMPARE(LinuxHotkeyBackend::commandShortcutProgram(QString()), QString());
+}
+
 void TestCore::testShortcutKeyCodes()
 {
     const auto parse = [](const QString& sequence) {

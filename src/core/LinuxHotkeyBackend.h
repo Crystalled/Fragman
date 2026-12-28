@@ -56,6 +56,8 @@ public:
 
     static int qtKeyFor(const HotkeyManager::HotkeyBinding& binding);
     static QString sequenceFromQtKey(int combination);
+    // The program started by a command shortcut made in the KDE settings, whose own name can be anything.
+    static QString commandShortcutProgram(const QString& desktopFile);
 
 signals:
     void actionTriggered(fragman::HotkeyManager::HotkeyAction action);

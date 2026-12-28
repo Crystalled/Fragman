@@ -2,8 +2,12 @@
 #include "core/LinuxDesktopIntegration.h"
 
 #include <QCoreApplication>
+#include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QKeyCombination>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QUuid>
 #include <spdlog/spdlog.h>
@@ -561,6 +565,49 @@ QString LinuxHotkeyBackend::sequenceFromQtKey(int combination)
     return parts.join(QLatin1Char('+'));
 }
 
+QString LinuxHotkeyBackend::commandShortcutProgram(const QString& desktopFile)
+{
+    QFile file(desktopFile);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return {};
+    }
+    bool mainGroup = false;
+    bool commandShortcut = false;
+    QString command;
+    const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
+    for (const QString& raw : lines) {
+        const QString line = raw.trimmed();
+        if (line.startsWith(QLatin1Char('['))) {
+            mainGroup = line == QLatin1String("[Desktop Entry]");
+            continue;
+        }
+        const qsizetype equals = line.indexOf(QLatin1Char('='));
+        if (!mainGroup || equals < 0) {
+            continue;
+        }
+        const QString key = line.left(equals).trimmed();
+        const QString value = line.mid(equals + 1).trimmed();
+        if (key == QLatin1String("Exec")) {
+            command = value;
+        } else if (key == QLatin1String("X-KDE-GlobalAccel-CommandShortcut")) {
+            commandShortcut = value == QLatin1String("true");
+        }
+    }
+    const QStringList arguments = QProcess::splitCommand(command);
+    if (!commandShortcut || arguments.isEmpty()) {
+        return {};
+    }
+    QString program = QFileInfo(arguments.constFirst()).fileName();
+    static const QStringList launchers{QStringLiteral("sh"), QStringLiteral("bash"), QStringLiteral("zsh"),
+                                       QStringLiteral("fish"), QStringLiteral("env"), QStringLiteral("flatpak"),
+                                       QStringLiteral("python"), QStringLiteral("python3")};
+    if (program.isEmpty() || launchers.contains(program)) {
+        return {};
+    }
+    program[0] = program[0].toUpper();
+    return program;
+}
+
 QString LinuxHotkeyBackend::keyOwner(const HotkeyManager::HotkeyBinding& binding)
 {
 #if defined(__linux__) && defined(FRAGMAN_HAS_QT_DBUS)
@@ -585,6 +632,11 @@ QString LinuxHotkeyBackend::keyOwner(const HotkeyManager::HotkeyBinding& binding
             list >> action >> actionName >> component >> componentName;
             list.endStructure();
             if (component != desktopAppId()) {
+                const QString program = commandShortcutProgram(
+                    QStandardPaths::locate(QStandardPaths::ApplicationsLocation, component));
+                if (!program.isEmpty()) {
+                    return program;
+                }
                 return componentName.isEmpty() ? component : componentName;
             }
         }
