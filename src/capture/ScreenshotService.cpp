@@ -194,18 +194,17 @@ protected:
     {
         QPainter p(this);
         p.drawImage(rect(), m_baseImage);
-        p.fillRect(rect(), QColor(0, 0, 0, 140));
 
         const QRect sel = selection();
+        for (const QRect& around : QRegion(rect()).subtracted(sel)) {
+            p.fillRect(around, QColor(0, 0, 0, 140));
+        }
         if (sel.isEmpty()) {
             if (m_clickable) {
                 paintHint(p);
             }
             return;
         }
-
-        const QRectF srcRect = toPixels(sel);
-        p.drawImage(QRectF(sel), m_baseImage, srcRect);
 
         p.setPen(QPen(Qt::white, 1));
         p.setBrush(Qt::NoBrush);
