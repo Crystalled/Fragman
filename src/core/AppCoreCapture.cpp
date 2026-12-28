@@ -737,7 +737,8 @@ void AppCore::pollReplaySaves()
 
 void AppCore::reportCaptureError(const QString& title)
 {
-    const std::string reason = m_captureBackend ? m_captureBackend->healthSnapshot().lastError : std::string{};
+    const CaptureHealthSnapshot health = m_captureBackend ? m_captureBackend->healthSnapshot() : CaptureHealthSnapshot{};
+    const std::string& reason = health.lastError;
     if (m_logger) {
         m_logger->error("Capture error: {}", reason.empty() ? "no details from the backend" : reason);
     }
@@ -748,7 +749,9 @@ void AppCore::reportCaptureError(const QString& title)
         (storage.isValid() && storage.bytesAvailable() < kLowSpaceBytes);
     showOsdNotification(
         title,
-        storageProblem ? tr("Kayıt klasörünü ve boş alanı kontrol edin") : QString(),
+        storageProblem         ? tr("Kayıt klasörünü ve boş alanı kontrol edin")
+        : health.finishingFile ? tr("Önceki video hâlâ diske yazılıyor")
+                               : QString(),
         QStringLiteral("error"));
 }
 
@@ -804,12 +807,15 @@ bool AppCore::toggleRecording()
         m_savedReplays.append({stoppedAtMs - kFileTimeToleranceMs, m_recordingPath, game, audioPrograms});
         persistPipewireRestoreToken();
         updateTelemetryTimerState();
-        QTimer::singleShot(1200, this, &AppCore::rescanLibrary);
+        m_recordingBeingWritten = m_captureBackend->healthSnapshot().finishingFile;
+        QTimer::singleShot(1200, this, &AppCore::awaitRecordingFile);
         if (const qint64 freeBytes = freeDiskBytes(); freeBytes >= 0 && freeBytes < kNoSpaceBytes) {
             showOsdNotification(
                 tr("Disk doldu, kayıt durdu"), tr("Buraya kadarki kısım kaydedildi"), QStringLiteral("error"));
         } else if (broken) {
             reportCaptureError(tr("Kayıt yarıda kesildi"));
+        } else if (m_recordingBeingWritten) {
+            showOsdNotification(tr("Video diske yazılıyor"), tr("Disk yavaş yanıt veriyor"), QStringLiteral("info"));
         } else {
             showOsdNotification(
                 tr("Video kaydedildi"),
@@ -846,6 +852,22 @@ bool AppCore::toggleRecording()
     emit captureStateChanged();
     emit metricsChanged();
     return ok;
+}
+
+void AppCore::awaitRecordingFile()
+{
+    if (m_shuttingDown || !m_captureBackend) {
+        return;
+    }
+    if (m_recordingBeingWritten) {
+        if (m_captureBackend->healthSnapshot().finishingFile) {
+            QTimer::singleShot(1000, this, &AppCore::awaitRecordingFile);
+            return;
+        }
+        m_recordingBeingWritten = false;
+        showOsdNotification(tr("Video kaydedildi"), QString(), QStringLiteral("clip"));
+    }
+    rescanLibrary();
 }
 
 bool AppCore::stopCaptureReconfigWorker()

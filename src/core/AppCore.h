@@ -357,6 +357,7 @@ private:
     void persistPipewireRestoreToken();
     void syncActiveCaptureConfig(bool rearmReplayIfActive);
     bool stopCaptureReconfigWorker();
+    void awaitRecordingFile();
     void applyReplayModePolicy();
     void retryDeferredReplayArm();
     void pollAutoGameReplay();
@@ -451,6 +452,7 @@ private:
     int m_pendingReplaySaves = 0;
     qint64 m_recordingSinceMs = 0;
     QString m_recordingPath;
+    bool m_recordingBeingWritten = false;
     QList<std::pair<qint64, QString>> m_seenGames;
     QTimer* m_gameWatchTimer = nullptr;
     bool m_longReplayShortcut = false;
